@@ -238,6 +238,7 @@ THREAD_STARTS_BEFORE: tuple[tuple[str, str], ...] = (
     ("src/core/app/app_process_runtime.zig", "startAgentWorkerThread"),
     ("src/core/app/app_process_runtime.zig", "startWorkerThread"),
     ("src/core/app/model_cache_runtime.zig", "startWarmupWithSharedSignIn"),
+    ("src/core/auth/login_flow.zig", "startPreparedWithMode"),
     ("src/core/execution/command_runner.zig", "runForegroundSessionBootstrap"),
     ("src/core/flight_recorder/lab.zig", "runEmit"),
     ("src/core/flight_recorder/lab_script.zig", "executeScriptAction"),
@@ -491,11 +492,6 @@ RULES: dict[str, tuple[FrontDoor | OwnImports | NoReach | Scan | CallScan | Name
             "toolbox",
             "Only src/core/tooling/toolbox.zig compares a name with the toolbox tool's; ask toolbox.isCall or toolbox.isAdvertised, which a build without toolbox answers too:",
         ),
-    ),
-    "team-readiness": (
-        FrontDoor("src/core/team_readiness", "team_readiness.zig", "Only src/core/team_readiness/team_readiness.zig may be imported from outside the team readiness module:"),
-        OwnImports("src/core/team_readiness", "The team readiness module may import only std and its own files:"),
-        Scan("src/core/team_readiness", ACTS, "The team readiness module decides and never acts: no I/O, clocks, threads, allocation, or mutable globals above its tests:", globals=True),
     ),
 }
 

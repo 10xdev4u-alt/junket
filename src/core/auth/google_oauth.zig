@@ -499,7 +499,7 @@ fn completeSignIn(
 fn saveSignIn(_: ?*anyopaque, alloc: Allocator, completion: login_flow.SignInCompletion) !void {
     const account = switch (completion) {
         .google => |account| account,
-        .vercel, .chatgpt, .grok => return error.InvalidSignInCompletion,
+        .chatgpt, .grok => return error.InvalidSignInCompletion,
     };
     var mutation = try google_session.beginMutation(alloc);
     defer mutation.deinit(alloc);

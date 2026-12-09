@@ -411,3 +411,23 @@ rather than opening a session with the word as its first prompt.
 and a screen that guesses at numbers is worse than a command that names its
 source. The local accounting the footer and session need was kept, because no
 network path was involved.
+
+## D-25 — Junket does not offer Vercel sign-in; host-installed credentials still work
+
+The fork no longer starts a Vercel login: `junket login` does not list Vercel,
+the team picker and `junket teams` are gone, and the entry point that opened an
+OAuth device flow for a Vercel account is deleted. What remains is the host
+route D-20 defines: a credential a host already installed still resolves,
+`logout` still accepts `vercel|gateway|ai-gateway`, and a saved session maps back
+to it.
+
+*Why:* sign-in was the only path that created a Vercel credential, and it
+pointed at account services Junket does not run. A host that embeds the runtime
+can still hand it a credential; that is an embedding contract, not an
+invitation for a person to sign in.
+
+One consequence, accepted with this decision: a saved `fx_login` session from
+upstream may still contact `vercel.com` when it refreshes, because the
+credential's issuer is what refreshes it. Junket does not create such a session
+any more, and the fix belongs to the credential format, not to a hidden sign-in
+flow.

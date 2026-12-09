@@ -44,7 +44,7 @@ describe("web_fetch permission progress", () => {
       ]);
 
       expect(result.code).toBe(1);
-      expect(result.stderr).toContain("junket needs access to Vercel AI Gateway. Run junket login to sign in, junket login vercel --api-key to use an API key, or set AI_GATEWAY_API_KEY.");
+      expect(result.stderr).toContain("junket needs access to Vercel AI Gateway. Set AI_GATEWAY_API_KEY. To use Google, Codex, or Grok instead, run junket login.");
       expectNoFetchProgress(result.stderr);
     },
     TIMEOUT,

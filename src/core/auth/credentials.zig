@@ -293,14 +293,15 @@ const FxLoginRefreshMode = union(enum) {
     replace_rejected: []const u8,
 };
 
-pub const missing_credential_message = "junket needs access to Vercel AI Gateway. Run junket login to sign in, junket login vercel --api-key to use an API key, or set AI_GATEWAY_API_KEY.";
-pub const missing_interactive_credential_message = "junket needs access to Vercel AI Gateway. Run /login to sign in, /provider to use an API key, or set AI_GATEWAY_API_KEY.";
+pub const missing_credential_message = "junket needs access to Vercel AI Gateway. Set AI_GATEWAY_API_KEY. To use Google, Codex, or Grok instead, run junket login.";
+pub const missing_interactive_credential_message = "junket needs access to Vercel AI Gateway. Set AI_GATEWAY_API_KEY. To switch provider instead, run /provider.";
 pub const missing_chatgpt_credential_message = "junket needs a Codex subscription login for this model. Run junket login codex.";
 pub const missing_chatgpt_interactive_credential_message = "Codex needs a subscription login. Run /login, open Connections, then choose Codex subscription.";
 pub const missing_grok_credential_message = "junket needs a Grok subscription login for this model. Run junket login grok.";
 pub const missing_grok_interactive_credential_message = "Grok needs a subscription login. Run /login, open Connections, then choose Grok subscription.";
 pub const missing_google_credential_message = "junket needs a Google login or Gemini API key for this model. Run junket login google, junket login google --api-key, or set GEMINI_API_KEY.";
 pub const google_sign_in_required_message = "Sign in with Google again: run junket login google.";
+pub const retired_fx_login_message = "The saved Gateway session can no longer renew, and junket no longer offers that sign-in. Run /provider to pick another credential, or run /logout gateway to clear it and set AI_GATEWAY_API_KEY.";
 pub const google_session_damaged_message = "Your saved Google sign-in is damaged. Run junket login google to sign in again.";
 pub const unreadable_store_message = "junket could not read the stored API key from " ++ stored_key_backend_label ++ ". A key may be saved but unreadable. Set JUNKET_TRACE_LOG for the failing step, or set AI_GATEWAY_API_KEY.";
 pub const host_managed_auth_message = "Authentication is managed by the host.";
@@ -1301,20 +1302,18 @@ test "stored key label discloses the backend that answered" {
 }
 
 test "missing credential messages use surface commands in preferred order" {
-    const cli_login = std.mem.find(u8, missing_credential_message, "junket login").?;
-    const cli_api_key = std.mem.find(u8, missing_credential_message, "junket login vercel --api-key").?;
     const cli_env = std.mem.find(u8, missing_credential_message, "AI_GATEWAY_API_KEY").?;
+    const cli_login = std.mem.find(u8, missing_credential_message, "junket login").?;
 
-    try std.testing.expect(cli_login < cli_api_key);
-    try std.testing.expect(cli_api_key < cli_env);
+    try std.testing.expect(cli_env < cli_login);
+    try std.testing.expect(std.mem.find(u8, missing_credential_message, "junket login vercel") == null);
     try std.testing.expect(std.mem.find(u8, missing_credential_message, "junket setup") == null);
 
-    const tui_login = std.mem.find(u8, missing_interactive_credential_message, "/login").?;
-    const tui_setup = std.mem.find(u8, missing_interactive_credential_message, "/provider").?;
     const tui_env = std.mem.find(u8, missing_interactive_credential_message, "AI_GATEWAY_API_KEY").?;
+    const tui_provider = std.mem.find(u8, missing_interactive_credential_message, "/provider").?;
 
-    try std.testing.expect(tui_login < tui_setup);
-    try std.testing.expect(tui_setup < tui_env);
+    try std.testing.expect(tui_env < tui_provider);
+    try std.testing.expect(std.mem.find(u8, missing_interactive_credential_message, "/login") == null);
 }
 
 test "credential gateway team prefers team id" {

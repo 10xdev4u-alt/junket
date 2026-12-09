@@ -8079,7 +8079,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
   );
 
   test(
-    "S3: a sign-in card signs in for that subagent, and main's composer is not submitted",
+    "S3: a sign-in card for a retired Gateway session names the replacements, and main's composer is not submitted",
     async () => {
       const issuer = startFakeIssuer({ refresh: () => Response.json({ error: "invalid_grant" }, { status: 400 }) });
       let mainSubmits = 0;
@@ -8110,11 +8110,9 @@ describe("a subagent's wait shows in the view the person is on", () => {
             );
             expect(card).not.toContain("signer needs you");
             await session.sendKeys(cardDigit(card, "Sign in"));
-            // The sign-in starts for the subagent and never submits main's
-            // draft. Its failure notice is junket's own record that the sign-in
-            // ran, in its own order; the picker may take the composer's line,
-            // but it must not send it.
-            await session.waitForText("Vercel sign-in failed", 30_000);
+            // Junket no longer signs in to Gateway, so the card's Sign in names
+            // the replacements. It must still never submit main's draft.
+            await session.waitForText("can no longer renew", 30_000);
             expect(mainSubmits).toBe(0);
           },
           (home) => writeFxLogin(home, issuer.issuerUrl, "seeded-token"),

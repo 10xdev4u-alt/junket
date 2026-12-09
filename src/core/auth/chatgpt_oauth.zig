@@ -317,7 +317,7 @@ fn completeSignIn(
 fn saveSignIn(_: ?*anyopaque, alloc: Allocator, completion: login_flow.SignInCompletion) !void {
     const session = switch (completion) {
         .chatgpt => |session| session,
-        .vercel, .grok, .google => return error.InvalidSignInCompletion,
+        .grok, .google => return error.InvalidSignInCompletion,
     };
     try chatgpt_session.saveNewSession(alloc, session);
 }

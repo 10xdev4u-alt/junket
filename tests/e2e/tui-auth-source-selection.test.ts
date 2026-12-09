@@ -1526,7 +1526,6 @@ for (const provider of ["gateway", "codex", "grok"] as const) {
   }, TIMEOUT);
 }
 
-
 for (const provider of ["codex", "grok"] as const) {
   tmuxTest(`provider recovery switches from ${provider} after logout and preserves the fallback on restart`, async () => {
     home = mkdtempSync(join(tmpdir(), `fx-logout-fallback-${provider}-`));
@@ -2545,187 +2544,6 @@ tmuxTest(
 );
 
 tmuxTest(
-  "a sign-in team list with bad entries shows only the usable team and finishes the request",
-  async () => {
-    home = mkdtempSync(join(tmpdir(), "fx-tui-sign-in-bad-teams-"));
-    stderrPath = join(home, "stderr.log");
-    writeFileSync(stderrPath, "");
-    gateway = startFakeGateway([
-      () => new Response(JSON.stringify({ error: { message: "token expired" } }), {
-        status: 401,
-        headers: { "content-type": "application/json" },
-      }),
-      fakeGatewayFinalText("BAD_TEAM_LIST_RESPONSE"),
-    ]);
-    // The refresh token is rejected, so junket opens a sign-in. One team's name
-    // and another team's slug hold control characters.
-    oauth = startFakeOAuth(ACQUIRED_LOGIN_TOKEN, undefined, 3600, Infinity, {
-      rejectRefreshGrant: true,
-      teams: [
-        { id: "team_123", slug: "vercel-labs", name: "\u001b]2;NAME_TITLE\u0007Vercel Labs" },
-        { id: "team_bad", slug: "\u001b[2JBAD_SLUG", name: "BAD_TEAM" },
-      ],
-    });
-    writeSeededFxLogin(home, Date.now() + 60 * 60 * 1000, oauth.issuerUrl, "team_123");
-
-    session = await startFx(home, stderrPath, gateway, oauth.issuerUrl, undefined, {
-      AI_GATEWAY_API_KEY: undefined,
-    });
-    await session.waitForComposer(TIMEOUT);
-    await session.sendText("Answer after I sign in again.");
-    await session.waitForText("Choose a team to finish setup", TIMEOUT);
-    // The team with a bad name shows under its slug; the team junket could not
-    // send is left out.
-    const picker = await session.waitForPane((pane) => pane.includes("› vercel-labs"), TIMEOUT);
-    expect(picker).not.toContain("BAD_TEAM");
-    expect(picker).not.toContain("BAD_SLUG");
-    expect(picker).not.toContain("NAME_TITLE");
-    await session.sendKeys("Enter");
-    await session.waitForText("BAD_TEAM_LIST_RESPONSE", TIMEOUT);
-    expect(session.isAlive()).toBe(true);
-    expect(readFileSync(stderrPath, "utf8")).toBe("");
-  },
-  60_000,
-);
-
-tmuxTest(
-  "a sign-in during a request starts on the team of the saved login",
-  async () => {
-    home = mkdtempSync(join(tmpdir(), "fx-tui-sign-in-keeps-team-"));
-    stderrPath = join(home, "stderr.log");
-    writeFileSync(stderrPath, "");
-    // The first answer says the login expired; after the sign-in, only the
-    // saved team is accepted.
-    gateway = startDynamicFakeGateway(() => {
-      const requests = gateway!.requests;
-      const team = requests[requests.length - 1]?.headers.get("x-vercel-ai-gateway-team");
-      if (requests.length > 1 && team === "team_456") return fakeGatewayFinalText("KEPT_TEAM_RESPONSE");
-      return new Response(JSON.stringify({ error: { message: requests.length === 1 ? "token expired" : "not allowed for this team" } }), {
-        status: 401,
-        headers: { "content-type": "application/json" },
-      });
-    });
-    oauth = startFakeOAuth(ACQUIRED_LOGIN_TOKEN, undefined, 3600, Infinity, {
-      rejectRefreshGrant: true,
-      teams: [
-        { id: "team_123", slug: "vercel-labs", name: "Vercel Labs" },
-        { id: "team_456", slug: "other-team", name: "Other Team" },
-      ],
-    });
-    // The saved login is on the second team of the list.
-    writeSeededFxLogin(home, Date.now() + 60 * 60 * 1000, oauth.issuerUrl, "team_456");
-
-    session = await startFx(home, stderrPath, gateway, oauth.issuerUrl, undefined, {
-      AI_GATEWAY_API_KEY: undefined,
-    });
-    await session.waitForComposer(TIMEOUT);
-    await session.sendText("Answer on my usual team.");
-    await session.waitForText("Choose a team to finish setup", TIMEOUT);
-    await session.waitForText("› Other Team", TIMEOUT);
-    await session.sendKeys("Enter");
-    await session.waitForText("KEPT_TEAM_RESPONSE", TIMEOUT);
-    const signedIn = await session.captureFullScrollback();
-    expect(signedIn).toContain("Using Vercel team Other Team (other-team).");
-    expect(gateway.requests[gateway.requests.length - 1]!.headers.get("x-vercel-ai-gateway-team")).toBe("team_456");
-    expect(readFileSync(stderrPath, "utf8")).toBe("");
-  },
-  90_000,
-);
-
-tmuxTest(
-  "closing the team choice after a sign-in keeps the team of the saved login",
-  async () => {
-    home = mkdtempSync(join(tmpdir(), "fx-tui-sign-in-closed-keeps-team-"));
-    stderrPath = join(home, "stderr.log");
-    writeFileSync(stderrPath, "");
-    gateway = startDynamicFakeGateway(() => new Response(JSON.stringify({ error: { message: "token expired" } }), {
-      status: 401,
-      headers: { "content-type": "application/json" },
-    }));
-    oauth = startFakeOAuth(ACQUIRED_LOGIN_TOKEN, undefined, 3600, Infinity, {
-      rejectRefreshGrant: true,
-      teams: [
-        { id: "team_123", slug: "vercel-labs", name: "Vercel Labs" },
-        { id: "team_456", slug: "other-team", name: "Other Team" },
-      ],
-    });
-    writeSeededFxLogin(home, Date.now() + 60 * 60 * 1000, oauth.issuerUrl, "team_456");
-
-    session = await startFx(home, stderrPath, gateway, oauth.issuerUrl, undefined, {
-      AI_GATEWAY_API_KEY: undefined,
-    });
-    await session.waitForComposer(TIMEOUT);
-    await session.sendText("Answer after I sign in again.");
-    await session.waitForText("Choose a team to finish setup", TIMEOUT);
-    await session.sendKeys("Escape");
-    await session.waitForPane((pane) => !pane.includes("Vercel team · Search:"), TIMEOUT);
-    // The new sign-in is saved with the team the person had.
-    const authPath = join(home, ".junket", "auth.json");
-    const deadline = Date.now() + TIMEOUT;
-    let saved = JSON.parse(readFileSync(authPath, "utf8"));
-    while (saved.access_token !== ACQUIRED_LOGIN_TOKEN && Date.now() < deadline) {
-      await Bun.sleep(25);
-      saved = JSON.parse(readFileSync(authPath, "utf8"));
-    }
-    expect(saved.access_token).toBe(ACQUIRED_LOGIN_TOKEN);
-    expect(saved.team_id).toBe("team_456");
-    expect(saved.team_slug).toBe("other-team");
-    expect(session.isAlive()).toBe(true);
-    expect(readFileSync(stderrPath, "utf8")).toBe("");
-  },
-  60_000,
-);
-
-tmuxTest(
-  "a sign-in whose account lacks the saved team starts on the first team and saves none",
-  async () => {
-    home = mkdtempSync(join(tmpdir(), "fx-tui-sign-in-other-account-"));
-    stderrPath = join(home, "stderr.log");
-    writeFileSync(stderrPath, "");
-    gateway = startDynamicFakeGateway(() => new Response(JSON.stringify({ error: { message: "token expired" } }), {
-      status: 401,
-      headers: { "content-type": "application/json" },
-    }));
-    oauth = startFakeOAuth(ACQUIRED_LOGIN_TOKEN, undefined, 3600, Infinity, {
-      rejectRefreshGrant: true,
-      teams: [
-        { id: "team_123", slug: "vercel-labs", name: "Vercel Labs" },
-        { id: "team_456", slug: "other-team", name: "Other Team" },
-      ],
-    });
-    // The saved login's team is on another account.
-    writeSeededFxLogin(home, Date.now() + 60 * 60 * 1000, oauth.issuerUrl, "team_999");
-
-    const tracePath = join(home, "trace.log");
-    session = await startFx(home, stderrPath, gateway, oauth.issuerUrl, tracePath, {
-      AI_GATEWAY_API_KEY: undefined,
-    });
-    await session.waitForComposer(TIMEOUT);
-    await session.sendText("Answer after I sign in to another account.");
-    await session.waitForText("Choose a team to finish setup", TIMEOUT);
-    await session.waitForText("› Vercel Labs", TIMEOUT);
-    await session.sendKeys("Escape");
-    await session.waitForPane((pane) => !pane.includes("Vercel team · Search:"), TIMEOUT);
-    const authPath = join(home, ".junket", "auth.json");
-    const deadline = Date.now() + TIMEOUT;
-    let saved = JSON.parse(readFileSync(authPath, "utf8"));
-    while (saved.access_token !== ACQUIRED_LOGIN_TOKEN && Date.now() < deadline) {
-      await Bun.sleep(25);
-      saved = JSON.parse(readFileSync(authPath, "utf8"));
-    }
-    expect(saved.access_token).toBe(ACQUIRED_LOGIN_TOKEN);
-    expect(saved.team_id ?? null).toBeNull();
-    expect(saved.team_slug ?? null).toBeNull();
-    const trace = readFileSync(tracePath, "utf8");
-    expect(trace).toContain("sign-in starts on the first team reason=kept_team_not_in_list");
-    expect(trace).not.toContain("team_999");
-    expect(session.isAlive()).toBe(true);
-    expect(readFileSync(stderrPath, "utf8")).toBe("");
-  },
-  60_000,
-);
-
-tmuxTest(
   "junket login in a terminal asks which provider and signs in to none when the question is left",
   async () => {
     home = mkdtempSync(join(tmpdir(), "fx-login-provider-question-"));
@@ -2834,32 +2652,6 @@ tmuxTest(
 );
 
 tmuxTest(
-  "junket teams marks no team current when the login's team is not in the list",
-  async () => {
-    home = mkdtempSync(join(tmpdir(), "fx-teams-no-current-"));
-    stderrPath = join(home, "stderr.log");
-    writeFileSync(stderrPath, "");
-    gateway = startFakeGateway([]);
-    oauth = startFakeOAuth(ACQUIRED_LOGIN_TOKEN, undefined, 3600, Infinity, { teams: KEEP_TEAM_TEAMS });
-    writeSeededFxLogin(home, Date.now() + 60 * 60 * 1000, oauth.issuerUrl, "team_999");
-
-    session = await startFx(home, stderrPath, gateway, oauth.issuerUrl, undefined, {
-      AI_GATEWAY_API_KEY: undefined,
-    }, undefined, undefined, ["teams"]);
-    await session.waitForText("Select a Vercel team for AI Gateway", TIMEOUT);
-    const picker = await session.waitForPane((pane) => pane.includes("› 1. Vercel Labs (vercel-labs)"), TIMEOUT);
-    expect(picker).not.toContain("(current)");
-    await session.sendKeys("Enter");
-    const authPath = join(home, ".junket", "auth.json");
-    const deadline = Date.now() + TIMEOUT;
-    while (JSON.parse(readFileSync(authPath, "utf8")).team_id !== "team_123" && Date.now() < deadline) await Bun.sleep(25);
-    expect(JSON.parse(readFileSync(authPath, "utf8")).team_id).toBe("team_123");
-    expect(readFileSync(stderrPath, "utf8")).toBe("");
-  },
-  60_000,
-);
-
-tmuxTest(
   "a removed login without a team that cannot forget the kept team is still removed, and the trace says why",
   async () => {
     home = mkdtempSync(join(tmpdir(), "fx-retire-no-team-not-forgotten-"));
@@ -2879,64 +2671,6 @@ tmuxTest(
     const askTrace = readFileSync(join(home, "ask-trace.log"), "utf8");
     expect(askTrace).toContain("kept team not forgotten reason=retired_login_has_no_team err=");
     expect(askTrace).not.toContain("retired junket login team not kept");
-  },
-  60_000,
-);
-
-tmuxTest(
-  "an expired login during a request opens sign-in and finishes the request",
-  async () => {
-    home = mkdtempSync(join(tmpdir(), "fx-tui-recovery-sign-in-"));
-    stderrPath = join(home, "stderr.log");
-    writeFileSync(stderrPath, "");
-    gateway = startFakeGateway([
-      () => new Response(JSON.stringify({ error: { message: "token expired" } }), {
-        status: 401,
-        headers: { "content-type": "application/json" },
-      }),
-      fakeGatewayFinalText("SIGNED_IN_RECOVERY_RESPONSE"),
-    ], {
-      usage: (url) => {
-        if (url.pathname !== "/coding-agent/v1/credits") return null;
-        return Response.json({ balance: "12.50" });
-      },
-    });
-    // The refresh token is rejected, so only a new sign-in can help.
-    oauth = startFakeOAuth(ACQUIRED_LOGIN_TOKEN, undefined, 3600, Infinity, {
-      rejectRefreshGrant: true,
-      teams: [{ id: "team_123", slug: "vercel-labs", name: "Vercel Labs" }],
-    });
-    writeSeededFxLogin(home, Date.now() + 60 * 60 * 1000, oauth.issuerUrl, "team_123");
-
-    session = await startFx(home, stderrPath, gateway, oauth.issuerUrl, undefined, {
-      AI_GATEWAY_API_KEY: undefined,
-    });
-    await session.waitForComposer(TIMEOUT);
-    await session.sendText("Answer after I sign in again.");
-    // junket opens the sign-in on its own; the fake approves the device code at
-    // once, so the team choice comes next.
-    const waiting = await session.waitForPane(
-      (pane) => pane.includes("Choose a team to finish setup"),
-      TIMEOUT,
-    );
-    expect(waiting).toContain("Sign-in expired · waiting");
-    expect(gateway.requests).toHaveLength(1);
-    // The team list shows while the request waits.
-    await session.waitForText("› Vercel Labs", TIMEOUT);
-    await session.sendKeys("Enter");
-    await session.waitForText("SIGNED_IN_RECOVERY_RESPONSE", TIMEOUT);
-    // The login was already on this team, so nothing changed.
-    const signedIn = await session.captureFullScrollback();
-    expect(signedIn).toContain("Using Vercel team Vercel Labs (vercel-labs).");
-    expect(signedIn).not.toContain("auth: Using Vercel team");
-    expect(signedIn).not.toContain("Get $150 of tokens");
-    expect(signedIn).not.toContain("Preparing Vercel AI Gateway");
-    expect(signedIn).not.toContain("Changed Vercel team");
-
-    expect(gateway.requests).toHaveLength(2);
-    expect(gateway.requests[0]?.headers.get("authorization")).toBe(`Bearer ${LOGIN_TOKEN}`);
-    expect(gateway.requests[1]?.headers.get("authorization")).toBe(`Bearer ${ACQUIRED_LOGIN_TOKEN}`);
-    expect(readFileSync(stderrPath, "utf8")).toBe("");
   },
   60_000,
 );
@@ -3010,220 +2744,11 @@ tmuxTest(
   60_000,
 );
 
-tmuxTest(
-  "a sign-in code that expires while a request waits retries once with the current login",
-  async () => {
-    home = mkdtempSync(join(tmpdir(), "fx-tui-sign-in-code-expired-"));
-    stderrPath = join(home, "stderr.log");
-    writeFileSync(stderrPath, "");
-    const unauthorized = () => new Response(JSON.stringify({ error: { message: "token expired" } }), {
-      status: 401,
-      headers: { "content-type": "application/json" },
-    });
-    gateway = startFakeGateway([unauthorized, unauthorized, fakeGatewayFinalText("EXPIRED_CODE_RECOVERY_RESPONSE")]);
-    // The refresh is rejected, so junket opens sign-in, and the code expires
-    // before anyone approves it.
-    oauth = startFakeOAuth(ACQUIRED_LOGIN_TOKEN, undefined, 3600, Infinity, {
-      rejectRefreshGrant: true,
-      expireDeviceCode: true,
-      teams: [{ id: "team_123", slug: "vercel-labs", name: "Vercel Labs" }],
-    });
-    writeSeededFxLogin(home, Date.now() + 60 * 60 * 1000, oauth.issuerUrl, "team_123");
-
-    session = await startFx(home, stderrPath, gateway, oauth.issuerUrl, undefined, {
-      AI_GATEWAY_API_KEY: undefined,
-    });
-    await session.waitForComposer(TIMEOUT);
-    await session.sendText("Answer after the code expires.");
-    await session.waitForText("Press Enter to retry with your current login", TIMEOUT);
-    // junket tried the current login once by itself, and that refusal did not
-    // open a second sign-in.
-    await session.waitForPane(
-      (pane) => gateway!.requests.length === 2 && pane.includes("Sign-in expired · waiting"),
-      TIMEOUT,
-    );
-    expect(oauth.requests.filter((request) => request.path === "/oauth/device")).toHaveLength(1);
-    const expired = await session.captureFullScrollback();
-    expect(expired).not.toContain("run /login to try again");
-
-    await session.sendKeys("Enter");
-    await session.waitForText("EXPIRED_CODE_RECOVERY_RESPONSE", TIMEOUT);
-    expect(gateway.requests).toHaveLength(3);
-    expect(readFileSync(stderrPath, "utf8")).toBe("");
-  },
-  60_000,
-);
-
-tmuxTest(
-  "a gateway error on the resend after a sign-in code expires keeps the sign-in wait",
-  async () => {
-    home = mkdtempSync(join(tmpdir(), "fx-tui-sign-in-poll-503-"));
-    stderrPath = join(home, "stderr.log");
-    writeFileSync(stderrPath, "");
-    const unauthorized = () => new Response(JSON.stringify({ error: { message: "token expired" } }), {
-      status: 401,
-      headers: { "content-type": "application/json" },
-    });
-    const unavailable = () => new Response(JSON.stringify({ error: { message: "try later" } }), {
-      status: 503,
-      headers: { "content-type": "application/json" },
-    });
-    gateway = startFakeGateway([unauthorized, unavailable, fakeGatewayFinalText("POLL_503_RECOVERY_RESPONSE")]);
-    oauth = startFakeOAuth(ACQUIRED_LOGIN_TOKEN, undefined, 3600, Infinity, {
-      rejectRefreshGrant: true,
-      expireDeviceCode: true,
-      teams: [{ id: "team_123", slug: "vercel-labs", name: "Vercel Labs" }],
-    });
-    writeSeededFxLogin(home, Date.now() + 60 * 60 * 1000, oauth.issuerUrl, "team_123");
-
-    session = await startFx(home, stderrPath, gateway, oauth.issuerUrl, undefined, {
-      AI_GATEWAY_API_KEY: undefined,
-    });
-    await session.waitForComposer(TIMEOUT);
-    await session.sendText("Answer after the gateway recovers.");
-    await session.waitForText("Press Enter to retry with your current login", TIMEOUT);
-    await session.waitForPane((pane) => gateway!.requests.length === 2, TIMEOUT);
-    // A retry after the 503 would come within a few seconds. The request
-    // keeps waiting for the sign-in instead, and opens no second one.
-    await Bun.sleep(5_000);
-    expect(gateway.requests).toHaveLength(2);
-    const pane = await session.capturePane();
-    expect(pane).toContain("Sign-in expired · waiting");
-    expect(oauth.requests.filter((request) => request.path === "/oauth/device")).toHaveLength(1);
-
-    await session.sendKeys("Enter");
-    await session.waitForText("POLL_503_RECOVERY_RESPONSE", TIMEOUT);
-    expect(gateway.requests).toHaveLength(3);
-    expect(readFileSync(stderrPath, "utf8")).toBe("");
-  },
-  60_000,
-);
-
 /** A gateway that refuses the seeded login, as it does once another junket process
  * replaced it, and answers a request sent with a new sign-in. */
-function startSharedLoginGateway(answer: string) {
-  const respond = () => {
-    const sent = gateway!.requests.at(-1)?.headers.get("authorization");
-    if (sent === `Bearer ${ACQUIRED_LOGIN_TOKEN}`) return fakeGatewayFinalText(answer);
-    return new Response(JSON.stringify({ error: { message: "token expired" } }), {
-      status: 401,
-      headers: { "content-type": "application/json" },
-    });
-  };
-  return startFakeGateway(Array.from({ length: 20 }, () => respond));
-}
 
 tmuxTest(
-  "a sign-in finished in one session continues another session waiting for it",
-  async () => {
-    home = mkdtempSync(join(tmpdir(), "fx-tui-sign-in-shared-"));
-    stderrPath = join(home, "stderr.log");
-    writeFileSync(stderrPath, "");
-    const otherStderrPath = join(home, "other-stderr.log");
-    writeFileSync(otherStderrPath, "");
-    gateway = startSharedLoginGateway("SHARED_SIGN_IN_RESPONSE");
-    const approved = new Set<string>();
-    oauth = startFakeOAuth(ACQUIRED_LOGIN_TOKEN, undefined, 3600, Infinity, {
-      rejectRefreshGrant: true,
-      teams: [{ id: "team_123", slug: "vercel-labs", name: "Vercel Labs" }],
-      approveDeviceCode: (code) => approved.has(code),
-    });
-    writeSeededFxLogin(home, Date.now() + 60 * 60 * 1000, oauth.issuerUrl, "team_123");
-    session = await startFx(home, stderrPath, gateway, oauth.issuerUrl, undefined, {
-      AI_GATEWAY_API_KEY: undefined,
-    });
-    const other = await startFx(home, otherStderrPath, gateway, oauth.issuerUrl, undefined, {
-      AI_GATEWAY_API_KEY: undefined,
-    });
-    try {
-      await session.waitForComposer(TIMEOUT);
-      await other.waitForComposer(TIMEOUT);
-      // Both sessions' requests are refused and the login's refresh is
-      // refused, so each session waits and opens its own sign-in.
-      const signingIn = (pane: string) => pane.includes("Sign-in expired · waiting") && pane.includes("Sign in with Vercel");
-      await session.sendText("Answer in the first session.");
-      await session.waitForPane(signingIn, TIMEOUT);
-      await other.sendText("Answer in the second session.");
-      await other.waitForPane(signingIn, TIMEOUT);
-
-      // The user approves only the first session's code.
-      approved.add("device-code-1");
-      await session.waitForText("› Vercel Labs", TIMEOUT);
-      await session.sendKeys("Enter");
-      await session.waitForText("SHARED_SIGN_IN_RESPONSE", TIMEOUT);
-
-      // The second session takes that login within seconds, not at its next
-      // try minutes later, and closes its own sign-in.
-      const continued = await other.waitForPane((pane) => pane.includes("SHARED_SIGN_IN_RESPONSE"), 10_000);
-      expect(continued).not.toContain("Sign in with Vercel");
-      expect(await other.captureFullScrollback()).toContain("Signed in from another junket session. Continuing with that login.");
-      const otherRequests = gateway.requests.filter((request) => request.body.includes("Answer in the second session."));
-      expect(otherRequests.at(-1)?.headers.get("authorization")).toBe(`Bearer ${ACQUIRED_LOGIN_TOKEN}`);
-      expect(oauth.requests.filter((request) => request.path === "/oauth/device")).toHaveLength(2);
-      expect(readFileSync(stderrPath, "utf8")).toBe("");
-      expect(readFileSync(otherStderrPath, "utf8")).toBe("");
-    } finally {
-      await other.kill();
-    }
-  },
-  90_000,
-);
-
-tmuxTest(
-  "a team picked during a sign-in wait sends the waiting request with that team",
-  async () => {
-    home = mkdtempSync(join(tmpdir(), "fx-tui-sign-in-team-change-"));
-    stderrPath = join(home, "stderr.log");
-    writeFileSync(stderrPath, "");
-    // The first answer says the login expired. After that, AI Gateway
-    // refuses the first team and takes the login for the second.
-    gateway = startDynamicFakeGateway(() => {
-      const requests = gateway!.requests;
-      const team = requests[requests.length - 1]?.headers.get("x-vercel-ai-gateway-team");
-      if (requests.length > 1 && team === "team_456") return fakeGatewayFinalText("TEAM_CHANGE_RESPONSE");
-      return new Response(JSON.stringify({ error: { message: requests.length === 1 ? "token expired" : "not allowed for this team" } }), {
-        status: 401,
-        headers: { "content-type": "application/json" },
-      });
-    });
-    // The refresh token is rejected, so junket opens a sign-in, and its team
-    // choice comes while the request waits.
-    oauth = startFakeOAuth(ACQUIRED_LOGIN_TOKEN, undefined, 3600, Infinity, {
-      rejectRefreshGrant: true,
-      teams: [
-        { id: "team_123", slug: "vercel-labs", name: "Vercel Labs" },
-        { id: "team_456", slug: "other-team", name: "Other Team" },
-      ],
-    });
-    writeSeededFxLogin(home, Date.now() + 60 * 60 * 1000, oauth.issuerUrl, "team_123");
-
-    session = await startFx(home, stderrPath, gateway, oauth.issuerUrl, undefined, {
-      AI_GATEWAY_API_KEY: undefined,
-    });
-    await session.waitForComposer(TIMEOUT);
-    await session.sendText("Answer on the team I pick.");
-    await session.waitForText("Choose a team to finish setup", TIMEOUT);
-    await session.waitForText("› Vercel Labs", TIMEOUT);
-    // The sign-in saved its login before the team choice. While the choice
-    // takes its time, the request waits for it and is not sent on the old
-    // team with that login.
-    const waitingRequests = gateway.requests.length;
-    await Bun.sleep(2_500);
-    expect(gateway.requests).toHaveLength(waitingRequests);
-    await session.sendLiteral("other");
-    await session.waitForText("› Other Team", TIMEOUT);
-    await session.sendKeys("Enter");
-    await session.waitForText("Changed Vercel team to Other Team (other-team).", TIMEOUT);
-    await session.waitForText("TEAM_CHANGE_RESPONSE", TIMEOUT);
-    // The waiting request was sent again only with the team just picked.
-    expect(gateway.requests.map((request) => request.headers.get("x-vercel-ai-gateway-team"))).toEqual(["team_123", "team_456"]);
-    expect(readFileSync(stderrPath, "utf8")).toBe("");
-  },
-  90_000,
-);
-
-tmuxTest(
-  "a refused login names the team junket sent and how to choose another",
+  "a refused login names the team junket sent",
   async () => {
     home = mkdtempSync(join(tmpdir(), "fx-tui-refused-team-notice-"));
     stderrPath = join(home, "stderr.log");
@@ -3246,7 +2771,7 @@ tmuxTest(
     const refused = await session.captureFullScrollback();
     expect(refused).toContain("not allowed for this team");
     expect(refused).toContain("Vercel team example-internal-team");
-    expect(refused).toContain("Wrong team? Press Esc twice, run /login, choose another team, and send it again");
+    expect(refused).not.toContain("Wrong team?");
     expect(readFileSync(stderrPath, "utf8")).toBe("");
   },
   60_000,
@@ -3327,46 +2852,6 @@ tmuxTest(
     const ended = await session.captureFullScrollback();
     expect(ended.split("refused for test").length - 1).toBe(1);
     expect(oauth.requests.filter((request) => request.path === "/oauth/device")).toHaveLength(0);
-    expect(readFileSync(stderrPath, "utf8")).toBe("");
-  },
-  60_000,
-);
-
-tmuxTest(
-  "signing in again on the team a login saved by its slug says it kept the team",
-  async () => {
-    home = mkdtempSync(join(tmpdir(), "fx-tui-recovery-sign-in-slug-"));
-    stderrPath = join(home, "stderr.log");
-    writeFileSync(stderrPath, "");
-    gateway = startFakeGateway([
-      () => new Response(JSON.stringify({ error: { message: "token expired" } }), {
-        status: 401,
-        headers: { "content-type": "application/json" },
-      }),
-      fakeGatewayFinalText("SLUG_TEAM_RECOVERY_RESPONSE"),
-    ]);
-    oauth = startFakeOAuth(ACQUIRED_LOGIN_TOKEN, undefined, 3600, Infinity, {
-      rejectRefreshGrant: true,
-      teams: [
-        { id: "team_123", slug: "vercel-labs", name: "Vercel Labs" },
-        { id: "team_456", slug: "other-team", name: "Other Team" },
-      ],
-    });
-    // The saved login names its team by slug.
-    writeSeededFxLogin(home, Date.now() + 60 * 60 * 1000, oauth.issuerUrl, "vercel-labs");
-
-    session = await startFx(home, stderrPath, gateway, oauth.issuerUrl, undefined, {
-      AI_GATEWAY_API_KEY: undefined,
-    });
-    await session.waitForComposer(TIMEOUT);
-    await session.sendText("Answer after I sign in on the same team.");
-    await session.waitForText("Choose a team to finish setup", TIMEOUT);
-    await session.waitForText("› Vercel Labs", TIMEOUT);
-    await session.sendKeys("Enter");
-    await session.waitForText("SLUG_TEAM_RECOVERY_RESPONSE", TIMEOUT);
-    const signedIn = await session.captureFullScrollback();
-    expect(signedIn).toContain("Using Vercel team Vercel Labs (vercel-labs).");
-    expect(signedIn).not.toContain("Changed Vercel team");
     expect(readFileSync(stderrPath, "utf8")).toBe("");
   },
   60_000,
@@ -3488,50 +2973,6 @@ for (const provider of ["codex", "grok"] as const) {
     60_000,
   );
 }
-
-tmuxTest(
-  "one Esc during the sign-in junket opened closes it and ends the request",
-  async () => {
-    home = mkdtempSync(join(tmpdir(), "fx-tui-recovery-sign-in-esc-"));
-    stderrPath = join(home, "stderr.log");
-    writeFileSync(stderrPath, "");
-    gateway = startFakeGateway([
-      () => new Response(JSON.stringify({ error: { message: "token expired" } }), {
-        status: 401,
-        headers: { "content-type": "application/json" },
-      }),
-      fakeGatewayFinalText("MUST_NOT_RUN"),
-    ]);
-    // The device code stays unapproved, so the sign-in screen stays up.
-    oauth = startFakeOAuth(ACQUIRED_LOGIN_TOKEN, undefined, 3600, Infinity, {
-      rejectRefreshGrant: true,
-      tokenDelayMs: 20_000,
-      teams: [{ id: "team_123", slug: "vercel-labs", name: "Vercel Labs" }],
-    });
-    writeSeededFxLogin(home, Date.now() + 60 * 60 * 1000, oauth.issuerUrl, "team_123");
-
-    session = await startFx(home, stderrPath, gateway, oauth.issuerUrl, undefined, {
-      AI_GATEWAY_API_KEY: undefined,
-    });
-    await session.waitForComposer(TIMEOUT);
-    await session.sendText("Stop while I would sign in.");
-    await session.waitForPane(
-      (pane) => pane.includes("Sign in with Vercel") && pane.includes("TEST-CODE") &&
-        pane.includes("Sign-in expired · waiting"),
-      TIMEOUT,
-    );
-    await session.sendKeys("Escape");
-    await session.waitForPane(
-      (pane) => !pane.includes("Sign in with Vercel") && !pane.includes("Sign-in expired"),
-      TIMEOUT,
-    );
-    await session.waitForComposer(TIMEOUT);
-
-    expect(gateway.requests).toHaveLength(1);
-    expect(readFileSync(stderrPath, "utf8")).toBe("");
-  },
-  60_000,
-);
 
 tmuxTest(
   "Codex sign-in renders browser OAuth without a device code and cancels cleanly",
@@ -4896,11 +4337,10 @@ tmuxTest("/status preserves a missing selected login through explicit key recove
   await session.waitForComposer(TIMEOUT);
   await session.sendText("/status");
   const missing = await waitForStatusPanel(session, TIMEOUT, (panel) => panel.fields["Auth help"] !== undefined);
-  expect(await session.captureFullScrollbackEscapes()).toContain("junket login is selected but unavailable.");
+  expect(await session.captureFullScrollbackEscapes()).toContain("The saved Vercel AI Gateway session could not be loaded.");
   await closeStatusPanel(session, TIMEOUT);
-  expect(missing.fields["Auth help"]).toStartWith("junket login is selected but unavailable.");
-  expect(missing.fields["Auth help"]).toContain("Run /login to reconnect");
-  expect(missing.fields["Auth help"]).not.toContain("or set AI_GATEWAY_API_KEY");
+  expect(missing.fields["Auth help"]).toStartWith("The saved Vercel AI Gateway session could not be loaded.");
+  expect(missing.fields["Auth help"]).toContain("Run /logout gateway to clear the saved selection, then set AI_GATEWAY_API_KEY");
   expect(gateway.requests).toHaveLength(0);
   expect(readFileSync(settingsPath, "utf8")).toBe(settings);
 
@@ -5067,99 +4507,6 @@ function savedCredentialSource(testHome: string): string | undefined {
   return (JSON.parse(readFileSync(settingsPath, "utf8")) as { credential_source?: string })
     .credential_source;
 }
-
-test(
-  "junket teams validates Gateway before committing and persists junket login",
-  async () => {
-    home = mkdtempSync(join(tmpdir(), "fx-cli-teams-validation-"));
-    gateway = startFakeGateway([]);
-    oauth = startFakeOAuth(
-      ACQUIRED_LOGIN_TOKEN,
-      undefined,
-      3600,
-      Number.POSITIVE_INFINITY,
-      { teams: [{ id: "team_123", slug: "vercel-labs", name: "Vercel Labs" }] },
-    );
-    writeSeededFxLogin(home, Date.now() + 60 * 60 * 1000, oauth.issuerUrl, "team_old");
-
-    const result = await runFx(["teams"], {
-      env: {
-        HOME: home,
-        AI_GATEWAY_API_KEY: ENV_TOKEN,
-        VERCEL_OIDC_TOKEN: undefined,
-        JUNKET_DISABLE_KEYCHAIN: "1",
-        JUNKET_TEST_SKIP_ONBOARDING: "1",
-        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-        JUNKET_TEST_OAUTH_ISSUER_URL: oauth.issuerUrl,
-        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
-      },
-      timeoutMs: TIMEOUT,
-    });
-
-    expect(result.code, `stdout: ${result.stdout}\nstderr: ${result.stderr}`).toBe(0);
-    expect(result.stdout).toContain("Selected Vercel team: Vercel Labs (vercel-labs).");
-    expect(savedCredentialSource(home)).toBe("fx_login");
-    const persisted = JSON.parse(
-      readFileSync(join(home, ".junket", "auth.json"), "utf8"),
-    ) as {
-      team_id?: string;
-      team_slug?: string;
-    };
-    expect(persisted.team_id).toBe("team_123");
-    expect(persisted.team_slug).toBe("vercel-labs");
-    // The check when the list loads, the pick's request, and the switch's.
-    expect(gateway.modelRequests).toHaveLength(3);
-    for (const request of gateway.modelRequests) {
-      expect(request.headers.get("authorization")).toBe(`Bearer ${LOGIN_TOKEN}`);
-      expect(new URL(request.url).searchParams.get("teamId")).toBe("team_123");
-    }
-  },
-  60_000,
-);
-
-test(
-  "junket teams preserves the previous team when Gateway rejects the candidate",
-  async () => {
-    home = mkdtempSync(join(tmpdir(), "fx-cli-teams-rejected-"));
-    gateway = startFakeGateway([], {
-      models: () => new Response("rejected", { status: 401 }),
-    });
-    oauth = startFakeOAuth(
-      ACQUIRED_LOGIN_TOKEN,
-      undefined,
-      3600,
-      Number.POSITIVE_INFINITY,
-      { teams: [{ id: "team_123", slug: "vercel-labs", name: "Vercel Labs" }] },
-    );
-    writeSeededFxLogin(home, Date.now() + 60 * 60 * 1000, oauth.issuerUrl, "team_old");
-
-    const result = await runFx(["teams"], {
-      env: {
-        HOME: home,
-        AI_GATEWAY_API_KEY: ENV_TOKEN,
-        VERCEL_OIDC_TOKEN: undefined,
-        JUNKET_DISABLE_KEYCHAIN: "1",
-        JUNKET_TEST_SKIP_ONBOARDING: "1",
-        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-        JUNKET_TEST_OAUTH_ISSUER_URL: oauth.issuerUrl,
-        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
-      },
-      timeoutMs: TIMEOUT,
-    });
-
-    expect(result.code).toBe(1);
-    expect(result.stdout).not.toContain("Selected Vercel team");
-    expect(result.stderr).toContain("selected team could not access AI Gateway");
-    expect(savedCredentialSource(home)).toBeUndefined();
-    const persisted = JSON.parse(
-      readFileSync(join(home, ".junket", "auth.json"), "utf8"),
-    ) as {
-      team_id?: string;
-    };
-    expect(persisted.team_id).toBe("team_old");
-  },
-  60_000,
-);
 
 test("junket logout clears a remembered junket login source", async () => {
   home = mkdtempSync(join(tmpdir(), "fx-cli-logout-preference-"));
@@ -9581,11 +8928,11 @@ tmuxTest(
     const pane = await session.waitForPane(
       (text) =>
         text.includes(FAKE_GATEWAY_MODEL) &&
-        text.includes("Using the public model catalog; sign in or use an API key for team-private models."),
+        text.includes("Using the public model catalog; set AI_GATEWAY_API_KEY for private models."),
       TIMEOUT,
     );
     expect(pane).toContain(FAKE_GATEWAY_MODEL);
-    expect(pane).toContain("Using the public model catalog; sign in or use an API key for team-private models.");
+    expect(pane).toContain("Using the public model catalog; set AI_GATEWAY_API_KEY for private models.");
 
     expect(gateway.requests).toHaveLength(0);
     expect(gateway.modelRequests).toHaveLength(1);
@@ -9639,7 +8986,7 @@ for (const scenario of [
   {
     name: "ordinary public empty catalog",
     authenticated: false,
-    status: "Using the public model catalog; sign in or use an API key for team-private models.",
+    status: "Using the public model catalog; set AI_GATEWAY_API_KEY for private models.",
   },
   {
     name: "rejected credential empty fallback catalog",
@@ -9991,7 +9338,6 @@ tmuxTest("provider recovery continues after a held prompt and failed catalog", a
   } finally { release(); grok.stop(); }
 }, TIMEOUT);
 
-
 tmuxTest("provider preparation resumes a held prompt after explicit provider retry", async () => {
   home = mkdtempSync(join(tmpdir(), "fx-preparation-explicit-retry-"));
   stderrPath = join(home, "stderr.log");
@@ -10324,158 +9670,6 @@ tmuxTest(
   },
   60_000,
 );
-
-
-// Team readiness (tests/tla/team_readiness/TeamPick.tla): junket checks each team
-// when the team list loads, never offers a team it knows AI Gateway refuses,
-// refuses a team only for a lasting reason, and records each refusal.
-/** "garbled" is a 200 whose body is cut off, not a model list. */
-type TeamAnswer = number | "ok" | "empty" | "garbled" | Promise<number | "ok" | "empty">;
-/** A fixed sequence of answers, or one answer chosen by the bearer token. */
-type TeamAnswers = TeamAnswer[] | ((authorization: string | null) => TeamAnswer);
-
-function teamReadinessGateway(answers: Record<string, TeamAnswers>) {
-  const asked: Record<string, number> = {};
-  const fake = startFakeGateway([fakeGatewayFinalText("TEAM_READY_OK")], { models: async (req) => {
-    const team = new URL(req.url).searchParams.get("teamId");
-    const models = [{ id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use"] }];
-    if (!team) return models;
-    asked[team] = (asked[team] ?? 0) + 1;
-    const list = answers[team] ?? ["ok"];
-    const answer = await (typeof list === "function"
-      ? list(req.headers.get("authorization"))
-      : list[Math.min(asked[team]! - 1, list.length - 1)]!);
-    if (answer === "ok") return models;
-    if (answer === "empty") return [];
-    if (answer === "garbled") return new Response('{"object":"list","data":[{"id":', { status: 200, headers: { "content-type": "application/json" } });
-    return new Response(JSON.stringify({ error: { message: "refused" } }), { status: answer });
-  } });
-  return { fake, asked };
-}
-
-const SAVED_TEAM: FakeTeam = { id: "team_saved", slug: "saved-team", name: "Saved Team" };
-const NEXT_TEAM: FakeTeam = { id: "team_next", slug: "next-team", name: "Next Team" };
-
-async function startTeamReadiness(
-  answers: Record<string, TeamAnswers>,
-  teams: FakeTeam[] = [SAVED_TEAM, NEXT_TEAM],
-  savedTeam = SAVED_TEAM.id,
-  oauthOptions: Parameters<typeof startFakeOAuth>[4] = {},
-  launchArgs: string[] = [],
-  envOverrides: Record<string, string | undefined> = {},
-  tracePath?: (testHome: string) => string,
-) {
-  home = mkdtempSync(join(tmpdir(), "fx-team-readiness-"));
-  stderrPath = join(home, "stderr.log");
-  writeFileSync(stderrPath, "");
-  const traceDir = join(home, "tmp");
-  mkdirSync(traceDir, { recursive: true });
-  const { fake, asked } = teamReadinessGateway(answers);
-  gateway = fake;
-  oauth = startFakeOAuth(ACQUIRED_LOGIN_TOKEN, undefined, 3600, Number.POSITIVE_INFINITY, { teams, ...oauthOptions });
-  writeSeededFxLogin(home, Date.now() + 3_600_000, oauth.issuerUrl, savedTeam);
-  const authPath = join(home, ".junket", "auth.json");
-  const settingsPath = join(home, ".junket", "settings.json");
-  writeFileSync(settingsPath, JSON.stringify({ provider: "gateway", models: { gateway: FAKE_GATEWAY_MODEL } }));
-  const beforeAuth = readFileSync(authPath, "utf8");
-  // Without the models URL override junket builds the URL from the base URL, so
-  // the fake sees each request's `?teamId=`.
-  session = await startFx(home, stderrPath, gateway, oauth.issuerUrl, tracePath?.(home), {
-    JUNKET_SOUND: "0",
-    TMPDIR: traceDir,
-    JUNKET_TEST_GATEWAY_MODELS_URL: undefined,
-    ...envOverrides,
-  }, undefined, undefined, launchArgs);
-  return { asked, authPath, settingsPath, beforeAuth, traceDir };
-}
-
-function savedTeamId(authPath: string): string | undefined {
-  return JSON.parse(readFileSync(authPath, "utf8")).team_id;
-}
-
-tmuxTest("junket teams offers a team AI Gateway serves and marks the one it refuses", async () => {
-  const { authPath } = await startTeamReadiness({ team_saved: [403], team_next: ["ok"] }, undefined, undefined, {}, ["teams"]);
-  // The default is the team AI Gateway serves, not the saved team it refuses.
-  await session!.waitForPane((pane) => /saved-team.*no access/.test(pane) && /› 2\. Next Team/.test(pane), TIMEOUT);
-  await session!.sendKeys("Enter");
-  // `junket teams` exits after the choice, and its pane goes with it.
-  expect(await session!.waitForSessionEnd(TIMEOUT)).toBe(true);
-  session = null;
-  expect(savedTeamId(authPath)).toBe("team_next");
-}, 60_000);
-
-/** `junket teams` on a saved team that AI Gateway answers `status` (503 by
- * default) for. */
-async function runTeamsOnBusyTeam(provider: "gateway" | "codex", status = 503) {
-  home = mkdtempSync(join(tmpdir(), "fx-cli-teams-busy-"));
-  gateway = startFakeGateway([], {
-    models: (request) => new URL(request.url).searchParams.get("teamId") === "team_busy"
-      ? new Response("unavailable", { status })
-      : [{ id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use"] }],
-  });
-  oauth = startFakeOAuth(ACQUIRED_LOGIN_TOKEN, undefined, 3600, Number.POSITIVE_INFINITY, {
-    teams: [{ id: "team_busy", slug: "busy-team", name: "Busy Team" }, { id: "team_ok", slug: "ok-team", name: "Ok Team" }],
-  });
-  writeSeededFxLogin(home, Date.now() + 60 * 60 * 1000, oauth.issuerUrl, "team_busy");
-  const settingsPath = join(home, ".junket", "settings.json");
-  writeFileSync(settingsPath, JSON.stringify({ provider, models: { gateway: FAKE_GATEWAY_MODEL, codex: "gpt-5.6-sol" } }));
-  const authPath = join(home, ".junket", "auth.json");
-  const beforeAuth = readFileSync(authPath, "utf8");
-  const tracePath = join(home, "trace.log");
-  const result = await runFx(["teams"], {
-    env: {
-      HOME: home,
-      JUNKET_TRACE_LOG: tracePath,
-      JUNKET_TRACE_SCOPES: "auth",
-      AI_GATEWAY_API_KEY: ENV_TOKEN,
-      VERCEL_OIDC_TOKEN: undefined,
-      JUNKET_DISABLE_KEYCHAIN: "1",
-      JUNKET_TEST_SKIP_ONBOARDING: "1",
-      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-      JUNKET_TEST_GATEWAY_MODELS_URL: undefined,
-      JUNKET_TEST_OAUTH_ISSUER_URL: oauth.issuerUrl,
-      JUNKET_MODEL: undefined,
-      JUNKET_SOUND: "0",
-    },
-    // Enter takes the default row: the saved team, which AI Gateway may serve.
-    stdin: "\n",
-    timeoutMs: TIMEOUT,
-  });
-  // The pick's own check keeps the HTTP status in the trace.
-  const trace = readFileSync(tracePath, "utf8");
-  const traced = trace.includes("team catalog failed category=gateway_unavailable http_status=503");
-  return { result, authPath, beforeAuth, settingsPath, traced, trace };
-}
-
-test("junket teams switches to a team AI Gateway is only busy for, with a warning", async () => {
-  const { result, authPath, traced } = await runTeamsOnBusyTeam("gateway");
-  expect(result.code, `stdout: ${result.stdout}\nstderr: ${result.stderr}`).toBe(0);
-  expect(traced).toBe(true);
-  expect(result.stdout).toContain("Busy Team (busy-team) (AI Gateway busy)");
-  expect(result.stdout).toContain("Selected Vercel team: Busy Team (busy-team).");
-  expect(result.stderr).toContain("AI Gateway did not answer for busy-team (HTTP 503). junket switched to it and retries on your next prompt.");
-  expect(savedTeamId(authPath)).toBe("team_busy");
-  expect(savedCredentialSource(home!)).toBe("fx_login");
-}, 60_000);
-
-test("junket teams writes the list check's refusal to JUNKET_TRACE_LOG", async () => {
-  const { result, authPath, trace } = await runTeamsOnBusyTeam("gateway", 403);
-  // The list refuses the saved team, so Enter takes the team AI Gateway serves.
-  expect(result.code, `stdout: ${result.stdout}\nstderr: ${result.stderr}`).toBe(0);
-  expect(result.stdout).toContain("Busy Team (busy-team) (no access");
-  expect(savedTeamId(authPath)).toBe("team_ok");
-  // The row names the team by its place in the list, never by its id or name.
-  expect(trace).toContain("team check team=1 outcome=refused reason=no_access http_status=403 tries=1");
-}, 60_000);
-
-test("junket teams keeps the team and the provider when the switch to AI Gateway gets no answer", async () => {
-  const { result, authPath, beforeAuth, settingsPath, traced } = await runTeamsOnBusyTeam("codex");
-  expect(result.code).toBe(1);
-  expect(traced).toBe(true);
-  expect(result.stderr).toContain("junket teams: AI Gateway did not answer for busy-team (HTTP 503), so junket did not switch to AI Gateway. Try again in a moment. The current team and provider are unchanged.");
-  expect(readFileSync(authPath, "utf8")).toBe(beforeAuth);
-  expect(JSON.parse(readFileSync(settingsPath, "utf8")).provider).toBe("codex");
-}, 60_000);
 
 test("waitForDisplayedSubscriptionLoginUrl waits past a mid-repaint snapshot until one capture holds both label and OSC 8 link", async () => {
   const prefix = "http://127.0.0.1:53688/oauth/authorize?";

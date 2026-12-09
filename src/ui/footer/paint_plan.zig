@@ -875,10 +875,6 @@ pub fn composeFooterFrame(
                 );
                 try pushFooterBandRow(alloc, &frame, plan, rows.picker_start + auth_row_index, &auth_row);
             }
-            if (picker_presentation.authPickerQueryCursorColumn(ctx.auth_picker, shell.layout.cols)) |column| {
-                cursor_row = rows.picker_start;
-                cursor_col = column;
-            }
         } else if (input.picker_kind == .slash) {
             const slash_prefix = input_presentation.slashInputPrefix(ctx.slash_registry, ctx.input.edit_state.input.items);
             const count = if (input.prepared_slash_menu) |prepared|

@@ -21,7 +21,6 @@ pub const TopLevelKind = enum {
     models,
     provider,
     doctor,
-    teams,
     session,
     sessions,
     @"resume",
@@ -2522,7 +2521,6 @@ test "rendered top-level help is a complete CLI navigation page" {
     try std.testing.expect(std.mem.find(u8, text, "Configure a Vercel AI Gateway API key") == null);
     try std.testing.expect(std.mem.find(u8, text, "login [provider] [--api-key]") != null);
     try std.testing.expect(std.mem.find(u8, text, "logout [provider] [--disconnect]") != null);
-    try std.testing.expect(std.mem.find(u8, text, "Choose a Vercel AI Gateway team") != null);
     try std.testing.expect(std.mem.find(u8, text, "Show Vercel AI Gateway credits") != null);
     try std.testing.expect(std.mem.find(u8, text, "Sign in to Vercel or a selected provider") == null);
     try std.testing.expect(std.mem.find(u8, text, "Flags:") != null);
@@ -2596,7 +2594,7 @@ test "top-level help renders flags as compact aligned rows" {
     try std.testing.expect(lineContainsBoth(wide, "-c, --continue", "Resume the remembered workspace session"));
     try std.testing.expect(lineContainsBoth(wide, "-r, --resume [last|<id>|<folder>]", "Pick a saved session, or resume the latest or an exact ID"));
     try std.testing.expect(std.mem.find(u8, wide, "Print the junket version and exit\n\nExamples:") != null);
-    try std.testing.expect(std.mem.find(u8, wide, "List available models\n\n  teams") != null);
+    try std.testing.expect(std.mem.find(u8, wide, "List available models\n\n  credits") != null);
     try std.testing.expect(std.mem.find(u8, wide, "Show Vercel AI Gateway credits\n\n  status") != null);
     try expectAllLinesFit(narrow, 60);
 }

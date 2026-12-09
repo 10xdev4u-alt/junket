@@ -1084,7 +1084,7 @@ test(
     const home = tempHome("fx-auth-saved-issuer-e2e-");
     const issuerA = startFakeOAuth([ISSUER_A_ACCESS_TOKEN]);
     const issuerB = startFakeOAuth(["issuer-b-access-token"]);
-    const gateway = startFakeGateway([]);
+    const gateway = startFakeGateway([fakeGatewayFinalText("SAVED_ISSUER_RESPONSE")]);
     writeFxLogin(home, issuerA.issuerUrl);
 
     const env = {
@@ -1092,21 +1092,30 @@ test(
       AI_GATEWAY_API_KEY: undefined,
       VERCEL_OIDC_TOKEN: undefined,
       JUNKET_DISABLE_KEYCHAIN: "1",
+      JUNKET_TEST_SKIP_ONBOARDING: "1",
       JUNKET_TEST_OAUTH_ISSUER_URL: issuerB.issuerUrl,
       JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
       JUNKET_MODEL: FAKE_GATEWAY_MODEL,
     };
 
     try {
-      const teams = await runFx(["teams"], { env, timeoutMs: TIMEOUT });
-      expect(
-        teams.code,
-        `stdout: ${teams.stdout}\nstderr: ${teams.stderr}`,
-      ).toBe(0);
-      expect(teams.stdout).toBe(
-        "Selected Vercel team: Vercel Labs (vercel-labs).\n",
+      // The saved login is expired, so this ask refreshes it. The refresh must
+      // reach the issuer saved with the login, not the one in the environment.
+      const ask = await runFx(
+        ["ask", "--json", "--no-save", "exercise the saved issuer"],
+        { env, timeoutMs: TIMEOUT },
       );
-      expect(teams.stderr).toBe("");
+      expect(
+        ask.code,
+        `stdout: ${ask.stdout}\nstderr: ${ask.stderr}`,
+      ).toBe(0);
+      expect(JSON.parse(ask.stdout).output).toContain("SAVED_ISSUER_RESPONSE");
+      expect(ask.stderr).toBe("");
+      expect(gateway.requests).toHaveLength(1);
+      expect(gateway.requests[0].headers.get("authorization")).toBe(
+        `Bearer ${ISSUER_A_ACCESS_TOKEN}`,
+      );
 
       const persisted = JSON.parse(
         readFileSync(join(home, ".junket", "auth.json"), "utf8"),
@@ -1116,7 +1125,7 @@ test(
         access_token: ISSUER_A_ACCESS_TOKEN,
         refresh_token: "rotated-refresh-token",
         team_id: "team_1",
-        team_slug: "vercel-labs",
+        team_slug: "example-team",
       });
 
       const logout = await runFx(["logout"], { env, timeoutMs: TIMEOUT });
@@ -1129,7 +1138,6 @@ test(
       ).toEqual([
         "GET /.well-known/openid-configuration",
         "POST /oauth/token",
-        "GET /v2/teams",
         "GET /.well-known/openid-configuration",
         "POST /oauth/revoke",
         "POST /oauth/revoke",
@@ -1137,20 +1145,17 @@ test(
       expect(issuerA.requests[1].body).toContain(
         "refresh_token=seeded-refresh-token",
       );
-      expect(issuerA.requests[2].authorization).toBe(
-        `Bearer ${ISSUER_A_ACCESS_TOKEN}`,
-      );
-      expect(issuerA.requests[4].body).toContain(
+      expect(issuerA.requests[3].body).toContain(
         "token=rotated-refresh-token",
       );
-      expect(issuerA.requests[5].body).toContain(
+      expect(issuerA.requests[4].body).toContain(
         `token=${ISSUER_A_ACCESS_TOKEN}`,
       );
       expect(issuerB.requests).toEqual([]);
 
       for (const output of [
-        teams.stdout,
-        teams.stderr,
+        ask.stdout,
+        ask.stderr,
         logout.stdout,
         logout.stderr,
       ]) {

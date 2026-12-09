@@ -28,12 +28,11 @@ FRONT_DOORS = {
     "hooks": ("src/hooks", "hooks.zig"),
     "indexer": ("src/core/indexer", "indexer.zig"),
     "recovery": ("src/core/recovery", "recovery.zig"),
-    "team-readiness": ("src/core/team_readiness", "team_readiness.zig"),
 }
 # The boundaries whose files import only std and their own files, and the
 # boundaries that scan their files for I/O.
-OWN_ONLY = ("child-env", "continuation", "hooks", "indexer", "recovery", "team-readiness")
-ACTING = ("continuation", "hooks", "recovery", "team-readiness")
+OWN_ONLY = ("child-env", "continuation", "hooks", "indexer", "recovery")
+ACTING = ("continuation", "hooks", "recovery")
 # The files that the rules name one by one, which every case's tree holds.
 NAMED_FILES = (
     "src/core/workspace/file_index.zig",

@@ -218,21 +218,12 @@
 //!   login); `issuer`, its request to the issuer (`outcome` `rotated` with
 //!   `ms`, or `failed` with the `step` and `err` where it stopped, `ms`, and
 //!   `login_deleted`, whether junket deleted the saved login after the request
-//!   failed); `team_list`, a loaded team list (`outcome` `loaded`, `teams`,
-//!   `pages`, and `limited`, the teams it marks limited); `team_check`, a
-//!   team junket cannot use as it is (`team`, its row in the list counted from 1,
-//!   then `outcome` `refused`, `busy`, `needs_sso`, or `needs_sign_in`, with
-//!   `reason`, `http_status`, and `tries`; or `outcome` `time_limit` with
-//!   `limit_ms` and `unchecked`, the teams still unanswered when the checks
-//!   stopped); `team_sso`, a team's own
-//!   sign-in, such as its SAML single sign-on (`outcome` `opened`,
-//!   `signed_in` with the `plan`, `selected`, `revoke_failed`, `cancelled`,
-//!   or `failed` with `err`); or `prompt`, a prompt that stopped for its
+//!   failed); or `prompt`, a prompt that stopped for its
 //!   credential or went on after a sign-in (`outcome`, then `screen` `main` or `subagent`:
 //!   `credential_failed` with `source`, `reason`, `retryable`, `err`, and
 //!   `notice` `shown` or `not_shown`, but no `turn_id`; `waits_for_sign_in`
 //!   with `turn_id`, when junket holds the prompt for a sign-in after a failed
-//!   credential or a failed or cancelled provider or team preparation; or
+//!   credential or a failed or cancelled provider preparation; or
 //!   `resumed` with `turn_id` and `trigger`: `auth_completion` after a
 //!   sign-in, `submit` when Enter found the credential current, or `retry`
 //!   when Enter started a new refresh). A `detail` holds only these names,

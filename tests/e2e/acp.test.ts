@@ -15928,7 +15928,7 @@ describe("acp: model-independent", () => {
         const resp = await client.request("initialize", { protocolVersion: 1 }, 1) as any;
         expect(resp.error).toBeDefined();
         expect(resp.error.message).toContain("junket login");
-        expect(resp.error.message).toContain("junket login vercel --api-key");
+        expect(resp.error.message).not.toContain("junket login vercel");
         expect(resp.error.message).not.toContain("junket setup");
         expect(resp.error.message).toContain("AI_GATEWAY_API_KEY");
         expect(client.stderr).toBe("");

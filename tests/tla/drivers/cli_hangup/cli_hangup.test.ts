@@ -1,7 +1,7 @@
 // Spec-to-code driver for tests/tla/cli_hangup/CliHangup.tla (design-a.cfg).
 //
 // Runs TLC to dump the reachable state graph of design-a.cfg, drives real
-// CLI commands (`junket ask`, `junket replay`, `junket status`, `junket login`, `junket teams`, `junket slack install`)
+// CLI commands (`junket ask`, `junket replay`, `junket status`, `junket login`, `junket slack install`)
 // through non-controlling PTYs (`os.setsid()` without TIOCSCTTY so SIGHUP is
 // not delivered) and fake servers, and checks that every state key in TLC's
 // graph is either observed by a run or explicitly listed in UNREACHED_STATES.
@@ -10,11 +10,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseValue } from "../graph.mjs";
-import { binary, targetHelpers, targetModule, testEnvironment } from "../lib/context";
+import { binary, targetHelpers, testEnvironment } from "../lib/context";
 import { TLA_ROOT, outDir, runTlc } from "../lib/tlc";
 
 const { FAKE_GATEWAY_MODEL, fakeGatewayFinalText, fakeGatewaySse, startDynamicFakeGateway } = await targetHelpers();
-const { startFakeIssuer } = await targetModule("fx-login-fakes.ts");
 const PYTHON = Bun.which("python3");
 
 type ModelState = {
@@ -57,6 +56,14 @@ const UNREACHED_STATES: Record<string, string> = {
   "hung_up|write_io|none|openErr=false|catch=true|running|none": "transient internal window between pty close and next write",
   "hung_up|stdin_prompt|none|openErr=false|catch=false|running|none": "transient internal window between pty close and next read",
   "hung_up|stdin_prompt|none|openErr=false|catch=true|running|none": "transient internal window between pty close and next read",
+  // `junket teams` supplied the only stdin prompt inside a catch block: it ran
+  // in the `ask --json` catch wrapper and waited for a team choice. That
+  // command is retired, and `ask --json --prompt-permissions`, the remaining
+  // catch-wrapped prompt, writes its "Approve?" question to stderr, which this
+  // driver cannot both watch and answer.
+  "open|stdin_prompt|none|openErr=false|catch=true|running|none": "no catch-wrapped command still prompts on stdout; the permission prompt writes to stderr",
+  "open|done|none|openErr=false|catch=true|ok_0|none": "approving the catch-wrapped permission prompt needs a driver that reads stderr",
+  "hung_up|subcmd_catch|TerminalHungUp|openErr=false|catch=true|running|none": "hang-up during the catch-wrapped permission prompt needs a driver that reads stderr",
 };
 
 const PTY_DRIVER = [
@@ -339,69 +346,6 @@ describe.skipIf(!PYTHON)("CliHangup spec-to-code driver", () => {
       }
     }
 
-    // 2. Open-terminal stdin_prompt -> ok_0 (catch=true) & hung_up stdin_prompt -> quiet_129 (catch=true).
-    {
-      const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-wfd-teams-")));
-      const home = join(root, "home");
-      const gateway = startDynamicFakeGateway(() => Response.json({ data: [] }));
-      const issuer = Bun.serve({
-        hostname: "127.0.0.1",
-        port: 0,
-        fetch(request) {
-          if (new URL(request.url).pathname === "/v2/teams") {
-            return Response.json({
-              teams: [
-                { id: "team_one", slug: "team-one", name: "Team One" },
-                { id: "team_two", slug: "team-two", name: "Team Two" },
-              ],
-            });
-          }
-          return new Response("not found", { status: 404 });
-        },
-      });
-      try {
-        writeAuthJson(home, "team_old", `http://127.0.0.1:${issuer.port}`);
-        mark({ termState: "open", phase: "stdin_prompt", errKind: "none", errOnOpenTerm: false, hasCatch: true, outcome: "running", msgPrinted: "none" });
-        const openTeams = await runPty({
-          mode: "open",
-          argv: ["teams"],
-          cwd: root,
-          needle: "Select a Vercel team",
-          input: "2",
-          env: {
-            HOME: home,
-            JUNKET_TEST_OAUTH_ISSUER_URL: `http://127.0.0.1:${issuer.port}`,
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
-          },
-        });
-        expect(openTeams).toEqual({ status: 0, stderr: "" });
-        expect(JSON.parse(readFileSync(join(home, ".junket", "auth.json"), "utf8")).team_id).toBe("team_two");
-        mark({ termState: "open", phase: "done", errKind: "none", errOnOpenTerm: false, hasCatch: true, outcome: "ok_0", msgPrinted: "none" });
-
-        writeAuthJson(home, "team_old", `http://127.0.0.1:${issuer.port}`);
-        const closedTeams = await runPty({
-          mode: "wait_needle",
-          argv: ["teams"],
-          cwd: root,
-          needle: "Select a Vercel team",
-          env: {
-            HOME: home,
-            JUNKET_TEST_OAUTH_ISSUER_URL: `http://127.0.0.1:${issuer.port}`,
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          },
-        });
-        expect(closedTeams).toEqual({ status: 129, stderr: "" });
-        expect(JSON.parse(readFileSync(join(home, ".junket", "auth.json"), "utf8")).team_id).toBe("team_old");
-        mark({ termState: "hung_up", phase: "subcmd_catch", errKind: "TerminalHungUp", errOnOpenTerm: false, hasCatch: true, outcome: "running", msgPrinted: "none" });
-        mark({ termState: "hung_up", phase: "done", errKind: "TerminalHungUp", errOnOpenTerm: false, hasCatch: true, outcome: "quiet_129", msgPrinted: "none" });
-      } finally {
-        issuer.stop(true);
-        gateway.stop();
-        rmSync(root, { recursive: true, force: true });
-      }
-    }
-
     // 3. Open -> hung_up stdin_prompt (catch=false) via junket login grok.
     {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-wfd-grok-")));
@@ -515,7 +459,7 @@ describe.skipIf(!PYTHON)("CliHangup spec-to-code driver", () => {
     }
 
     // 3b. A bare junket login on a terminal that hung up before it started ends
-    // quietly before its provider question, without starting the Vercel sign-in.
+    // quietly before its provider question, without reaching a sign-in issuer.
     // Linux reports such a pty as not a terminal, which must not read as a pipe.
     {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-wfd-login-")));
@@ -524,7 +468,7 @@ describe.skipIf(!PYTHON)("CliHangup spec-to-code driver", () => {
       // The Google provider ships dark; this profile turns it on (`src/core/config/experiments.zig`).
       writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ experimental: { google: true } }));
       const issuerRequests: string[] = [];
-      const vercelIssuer = Bun.serve({
+      const issuer = Bun.serve({
         hostname: "127.0.0.1",
         port: 0,
         fetch(request) {
@@ -540,7 +484,7 @@ describe.skipIf(!PYTHON)("CliHangup spec-to-code driver", () => {
           env: {
             HOME: home,
             JUNKET_NO_OPEN_BROWSER: "1",
-            JUNKET_TEST_OAUTH_ISSUER_URL: `http://127.0.0.1:${vercelIssuer.port}`,
+            JUNKET_TEST_OAUTH_ISSUER_URL: `http://127.0.0.1:${issuer.port}`,
           },
         });
         expect(closedLogin).toEqual({ status: 129, stderr: "" });
@@ -555,7 +499,7 @@ describe.skipIf(!PYTHON)("CliHangup spec-to-code driver", () => {
           env: {
             HOME: home,
             JUNKET_NO_OPEN_BROWSER: "1",
-            JUNKET_TEST_OAUTH_ISSUER_URL: `http://127.0.0.1:${vercelIssuer.port}`,
+            JUNKET_TEST_OAUTH_ISSUER_URL: `http://127.0.0.1:${issuer.port}`,
           },
         });
         expect(closedOutLogin).toEqual({ status: 129, stderr: "" });
@@ -574,7 +518,7 @@ describe.skipIf(!PYTHON)("CliHangup spec-to-code driver", () => {
         expect(closedPaste).toEqual({ status: 129, stderr: "" });
         mark({ termState: "hung_up", phase: "done", errKind: "TerminalHungUp", errOnOpenTerm: false, hasCatch: false, outcome: "quiet_129", msgPrinted: "none" });
       } finally {
-        vercelIssuer.stop(true);
+        issuer.stop(true);
         rmSync(root, { recursive: true, force: true });
       }
     }
@@ -898,12 +842,9 @@ function countingOAuthOrigin(): { origin: string; requests: () => number; stop: 
   return { origin: `http://127.0.0.1:${server.port}`, requests: () => count, stop: () => server.stop(true) };
 }
 
-// Every CLI sign-in, the gateway device flow included, ends before it writes its address to stdout,
-// asks its origin anything, or opens a browser (`tests/tla/cli_hangup/CliHangup.tla` `GoneIsQuiet`).
-const SIGN_INS_ON_HUNG_UP_STDIN: typeof HUNG_UP_STDIN_SIGN_INS = [
-  { name: "vercel", argv: ["login", "vercel"], env: (origin) => ({ JUNKET_TEST_OAUTH_ISSUER_URL: origin }) },
-  ...HUNG_UP_STDIN_SIGN_INS,
-];
+// Every CLI sign-in ends before it writes its address to stdout, asks its origin
+// anything, or opens a browser (`tests/tla/cli_hangup/CliHangup.tla` `GoneIsQuiet`).
+const SIGN_INS_ON_HUNG_UP_STDIN: typeof HUNG_UP_STDIN_SIGN_INS = HUNG_UP_STDIN_SIGN_INS;
 
 describe.skipIf(!PYTHON)("sign-in prints no address on a hung-up stdin", () => {
   for (const signIn of SIGN_INS_ON_HUNG_UP_STDIN) {
@@ -932,34 +873,6 @@ describe.skipIf(!PYTHON)("sign-in prints no address on a hung-up stdin", () => {
       }
     }, 30_000);
   }
-});
-
-describe.skipIf(!PYTHON)("junket login vercel wait on a live pty", () => {
-  test("closing the terminal during Waiting for authentication exits 129 quietly within about 1 s", async () => {
-    const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-login-vercel-wait-")));
-    const home = join(root, "home");
-    mkdirSync(join(home, ".junket"), { recursive: true });
-    const issuer = startFakeIssuer({ pendingDeviceSignIn: true });
-    let ptyClosedAt = 0;
-    try {
-      const observed = await runPty({
-        mode: "wait_needle",
-        argv: ["login", "vercel"],
-        cwd: root,
-        needle: "Waiting for authentication",
-        env: { HOME: home, JUNKET_TEST_OAUTH_ISSUER_URL: issuer.issuerUrl },
-        onPtyClosed: () => {
-          ptyClosedAt = performance.now();
-        },
-      });
-      const exitedAfterMs = performance.now() - ptyClosedAt;
-      expect(observed).toEqual({ status: 129, stderr: "" });
-      expect(exitedAfterMs).toBeLessThan(1500);
-    } finally {
-      issuer.stop();
-      rmSync(root, { recursive: true, force: true });
-    }
-  }, 30_000);
 });
 
 // The install config `junket slack install` reads from its origin before its browser step.

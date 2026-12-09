@@ -3678,7 +3678,6 @@ const App = struct {
         if (comptime host_profile.native_auth) {
             try AuthAppRuntime.collectApiKeySaveFacts(self, self.screenAgent());
             try AuthAppRuntime.collectRemoteRevocationFacts(self);
-            try AuthAppRuntime.collectTeamListFacts(self);
         }
         try self.processNextCooperativePrompt(self.screenAgent());
 
@@ -4816,7 +4815,6 @@ fn needsEarlyThreadedIo(args: []const [:0]const u8) bool {
     return std.mem.eql(u8, command, "slack") or
         std.mem.eql(u8, command, "login") or
         std.mem.eql(u8, command, "logout") or
-        std.mem.eql(u8, command, "teams") or
         std.mem.eql(u8, command, "provider") or
         // Resolve a stored credential, which reads the platform key store out of process.
         std.mem.eql(u8, command, "status") or
@@ -4833,7 +4831,6 @@ test "auth commands use early threaded io" {
     try std.testing.expect(needsEarlyThreadedIo(&.{@as([:0]const u8, "slack")}));
     try std.testing.expect(needsEarlyThreadedIo(&.{@as([:0]const u8, "login")}));
     try std.testing.expect(needsEarlyThreadedIo(&.{@as([:0]const u8, "logout")}));
-    try std.testing.expect(needsEarlyThreadedIo(&.{@as([:0]const u8, "teams")}));
     try std.testing.expect(needsEarlyThreadedIo(&.{@as([:0]const u8, "provider")}));
     try std.testing.expect(needsEarlyThreadedIo(&.{ @as([:0]const u8, "mod"), "add", "https://example.com/glm.git" }));
     try std.testing.expect(needsEarlyThreadedIo(&.{ @as([:0]const u8, "mods"), "update" }));
@@ -6101,7 +6098,6 @@ test {
     _ = @import("core/app/personal_shortcut_runtime.zig");
     _ = @import("core/quiesce/quiesce.zig");
     _ = @import("core/continuation/continuation.zig");
-    _ = @import("core/team_readiness/team_readiness.zig");
     _ = @import("napi_fetch_state.zig");
     _ = @import("core/config/model_provider.zig");
     _ = @import("core/config/configured_provider.zig");
@@ -13138,8 +13134,7 @@ test "an auth picker that opens on its own leaves every menu it closes clean, an
     const Menu = enum { settings, model, ctrl_p, ctrl_p_stage, card_model, mcp, command_skills, session_picker };
     // The pickers a background step opens from closed: onboarding once the
     // launch credential settles, the picker an inventory refresh opens, and
-    // a provider switch's key field. A team list opens only inside an open
-    // picker (`collectTeamListFacts`).
+    // a provider switch's key field.
     const Opener = enum { onboarding, inventory, provider_key };
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -13796,10 +13791,10 @@ test "a wait card's Change model over the /login key entry drops its command lin
     defer App.AgentsAppRuntime.deinitChildren(&app);
     const refuser = try addTestChildAgent(&app, "refuser-id");
     refuser.name = try alloc.dupe(u8, "refuser");
-    // `/login vercel api-key` opened its masked key field; its command line
+    // `/login google api-key` opened its masked key field; its command line
     // stays in the composer while the field is open.
-    try app.input_runtime.textReplacementState().replace(alloc, "/login vercel api-key");
-    try app.input_runtime.picker.beginProviderPickerFlow(alloc, "vercel", "api-key", .api_key);
+    try app.input_runtime.textReplacementState().replace(alloc, "/login google api-key");
+    try app.input_runtime.picker.beginProviderPickerFlow(alloc, "google", "api-key", .api_key);
     app.auth.picker_active = true;
     app.auth.picker_stage = .api_key;
 

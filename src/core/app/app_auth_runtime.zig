@@ -13,7 +13,6 @@ const credentials = @import("../auth/credentials.zig");
 const auth_runtime = @import("../auth/auth_runtime.zig");
 const sign_in_trace = @import("../auth/sign_in_trace.zig");
 const login_flow = @import("../auth/login_flow.zig");
-const team_readiness = @import("../team_readiness/team_readiness.zig");
 const pending_revocation = @import("../auth/pending_revocation.zig");
 const builtin_commands = @import("../../builtins/commands.zig");
 const cli_flags = @import("../cli/cli_flags.zig");
@@ -85,46 +84,6 @@ fn hostManagesAuth(app: anytype) bool {
     return false;
 }
 
-/// What the model list request at a team pick says.
-const TeamCatalogValidation = union(enum) {
-    /// AI Gateway will not serve the team, for a lasting reason
-    /// (`team_readiness.State.refused`).
-    rejected: team_readiness.State,
-    accepted: struct {
-        model: ?[]u8 = null,
-        /// AI Gateway did not answer: junket switches and warns. The HTTP
-        /// status, or 0 when there was no connection
-        /// (`tests/tla/team_readiness/TeamPick.tla` PassingNeverRefused).
-        unanswered_status: ?u16 = null,
-    },
-
-    fn deinit(self: *TeamCatalogValidation, alloc: std.mem.Allocator) void {
-        switch (self.*) {
-            .accepted => |accepted| if (accepted.model) |owned| alloc.free(owned),
-            .rejected => {},
-        }
-        self.* = undefined;
-    }
-};
-
-/// Why the person cannot use `team`, and what to do next.
-/// The caller owns the returned text.
-fn teamRefusalText(alloc: std.mem.Allocator, team: login_flow.Team) std.mem.Allocator.Error![]u8 {
-    // The team's name and slug come from Vercel.
-    const prefix = "{f} ({f}) cannot use AI Gateway: ";
-    const name = text_utils.terminalSafe(team.name);
-    const slug = text_utils.terminalSafe(team.slug);
-    return switch (team.state) {
-        .refused => |refused| switch (refused.reason) {
-            .no_access => alloc.print(prefix ++ "this login has no access to the team (HTTP {d}). Choose another team, or ask a team owner for access.", .{ name, slug, refused.http_status }),
-            .login_not_accepted_here => alloc.print(prefix ++ "AI Gateway did not accept this login for the team (HTTP {d}). Choose another team, or ask a team owner for access.", .{ name, slug, refused.http_status }),
-            .no_models => alloc.print(prefix ++ "AI Gateway lists no models for the team. Choose another team.", .{ name, slug }),
-            .refused => alloc.print(prefix ++ "AI Gateway refused the team (HTTP {d}). Choose another team.", .{ name, slug, refused.http_status }),
-        },
-        .usable, .unchecked, .busy, .needs_team_sign_in => alloc.print(prefix ++ "AI Gateway did not accept the team.", .{ name, slug }),
-    };
-}
-
 /// Why a provider switch stopped at the target's model list, and what to do
 /// next. `post_oauth` says a subscription sign-in just finished. The caller
 /// owns the returned text.
@@ -147,7 +106,7 @@ test "a provider switch that stops at the model list says why, with the HTTP sta
     const cases = [_]Case{
         .{ .target = .codex, .post_oauth = false, .failure = .{ .category = .gateway_unavailable, .http_status = @fromBackingInt(@intCast(503)) }, .want = "Codex subscription did not answer (HTTP 503), so junket could not load its model list. Try again in a moment. The current provider is unchanged." },
         .{ .target = .grok, .post_oauth = false, .failure = .{ .category = .rate_limited, .http_status = @fromBackingInt(@intCast(429)) }, .want = "Grok subscription is busy (HTTP 429), so junket could not load its model list. Try again in a moment. The current provider is unchanged." },
-        .{ .target = .gateway, .post_oauth = false, .failure = .{ .category = .authentication, .http_status = @fromBackingInt(@intCast(401)) }, .want = "Vercel AI Gateway did not accept the sign-in for its model list (HTTP 401). Sign in again with /login, then switch again. The current provider is unchanged." },
+        .{ .target = .gateway, .post_oauth = false, .failure = .{ .category = .authentication, .http_status = @fromBackingInt(@intCast(401)) }, .want = "Vercel AI Gateway did not accept the saved credential for its model list (HTTP 401). Set AI_GATEWAY_API_KEY, then switch again. The current provider is unchanged." },
         .{ .target = .codex, .post_oauth = true, .failure = .{ .category = .malformed_response, .http_status = @fromBackingInt(@intCast(200)) }, .want = "Subscription sign-in completed, but Codex subscription sent a model list junket could not read (HTTP 200). Try again in a moment. The current provider is unchanged." },
         .{ .target = .gateway, .post_oauth = false, .failure = .{ .category = .http_status, .http_status = @fromBackingInt(@intCast(404)) }, .want = "Vercel AI Gateway refused the model list request (HTTP 404). The current provider is unchanged." },
         .{ .target = .gateway, .post_oauth = false, .failure = .{ .category = .gateway_unavailable }, .want = "Vercel AI Gateway did not answer, so junket could not load its model list. Try again in a moment. The current provider is unchanged." },
@@ -166,230 +125,6 @@ test "a provider switch that stops at the model list says why, with the HTTP sta
         defer alloc.free(body);
         try std.testing.expectEqualStrings(case.want, body);
     }
-}
-
-/// The notice for a team picked from the list: kept when the login already
-/// uses it, else changed to. The caller owns the returned text.
-fn teamChoiceText(alloc: std.mem.Allocator, team: login_flow.Team, in_use: bool) std.mem.Allocator.Error![]u8 {
-    const name = text_utils.terminalSafe(team.name);
-    const slug = text_utils.terminalSafe(team.slug);
-    if (in_use) return alloc.print("Using Vercel team {f} ({f}).", .{ name, slug });
-    return alloc.print("Changed Vercel team to {f} ({f}).", .{ name, slug });
-}
-
-/// What the person does while a team sign-in waits for the browser.
-/// The caller owns the returned text.
-fn teamSignInStartText(alloc: std.mem.Allocator, team: login_flow.Team) std.mem.Allocator.Error![]u8 {
-    const saml = switch (team.state) {
-        .needs_team_sign_in => |needs| needs.saml,
-        .usable, .unchecked, .refused, .busy => false,
-    };
-    const name = text_utils.terminalSafe(team.name);
-    const slug = text_utils.terminalSafe(team.slug);
-    if (saml) {
-        return alloc.print("{f} ({f}) uses SAML single sign-on. Sign in with SSO on the Vercel page, then approve junket. The current team stays until then; Esc cancels.", .{ name, slug });
-    }
-    return alloc.print("{f} ({f}) needs you to sign in to it again. Sign in on the Vercel page, then approve junket. The current team stays until then; Esc cancels.", .{ name, slug });
-}
-
-/// Why a finished team sign-in kept the old login. `with_new_login` is the
-/// team as the new login sees it, or null when its list does not have the
-/// team. The caller owns the returned text.
-fn teamSignInKeptText(
-    alloc: std.mem.Allocator,
-    target: login_flow.Team,
-    with_new_login: ?login_flow.Team,
-) std.mem.Allocator.Error![]u8 {
-    const team = with_new_login orelse return alloc.print(
-        "The sign-in finished, but that Vercel account has no team {f} ({f}). Sign in with the account that belongs to the team. The current team is unchanged.",
-        .{ text_utils.terminalSafe(target.name), text_utils.terminalSafe(target.slug) },
-    );
-    switch (team.state) {
-        .needs_team_sign_in => |needs| return alloc.print(
-            "The sign-in finished, but Vercel still limits {f} ({f}) for this login. Ask a team owner to check your {s}access. The current team is unchanged.",
-            .{ text_utils.terminalSafe(team.name), text_utils.terminalSafe(team.slug), if (needs.saml) "SAML " else "" },
-        ),
-        .refused => {
-            const refusal = try teamRefusalText(alloc, team);
-            defer alloc.free(refusal);
-            return alloc.print("{s} The current team is unchanged.", .{refusal});
-        },
-        .usable, .unchecked, .busy => return alloc.print("The sign-in finished, but junket kept the current team.", .{}),
-    }
-}
-
-/// The teams the old login could use and the new one cannot, or null when
-/// there are none (`team_readiness.lostWithNewLogin`). The caller owns the
-/// returned text.
-fn teamsLostText(
-    alloc: std.mem.Allocator,
-    old_teams: []const login_flow.Team,
-    new_teams: []const login_flow.Team,
-) std.mem.Allocator.Error!?[]u8 {
-    var text: std.Io.Writer.Allocating = .init(alloc);
-    defer text.deinit();
-    var lost: usize = 0;
-    for (old_teams) |old| {
-        const now = teamWithId(new_teams, old.id);
-        if (!team_readiness.lostWithNewLogin(old.state, if (now) |team| team.state else null)) continue;
-        const mark = if (now) |team| team_readiness.rowMark(team.state) else "not in the team list";
-        // The team's name and slug come from Vercel.
-        text.writer.print("{s}{f} ({f}): {s}", .{ if (lost == 0) "" else "; ", text_utils.terminalSafe(old.name), text_utils.terminalSafe(old.slug), mark }) catch return error.OutOfMemory;
-        lost += 1;
-    }
-    if (lost == 0) return null;
-    return try alloc.print("With the new login, junket cannot use {s} as before: {s}.", .{ if (lost == 1) "this team" else "these teams", text.written() });
-}
-
-fn teamWithId(teams: []const login_flow.Team, id: []const u8) ?login_flow.Team {
-    for (teams) |team| {
-        if (std.mem.eql(u8, team.id, id)) return team;
-    }
-    return null;
-}
-
-const login_refused_everywhere_text = "AI Gateway did not accept this junket login for any team (HTTP 401). Run /login to sign in again.";
-
-/// The notice for a team list where no team can serve and no sign-in can
-/// help, with one line for each team, or null when a team can serve or
-/// needs a sign-in. The caller owns the returned text.
-fn noUsableTeamText(alloc: std.mem.Allocator, teams: []const login_flow.Team) std.mem.Allocator.Error!?[]u8 {
-    // Every asked team refused the login itself: a new sign-in is the fix,
-    // also for the teams that need their own sign-in.
-    if (team_readiness.loginRefusedEverywhere(teams)) return try alloc.dupe(u8, login_refused_everywhere_text);
-    if (teams.len == 0) return null;
-    for (teams) |team| switch (team.state) {
-        .refused => {},
-        .usable, .unchecked, .busy, .needs_team_sign_in => return null,
-    };
-    var text: std.Io.Writer.Allocating = .init(alloc);
-    defer text.deinit();
-    text.writer.writeAll("None of your Vercel teams can use AI Gateway with this login.") catch return error.OutOfMemory;
-    for (teams) |team| {
-        const refused = team.state.refused;
-        text.writer.print("\n{f}: {s}", .{ text_utils.terminalSafe(team.name), team_readiness.rowMark(team.state) }) catch return error.OutOfMemory;
-        switch (refused.reason) {
-            .no_access, .refused => text.writer.print(" (HTTP {d})", .{refused.http_status}) catch return error.OutOfMemory,
-            // The mark already names the status, or there is none to name.
-            .login_not_accepted_here, .no_models => {},
-        }
-    }
-    return try text.toOwnedSlice();
-}
-
-fn testTeam(id: []const u8, slug: []const u8, name: []const u8, state: team_readiness.State) login_flow.Team {
-    return .{ .id = @constCast(id), .slug = @constCast(slug), .name = @constCast(name), .state = state };
-}
-
-const test_sso: team_readiness.State = .{ .needs_team_sign_in = .{ .saml = true } };
-
-test "a team sign-in says what to do in the browser, and that the current team stays until then" {
-    const alloc = std.testing.allocator;
-    const saml = try teamSignInStartText(alloc, testTeam("team_p", "internal-playground", "Internal Playground", test_sso));
-    defer alloc.free(saml);
-    try std.testing.expectEqualStrings("Internal Playground (internal-playground) uses SAML single sign-on. Sign in with SSO on the Vercel page, then approve junket. The current team stays until then; Esc cancels.", saml);
-    const other = try teamSignInStartText(alloc, testTeam("team_m", "mfa", "MFA", .{ .needs_team_sign_in = .{ .saml = false } }));
-    defer alloc.free(other);
-    try std.testing.expectEqualStrings("MFA (mfa) needs you to sign in to it again. Sign in on the Vercel page, then approve junket. The current team stays until then; Esc cancels.", other);
-}
-
-test "team notices draw escapes in a team's name and slug as text" {
-    const alloc = std.testing.allocator;
-    // Vercel sends both; each has ESC, BEL, a C1 CSI, or a BiDi override.
-    const name = "Labs\x1b]0;t\x07\u{009b}31m";
-    const slug = "labs\u{202e}x";
-    const shown_name = "Labs\\x1b]0;t\\x07\\u{009b}31m";
-    const shown_slug = "labs\\u{202e}x";
-    const refusals = [_]team_readiness.State{
-        .{ .refused = .{ .reason = .no_access, .http_status = 403 } },
-        .{ .refused = .{ .reason = .login_not_accepted_here, .http_status = 401 } },
-        .{ .refused = .{ .reason = .no_models, .http_status = 0 } },
-        .{ .refused = .{ .reason = .refused, .http_status = 500 } },
-        .usable,
-    };
-    var texts: std.ArrayList([]u8) = .empty;
-    defer {
-        for (texts.items) |text| alloc.free(text);
-        texts.deinit(alloc);
-    }
-    for (refusals) |state| try texts.append(alloc, try teamRefusalText(alloc, testTeam("team_l", slug, name, state)));
-    try texts.append(alloc, try teamSignInStartText(alloc, testTeam("team_l", slug, name, test_sso)));
-    try texts.append(alloc, try teamSignInStartText(alloc, testTeam("team_l", slug, name, .{ .needs_team_sign_in = .{ .saml = false } })));
-    const target = testTeam("team_l", slug, name, test_sso);
-    try texts.append(alloc, try teamSignInKeptText(alloc, target, null));
-    try texts.append(alloc, try teamSignInKeptText(alloc, target, target));
-    try texts.append(alloc, try teamChoiceText(alloc, target, true));
-    try texts.append(alloc, try teamChoiceText(alloc, target, false));
-    // A team the old login could use and the new one cannot find.
-    try texts.append(alloc, (try teamsLostText(alloc, &.{testTeam("team_l", slug, name, .usable)}, &.{})).?);
-    for (texts.items) |text| {
-        try std.testing.expect(std.mem.find(u8, text, shown_name ++ " (" ++ shown_slug ++ ")") != null);
-        try std.testing.expect(std.mem.findScalar(u8, text, 0x1b) == null);
-        try std.testing.expect(std.mem.findScalar(u8, text, 0x07) == null);
-        try std.testing.expect(std.mem.find(u8, text, "\u{009b}") == null);
-        try std.testing.expect(std.mem.find(u8, text, "\u{202e}") == null);
-    }
-    // The list of teams that cannot use AI Gateway names each by its name.
-    const none = (try noUsableTeamText(alloc, &.{testTeam("team_l", slug, name, refusals[0])})).?;
-    defer alloc.free(none);
-    try std.testing.expect(std.mem.find(u8, none, "\n" ++ shown_name ++ ": no access (HTTP 403)") != null);
-    try std.testing.expect(std.mem.findScalar(u8, none, 0x1b) == null);
-}
-
-test "a team sign-in that kept the old login says why, and that the team is unchanged" {
-    const alloc = std.testing.allocator;
-    const target = testTeam("team_p", "internal-playground", "Internal Playground", test_sso);
-    const cases = [_]struct { now: ?login_flow.Team, want: []const u8 }{
-        .{ .now = target, .want = "The sign-in finished, but Vercel still limits Internal Playground (internal-playground) for this login. Ask a team owner to check your SAML access. The current team is unchanged." },
-        .{ .now = testTeam("team_p", "internal-playground", "Internal Playground", .{ .refused = .{ .reason = .no_access, .http_status = 403 } }), .want = "Internal Playground (internal-playground) cannot use AI Gateway: this login has no access to the team (HTTP 403). Choose another team, or ask a team owner for access. The current team is unchanged." },
-        .{ .now = null, .want = "The sign-in finished, but that Vercel account has no team Internal Playground (internal-playground). Sign in with the account that belongs to the team. The current team is unchanged." },
-    };
-    for (cases) |case| {
-        const body = try teamSignInKeptText(alloc, target, case.now);
-        defer alloc.free(body);
-        try std.testing.expectEqualStrings(case.want, body);
-    }
-}
-
-test "a team sign-in names each team the old login could use and the new one cannot" {
-    const alloc = std.testing.allocator;
-    const old = [_]login_flow.Team{
-        testTeam("team_labs", "vercel-labs", "Vercel Labs", .usable),
-        testTeam("team_fe", "field-team", "Field Team", .usable),
-        testTeam("team_me", "personal-team", "Personal Team", .usable),
-        testTeam("team_p", "internal-playground", "Internal Playground", test_sso),
-    };
-    // Dec 3: Vercel Labs became limited and Field Eng left the list.
-    const new = [_]login_flow.Team{
-        testTeam("team_labs", "vercel-labs", "Vercel Labs", test_sso),
-        testTeam("team_me", "personal-team", "Personal Team", .usable),
-        testTeam("team_p", "internal-playground", "Internal Playground", .usable),
-    };
-    const lost = (try teamsLostText(alloc, &old, &new)).?;
-    defer alloc.free(lost);
-    try std.testing.expectEqualStrings("With the new login, junket cannot use these teams as before: Vercel Labs (vercel-labs): needs SSO sign-in; Field Team (field-team): not in the team list.", lost);
-    try std.testing.expectEqual(@as(?[]u8, null), try teamsLostText(alloc, new[1..], new[1..]));
-}
-
-test "a loaded team list says when no team can serve and no sign-in can help" {
-    const alloc = std.testing.allocator;
-    const refused_401: team_readiness.State = .{ .refused = .{ .reason = .login_not_accepted_here, .http_status = 401 } };
-    const login_refused = (try noUsableTeamText(alloc, &.{ testTeam("a", "a", "A", refused_401), testTeam("p", "p", "P", test_sso) })).?;
-    defer alloc.free(login_refused);
-    try std.testing.expectEqualStrings(login_refused_everywhere_text, login_refused);
-
-    const none = (try noUsableTeamText(alloc, &.{
-        testTeam("s", "saved", "Saved Team", .{ .refused = .{ .reason = .no_access, .http_status = 403 } }),
-        testTeam("n", "next", "Next Team", .{ .refused = .{ .reason = .no_models, .http_status = 200 } }),
-    })).?;
-    defer alloc.free(none);
-    try std.testing.expectEqualStrings("None of your Vercel teams can use AI Gateway with this login.\nSaved Team: no access (HTTP 403)\nNext Team: no models", none);
-
-    // A team that serves, may serve, or needs a sign-in means no notice.
-    for ([_]team_readiness.State{ .usable, .unchecked, .{ .busy = .{ .http_status = 503 } }, test_sso }) |state| {
-        try std.testing.expectEqual(@as(?[]u8, null), try noUsableTeamText(alloc, &.{ testTeam("s", "s", "S", .{ .refused = .{ .reason = .no_access, .http_status = 403 } }), testTeam("o", "o", "O", state) }));
-    }
-    try std.testing.expectEqual(@as(?[]u8, null), try noUsableTeamText(alloc, &.{}));
 }
 
 pub const PendingPromptCredentialReadiness = enum {
@@ -553,7 +288,11 @@ pub fn Runtime(comptime App: type) type {
                 return;
             }
             if (comptime host_target.is_wasm) {
-                try beginSignIn(app, agent, false);
+                try app.writeDomainNotice(.{
+                    .topic = "auth",
+                    .tone = .warning,
+                    .body = "This build cannot sign in to Vercel. Set JUNKET_API_KEY through createFxTerminal(), or AI_GATEWAY_API_KEY for the gateway.",
+                }, true);
                 return;
             }
             try beginProviderPickerInventoryRefresh(app, agent, .provider_picker_login);
@@ -1195,7 +934,6 @@ pub fn Runtime(comptime App: type) type {
                 .source => |source| _ = try applySourceChoice(app, agent, source),
                 .action => |action| switch (action) {
                     .connections => unreachable,
-                    .login => try beginSignIn(app, agent, true),
                     .chatgpt_login => try beginChatGptSignIn(app, agent),
                     .grok_login => try beginGrokSignIn(app, agent),
                     .google_login => try beginGoogleSignIn(app, agent),
@@ -1223,12 +961,10 @@ pub fn Runtime(comptime App: type) type {
                         prepareApiKeyInputBoundary(app);
                         app.auth.openApiKeyPickerFromRoot(app.alloc);
                     },
-                    .change_team => try beginTeamPicker(app),
                     .switch_credential => app.auth.openSwitchCredentialPicker(app.alloc),
                     .switch_provider => app.auth.openProviderPicker(app.alloc, provider_runtime.providerOf(app, agent)),
                     .automatic => try applyAutomaticCredential(app, agent),
                 },
-                .team => |index| _ = try chooseTeam(app, agent, index),
             }
         }
 
@@ -1286,16 +1022,6 @@ pub fn Runtime(comptime App: type) type {
                 app.shell.render_requests.request(.footer);
                 return true;
             }
-            if (app.auth.teamPickerActive()) {
-                const consumed = switch (byte) {
-                    8, 127 => app.auth.deleteTeamQueryByte(),
-                    else => try app.auth.appendTeamQueryByte(app.alloc, byte),
-                };
-                if (consumed) {
-                    app.shell.render_requests.request(.footer);
-                    return true;
-                }
-            }
             if (!app.auth.apiKeyEntryActive()) return false;
             switch (byte) {
                 3, 4 => cancelAndPopPickerStage(app, agent),
@@ -1343,11 +1069,6 @@ pub fn Runtime(comptime App: type) type {
                 .none => {},
                 .cancelled => {
                     cancelPromptRetryAfterAuth(app, agent);
-                    if (takeTeamSignIn(app)) |taken| {
-                        var request = taken;
-                        defer request.deinit(app.alloc);
-                        sign_in_trace.record(.team_sso, false, "outcome=cancelled", .{});
-                    }
                     if (app.auth.signInEntryActive()) {
                         _ = app.auth.popPickerStage(app.alloc);
                         if (sign_in_source == .google_subscription) {
@@ -1363,11 +1084,6 @@ pub fn Runtime(comptime App: type) type {
                 .failed => |err| {
                     cancelPromptRetryAfterAuth(app, agent);
                     debug_trace.logf("auth", "login failed source={t} err={s}", .{ sign_in_source, @errorName(err) });
-                    if (takeTeamSignIn(app)) |taken| {
-                        var request = taken;
-                        defer request.deinit(app.alloc);
-                        sign_in_trace.record(.team_sso, true, "outcome=failed err={s}", .{@errorName(err)});
-                    }
                     _ = app.auth.popPickerStage(app.alloc);
                     // A request waits for this sign-in, and its saved login
                     // may still work: it tries that login once now, and the
@@ -1386,31 +1102,6 @@ pub fn Runtime(comptime App: type) type {
                     var owned = completed;
                     defer owned.deinit(app.alloc);
                     switch (owned) {
-                        .vercel => |*selection| {
-                            if (takeTeamSignIn(app)) |taken| {
-                                var request = taken;
-                                defer request.deinit(app.alloc);
-                                try finishTeamSignIn(app, agent, &request, selection);
-                                return;
-                            }
-                            if (selection.teams.items.len == 0) {
-                                _ = app.auth.popPickerStage(app.alloc);
-                                try writeAuthNotice(app, .{
-                                    .topic = "auth",
-                                    .tone = .@"error",
-                                    .body = "Signed in to Vercel, but no Vercel teams could be loaded. The current credential is unchanged.",
-                                });
-                                cancelPromptRetryAfterAuth(app, agent);
-                                return;
-                            }
-                            try app.auth.refreshSourceInventory(app.alloc);
-                            app.auth.openTeamPicker(app.alloc, selection);
-                            try writeAuthNotice(app, .{
-                                .topic = "auth",
-                                .tone = .neutral,
-                                .body = "Signed in to Vercel. Choose a team to finish setup.",
-                            });
-                        },
                         .chatgpt => {
                             try finishSubscriptionSignIn(app, agent, .codex);
                             return;
@@ -1428,11 +1119,6 @@ pub fn Runtime(comptime App: type) type {
                     }
                 },
             }
-        }
-
-        fn takeTeamSignIn(app: *App) ?auth_runtime.TeamSignInRequest {
-            if (comptime !@hasDecl(@TypeOf(app.auth), "takeTeamSignIn")) return null;
-            return app.auth.takeTeamSignIn();
         }
 
         fn finishGoogleSignIn(
@@ -2262,7 +1948,6 @@ pub fn Runtime(comptime App: type) type {
             defer task.deinit();
             const applied = switch (task.input.intent) {
                 .provider => try finishProviderSwitch(app, agent, task),
-                .team => try finishTeamPreparation(app, agent, task),
             };
             if (applied) {
                 try resumePromptAfterPreparation(app, agent);
@@ -2415,538 +2100,11 @@ pub fn Runtime(comptime App: type) type {
             return true;
         }
 
-        /// What the inline `/provider` picker should do after the user chooses to
-        /// connect with a Vercel account.
-        pub const TeamColumn = enum {
-            /// Teams are loaded and ready to render as the next column.
-            ready,
-            /// No session yet, so the account has to be connected first.
-            needs_sign_in,
-            /// A session exists but its teams could not be listed. The reason
-            /// has already been reported.
-            unavailable,
-            /// Credential preparation failed; no source may be activated.
-            blocked,
-        };
-
-        /// Decides the team column from local state, or starts listing the
-        /// teams on a worker and returns null; `collectProviderPickerTeams`
-        /// in the provider picker resumes the choice with the result.
-        pub fn beginTeamsForProviderPicker(app: *App) !?TeamColumn {
-            const view = app.auth.pickerView();
-            if (view.unavailable_sources.contains(.fx_login)) {
-                const body = try auth_runtime.preparationFailureText(app.alloc, .gateway, error.CredentialStorageUnavailable);
-                defer app.alloc.free(body);
-                try writeAuthNotice(app, .{ .topic = "auth", .tone = .warning, .body = body });
-                return .blocked;
-            }
-            if (comptime @hasDecl(@TypeOf(app.auth), "credentialFailure")) {
-                if (app.auth.credentialFailure()) |failure| {
-                    if (failure.source == .fx_login and failure.requiresSignIn()) {
-                        return .needs_sign_in;
-                    }
-                }
-            }
-            if (!view.fx_login_session_available) return .needs_sign_in;
-            if (comptime @import("builtin").single_threaded or !@hasDecl(@TypeOf(app.auth), "beginTeamList")) {
-                return try finishTeamsForProviderPicker(app, login_flow.loadTeamSelection(app.alloc, app.auth.oauthTransport()));
-            }
-            try app.auth.beginTeamList(app.alloc, .provider_picker, teamCheckFor(app));
-            return null;
-        }
-
-        pub fn finishTeamsForProviderPicker(app: *App, loaded: anyerror!login_flow.TeamSelection) !TeamColumn {
-            var selection = loaded catch |err| {
-                debug_trace.logf("auth", "provider picker team load failed err={s}", .{@errorName(err)});
-                // A session file that exists but can no longer be refreshed is
-                // not a listing failure: there is nothing to list until the
-                // user signs in again.
-                if (err == error.NoSession or auth_runtime.classifyCredentialFailure(.fx_login, err).requiresSignIn()) {
-                    return .needs_sign_in;
-                }
-                if (err != error.NoTeams and err != error.TeamRequestFailed) {
-                    if (err == error.OutOfMemory) return err;
-                    const body = try auth_runtime.preparationFailureText(app.alloc, .gateway, err);
-                    defer app.alloc.free(body);
-                    try writeAuthNotice(app, .{ .topic = "auth", .tone = .warning, .body = body });
-                    return .blocked;
-                }
-                try app.writeDomainNotice(.{
-                    .topic = "auth",
-                    .tone = if (err == error.NoTeams) .neutral else .@"error",
-                    .body = switch (err) {
-                        error.NoTeams => "No Vercel teams are available for this account.",
-                        else => "Could not reach Vercel to list teams. The current team is unchanged.",
-                    },
-                }, true);
-                return .unavailable;
-            };
-            defer selection.deinit(app.alloc);
-            if (selection.teams.items.len == 0) {
-                try app.writeDomainNotice(.{
-                    .topic = "auth",
-                    .tone = .neutral,
-                    .body = "No Vercel teams are available for this account.",
-                }, true);
-                return .unavailable;
-            }
-            try writeNoUsableTeamNotice(app, selection.teams.items);
-            app.auth.adoptTeamSelection(app.alloc, &selection);
-            return .ready;
-        }
-
-        /// Says when no team of a list that just loaded can serve and no
-        /// sign-in can help; the list still opens with each row's mark.
-        fn writeNoUsableTeamNotice(app: *App, teams: []const login_flow.Team) !void {
-            const body = (try noUsableTeamText(app.alloc, teams)) orelse return;
-            defer app.alloc.free(body);
-            try app.writeDomainNotice(.{ .topic = "auth", .tone = .warning, .body = body }, true);
-        }
-
-        /// The AI Gateway request that checks each team when the list loads.
-        fn teamCheckFor(app: *App) ?auth_runtime.GatewayTeamCheck {
-            if (comptime !@hasDecl(App, "providerCatalog") or !@hasField(App, "model_cache")) return null;
-            const provider = app.providerCatalog(.gateway) orelse return null;
-            return .{ .catalog_provider = provider, .models_path = app.model_cache.models_path };
-        }
-
-        fn beginTeamPicker(app: *App) !void {
-            if (!app.auth.pickerView().fx_login_session_available) return;
-            if (comptime @import("builtin").single_threaded or !@hasDecl(@TypeOf(app.auth), "beginTeamList")) {
-                return finishTeamPicker(app, login_flow.loadTeamSelection(app.alloc, app.auth.oauthTransport()));
-            }
-            // Listing teams can renew the session, and both talk to the
-            // network; `collectTeamListFacts` opens the picker.
-            try app.auth.beginTeamList(app.alloc, .change_team, teamCheckFor(app));
-            app.shell.render_requests.request(.footer);
-        }
-
-        /// Hands a finished team list to the screen that asked for it: the
-        /// team picker, if the auth picker is still open, or the `/provider`
-        /// picker.
-        pub fn collectTeamListFacts(app: *App) !void {
-            if (comptime !@hasDecl(@TypeOf(app.auth), "takeTeamList")) return;
-            try provider_picker_runtime.Runtime(App).collectProviderPickerTeams(app);
-            const loaded = app.auth.takeTeamList(.change_team) orelse return;
-            if (!app.auth.picker_active) {
-                debug_trace.logf("auth", "team list dropped reason=picker_closed", .{});
-                var dropped = loaded;
-                if (dropped) |*selection| selection.deinit(app.alloc) else |_| {}
-                // `teamListLoading` is true for any team list, so an open `/provider`
-                // may still show its loading line; redraw it now that the list is gone.
-                if (provider_picker_runtime.Runtime(App).hasQuery(app)) app.shell.render_requests.request(.footer);
-                return;
-            }
-            try finishTeamPicker(app, loaded);
-        }
-
-        fn finishTeamPicker(app: *App, loaded: anyerror!login_flow.TeamSelection) !void {
-            var selection = loaded catch |err| {
-                debug_trace.logf("auth", "team picker load failed err={s}", .{@errorName(err)});
-                try app.writeDomainNotice(.{
-                    .topic = "auth",
-                    .tone = .@"error",
-                    .body = switch (err) {
-                        error.NoSession => "The junket login session is no longer available. Sign in to change teams.",
-                        error.NoTeams => "No Vercel teams are available for this account.",
-                        else => "Could not load Vercel teams. The current team is unchanged.",
-                    },
-                }, true);
-                return;
-            };
-            defer selection.deinit(app.alloc);
-            try writeNoUsableTeamNotice(app, selection.teams.items);
-            app.auth.openTeamPicker(app.alloc, &selection);
-            app.shell.render_requests.request(.footer);
-        }
-
-        /// What picking row `index` of the loaded team list does, or null
-        /// when there is no such row (`team_readiness.pickPlan`).
-        pub fn teamPickPlan(app: *App, index: usize) ?team_readiness.PickPlan {
-            const selection = app.auth.loadedTeamSelection() orelse return null;
-            if (index >= selection.teams.items.len) return null;
-            return team_readiness.pickPlan(selection.teams.items[index].state);
-        }
-
-        pub const TeamPickOutcome = enum {
-            /// junket uses the team now.
-            switched,
-            /// junket did not switch, and said why, or the switch finishes later.
-            not_switched,
-            /// junket said why it cannot use the team; the list stays open.
-            refusal_shown,
-            /// junket started the team's own sign-in (`beginTeamSignIn`).
-            sign_in_started,
-        };
-
-        /// Carries out a pick of row `index` of the loaded team list. A team
-        /// junket knows it cannot use is never sent to, and a team that needs
-        /// its own sign-in starts it (`tests/tla/team_readiness/TeamPick.tla`
-        /// RefusedNeverCommitted, SsoPickStartsSignIn).
-        pub fn chooseTeam(app: *App, agent: *AppAgent, index: usize) !TeamPickOutcome {
-            const plan = teamPickPlan(app, index) orelse return .not_switched;
-            switch (plan) {
-                .switch_now, .switch_with_warning, .check_first => {
-                    return if (try applyTeamChoice(app, agent, index)) .switched else .not_switched;
-                },
-                .show_refusal => {
-                    const team = app.auth.loadedTeamSelection().?.teams.items[index];
-                    const refusal = try teamRefusalText(app.alloc, team);
-                    defer app.alloc.free(refusal);
-                    try app.writeDomainNotice(.{ .topic = "auth", .tone = .@"error", .body = refusal }, true);
-                    return .refusal_shown;
-                },
-                .sign_in_to_team => {
-                    try beginTeamSignIn(app, agent, index);
-                    return .sign_in_started;
-                },
-            }
-        }
-
-        /// Starts Vercel's sign-in for row `index`, a team the junket login must
-        /// sign in to first, such as one with SAML single sign-on. The old
-        /// login stays until the new one can use the team.
-        fn beginTeamSignIn(app: *App, agent: *AppAgent, index: usize) !void {
-            if (comptime !@hasDecl(@TypeOf(app.auth), "openTeamSignIn")) return;
-            if (pendingPromptBlocksPreparation(app, agent)) {
-                try app.writeDomainNotice(.{ .topic = "provider", .tone = .neutral, .body = provider_busy_message }, true);
-                return;
-            }
-            try app.flushBeforeBlockingExternalWork();
-            const selection = app.auth.loadedTeamSelection() orelse return;
-            if (index >= selection.teams.items.len) return;
-            const team = selection.teams.items[index];
-            // Built now: starting the sign-in frees the loaded list.
-            const notice = try teamSignInStartText(app.alloc, team);
-            defer app.alloc.free(notice);
-            var request = try auth_runtime.TeamSignInRequest.init(app.alloc, team, selection.teams.items);
-            const started = app.auth.openTeamSignIn(app.alloc, &request, teamCheckFor(app)) catch |err| {
-                cancelPromptRetryAfterAuth(app, agent);
-                debug_trace.logf("auth", "team sign-in failed to start err={s}", .{@errorName(err)});
-                try writeLoginError(app, .fx_login, err);
-                return;
-            };
-            if (!started) return;
-            app.shell.render_requests.request(.footer);
-            try writeAuthNotice(app, .{ .topic = "auth", .tone = .neutral, .body = notice });
-            if (io_mod.getenv("JUNKET_NO_OPEN_BROWSER") == null) try openSignInBrowser(app);
-        }
-
-        /// Finishes a team sign-in whose new login `selection` holds: selects
-        /// the team when the worker saved the new login, else says why the
-        /// old login stays (`tests/tla/team_readiness/TeamPick.tla` SsoSuccessSelectsTeam,
-        /// OldLoginKeptOnFailedSso, SwapLossTold).
-        fn finishTeamSignIn(
-            app: *App,
-            agent: *AppAgent,
-            request: *const auth_runtime.TeamSignInRequest,
-            selection: *login_flow.TeamSelection,
-        ) !void {
-            if (comptime !@hasDecl(@TypeOf(app.auth), "adoptTeamSelection")) return;
-            const new_teams = selection.teams.items;
-            const target_index: ?usize = for (new_teams, 0..) |team, index| {
-                if (std.mem.eql(u8, team.id, request.target.id)) break index;
-            } else null;
-            const target_now = if (target_index) |index| new_teams[index] else null;
-            const plan = team_readiness.afterTeamSignIn(if (target_now) |team| team.state else null);
-            _ = app.auth.popPickerStage(app.alloc);
-            if (!team_readiness.savesNewLogin(plan) or selection.session == null) {
-                cancelPromptRetryAfterAuth(app, agent);
-                const body = try teamSignInKeptText(app.alloc, request.target, target_now);
-                defer app.alloc.free(body);
-                try writeAuthNotice(app, .{ .topic = "auth", .tone = .@"error", .body = body });
-                return;
-            }
-            try app.auth.refreshSourceInventory(app.alloc);
-            if (try teamsLostText(app.alloc, request.old_teams.items, new_teams)) |lost| {
-                defer app.alloc.free(lost);
-                try writeAuthNotice(app, .{ .topic = "auth", .tone = .warning, .body = lost });
-            }
-            // A saved login means `afterTeamSignIn` found the team.
-            app.auth.adoptTeamSelection(app.alloc, selection);
-            sign_in_trace.record(.team_sso, false, "outcome=selected", .{});
-            _ = try applyTeamChoice(app, agent, target_index.?);
-        }
-
-        pub fn applyTeamChoice(app: *App, agent: *AppAgent, index: usize) !bool {
-            if (pendingPromptBlocksPreparation(app, agent)) {
-                try app.writeDomainNotice(.{ .topic = "provider", .tone = .neutral, .body = provider_busy_message }, true);
-                return false;
-            }
-            if (try rejectPendingPreparation(app)) return false;
-            if (try rejectFinishingSignInRefresh(app)) return false;
-            if (try reject_provider_picker_if_busy(app, agent)) return false;
-            const selection = app.auth.loadedTeamSelection() orelse return false;
-            if (index >= selection.teams.items.len) return false;
-            var candidate = selection.validationCredential(app.alloc, index) catch |err| {
-                cancelPromptRetryAfterAuth(app, agent);
-                if (err == error.OutOfMemory) return err;
-                debug_trace.logf("auth", "team validation credential failed err={s}", .{@errorName(err)});
-                app.auth.closePicker(app.alloc);
-                try app.writeDomainNotice(.{
-                    .topic = "auth",
-                    .tone = .@"error",
-                    .body = if (err == error.NoSession)
-                        "The junket login for this team list is no longer available. Run /login to sign in again. The current team is unchanged."
-                    else
-                        "That Vercel team is no longer in the team list. Open the team list again and choose a team. The current team is unchanged.",
-                }, true);
-                return false;
-            };
-            defer candidate.deinit(app.alloc);
-            if (comptime @hasDecl(@TypeOf(app.auth), "beginProviderPreparation") and @hasDecl(App, "providerCatalog") and !host_target.is_wasm) {
-                const catalog_provider = app.providerCatalog(.gateway) orelse return false;
-                var settings = config_runtime.loadMergedSettings(app.alloc, app.workspace_root) catch |err| {
-                    debug_trace.logf("auth", "team preparation settings failed err={s}", .{@errorName(err)});
-                    try app.writeDomainNotice(.{ .topic = "auth", .tone = .@"error", .body = "Could not load provider preferences. The current team is unchanged." }, true);
-                    return false;
-                };
-                defer settings.deinit(app.alloc);
-                try beginPreparation(app, .{
-                    .intent = .{ .team = .{ .index = index, .activate_gateway = provider_runtime.providerOf(app, agent) != .gateway } },
-                    .preferred_model = io_mod.getenv("JUNKET_MODEL") orelse settings.models.get(.gateway),
-                    .catalog_provider = catalog_provider,
-                    .models_path = app.model_cache.models_path,
-                    .candidate = candidate,
-                });
-                return false;
-            } else {
-                var validation = try validateTeamCredential(app, candidate);
-                defer validation.deinit(app.alloc);
-                return finishTeamChoice(app, agent, index, validation, null, false);
-            }
-        }
-
-        fn finishTeamPreparation(app: *App, agent: *AppAgent, task: *auth_runtime.ProviderPreparation) !bool {
-            const request = task.input.intent.team;
-            if (try reject_provider_picker_if_busy(app, agent)) return false;
-            if (task.failure) |err| debug_trace.logf("auth", "team preparation failed err={s}", .{@errorName(err)});
-            const selection = app.auth.loadedTeamSelection() orelse {
-                debug_trace.logf("auth", "team preparation discarded reason=selection_closed", .{});
-                return false;
-            };
-            const candidate = task.credential orelse return false;
-            if (request.index >= selection.teams.items.len or
-                !std.mem.eql(u8, selection.teams.items[request.index].id, candidate.team_id orelse ""))
-            {
-                debug_trace.logf("auth", "team preparation discarded reason=selection_changed", .{});
-                return false;
-            }
-            // No catalog means the request never ended with an answer.
-            var validation: TeamCatalogValidation = if (task.catalog) |catalog| try validateTeamCatalog(app, catalog) else .{ .accepted = .{ .unanswered_status = 0 } };
-            defer validation.deinit(app.alloc);
-            return finishTeamChoice(app, agent, request.index, validation, task, request.activate_gateway);
-        }
-
-        fn finishTeamChoice(
-            app: *App,
-            agent: *AppAgent,
-            index: usize,
-            validation: TeamCatalogValidation,
-            prepared: ?*auth_runtime.ProviderPreparation,
-            activate_gateway: bool,
-        ) !bool {
-            const selection = app.auth.loadedTeamSelection() orelse return false;
-            if (index >= selection.teams.items.len) return false;
-            const team = selection.teams.items[index];
-            // Read before the choice reloads the credential.
-            const body = try teamChoiceText(app.alloc, team, teamInUse(app, team));
-            defer app.alloc.free(body);
-            // `closePicker` frees the team list, so each text below is built
-            // from `team` before the picker closes.
-            if (validation == .rejected) {
-                cancelPromptRetryAfterAuth(app, agent);
-                // The row now shows why, and is no longer the default.
-                selection.teams.items[index].state = validation.rejected;
-                login_flow.traceTeamCheck(index, selection.teams.items[index], 1);
-                const refusal = try teamRefusalText(app.alloc, selection.teams.items[index]);
-                defer app.alloc.free(refusal);
-                app.auth.closePicker(app.alloc);
-                try app.writeDomainNotice(.{ .topic = "auth", .tone = .@"error", .body = refusal }, true);
-                return false;
-            }
-            // A switch to AI Gateway needs its model list, so without an
-            // answer junket keeps the team and the provider. Checked before the
-            // team is saved, so the saved team and the notice agree.
-            if (activate_gateway) if (validation.accepted.unanswered_status) |status| {
-                cancelPromptRetryAfterAuth(app, agent);
-                debug_trace.logf("auth", "team choice kept reason=provider_switch_unanswered http_status={d}", .{status});
-                const refusal = try login_flow.teamUnansweredSwitchText(app.alloc, team.name, status);
-                defer app.alloc.free(refusal);
-                app.auth.closePicker(app.alloc);
-                try app.writeDomainNotice(.{ .topic = "auth", .tone = .@"error", .body = refusal }, true);
-                return false;
-            };
-            const unanswered_warning = if (validation.accepted.unanswered_status) |status|
-                try login_flow.teamUnansweredText(app.alloc, team.name, status)
-            else
-                null;
-            defer if (unanswered_warning) |text| app.alloc.free(text);
-
-            var selected_team = selection.select(app.alloc, index) catch |err| {
-                cancelPromptRetryAfterAuth(app, agent);
-                debug_trace.logf("auth", "team change failed err={s}", .{@errorName(err)});
-                app.auth.closePicker(app.alloc);
-                try app.writeDomainNotice(.{
-                    .topic = "auth",
-                    .tone = .@"error",
-                    .body = switch (err) {
-                        error.SessionChanged, error.NoSession => "The junket login session changed before the team could be saved.",
-                        else => "Could not change the Vercel team. The current team is unchanged.",
-                    },
-                }, true);
-                return false;
-            };
-            defer selected_team.deinit(app.alloc);
-
-            if (comptime provider_runtime.supported(App) and @hasDecl(App, "providerCatalog") and @hasDecl(@TypeOf(app.auth), "beginProviderPreparation")) {
-                if (activate_gateway) {
-                    if (prepared) |task| {
-                        task.input.intent = .{ .provider = .{ .target = .gateway, .allow_login = false, .origin = .manual } };
-                        if (!try finishProviderSwitch(app, agent, task)) return false;
-                        rememberCredentialSource(app, .fx_login);
-                        app.auth.closePicker(app.alloc);
-                        try app.writeDomainNotice(.{ .topic = "", .tone = .neutral, .body = body }, true);
-                        if (unanswered_warning) |text| try app.writeDomainNotice(.{ .topic = "auth", .tone = .warning, .body = text }, true);
-                        return true;
-                    }
-                }
-            }
-
-            var model_persistence_failed = false;
-            if (comptime provider_runtime.supported(App)) {
-                if (validation.accepted.model) |selected_model| {
-                    try provider_runtime.replaceModel(app, selected_model);
-                    if (comptime @hasDecl(App, "persistRuntimePreferences")) {
-                        var persistence = app.persistRuntimePreferences(agent, .{
-                            .provider = .gateway,
-                            .model = provider_runtime.modelOf(app, agent),
-                        });
-                        defer persistence.deinit(app.alloc);
-                        model_persistence_failed = persistence.settings_error != null or
-                            persistence.session_error != null;
-                    } else {
-                        var persistence = config_runtime.attemptUserPreferences(app.alloc, .{
-                            .model_preference = .{
-                                .provider = .gateway,
-                                .model = provider_runtime.modelOf(app, agent),
-                            },
-                        });
-                        defer persistence.deinit(app.alloc);
-                        model_persistence_failed = persistence == .failure;
-                    }
-                }
-            }
-
-            if (!try selectCredentialSource(app, .fx_login)) {
-                cancelPromptRetryAfterAuth(app, agent);
-                app.auth.closePicker(app.alloc);
-                try app.writeDomainNotice(.{
-                    .topic = "auth",
-                    .tone = .@"error",
-                    .body = "Changed the Vercel team, but the junket login credential could not be loaded.",
-                }, true);
-                return false;
-            }
-            rememberCredentialSource(app, .fx_login);
-            app.auth.closePicker(app.alloc);
-            try app.writeDomainNotice(if (model_persistence_failed) .{
-                .topic = "auth",
-                .tone = .warning,
-                .body = "The Vercel team changed and a valid model was selected for this run, but the model preference could not be saved.",
-            } else .{
-                .topic = "",
-                .tone = .neutral,
-                .body = body,
-            }, true);
-            if (unanswered_warning) |text| try app.writeDomainNotice(.{ .topic = "auth", .tone = .warning, .body = text }, true);
-            try resumePromptAfterAuth(app, agent);
-            return true;
-        }
-
-        /// Whether junket already sends with a junket login on this team, so choosing
-        /// it again changes nothing the user should hear about.
-        fn teamInUse(app: *App, team: anytype) bool {
-            if (comptime !@hasField(@TypeOf(app.auth), "selected_credential")) return false;
-            const credential = app.auth.selected_credential orelse return false;
-            if (credential.source != .fx_login) return false;
-            const current = credential.gatewayTeam() orelse return false;
-            if (comptime @hasField(@TypeOf(team), "id")) {
-                if (std.mem.eql(u8, current, team.id)) return true;
-            }
-            return std.mem.eql(u8, current, team.slug);
-        }
-
         /// Sign-in launched from the inline `/provider` picker. Esc must close
         /// the sign-in surface entirely; the legacy staged hub is not the
         /// screen the user came from.
         pub fn beginSignInForProviderPicker(app: *App, agent: *AppAgent) !void {
             try beginSignIn(app, agent, false);
-        }
-
-        fn validateTeamCredential(
-            app: *App,
-            candidate: credentials.Credential,
-        ) std.mem.Allocator.Error!TeamCatalogValidation {
-            if (comptime !@hasDecl(App, "providerCatalog")) {
-                return .{ .accepted = .{} };
-            }
-            const access = credentials.catalogAccessAt(candidate, io_mod.milliTimestamp());
-            if (access.authorizationCredential() == null) return .{ .accepted = .{ .unanswered_status = 0 } };
-            const provider = app.providerCatalog(.gateway) orelse return .{ .accepted = .{ .unanswered_status = 0 } };
-            var cancelled = std.atomic.Value(bool).init(false);
-            const fetched = provider.fetch(app.alloc, .{
-                .access = access,
-                .endpoint = app.model_cache.models_path,
-                .cancel_flag = &cancelled,
-                .view = .picker,
-            }) catch |err| {
-                if (err == error.OutOfMemory) return error.OutOfMemory;
-                debug_trace.logf("auth", "team catalog validation failed err={s}", .{@errorName(err)});
-                return .{ .accepted = .{ .unanswered_status = 0 } };
-            };
-            defer if (fetched == .catalog) {
-                var owned = fetched.catalog;
-                model_catalog.freeModelCatalog(app.alloc, &owned);
-            };
-            return validateTeamCatalog(app, fetched);
-        }
-
-        fn validateTeamCatalog(app: *App, fetched: model_catalog.ProviderResult) std.mem.Allocator.Error!TeamCatalogValidation {
-            return switch (fetched) {
-                .failure => |failure| result: {
-                    debug_trace.logf("auth", "team catalog failed category={t} http_status={d}", .{ failure.category, if (failure.http_status) |code| @backingInt(code) else 0 });
-                    // The pick's request is the team's last try: a passing
-                    // failure switches with a warning, a lasting one refuses.
-                    const last_try = team_readiness.max_tries_per_team - 1;
-                    break :result switch (team_readiness.afterAnswer(last_try, auth_runtime.answerOfCatalogFailure(failure))) {
-                        .settled => |state| switch (state) {
-                            .refused => .{ .rejected = state },
-                            .busy => |busy| .{ .accepted = .{ .unanswered_status = busy.http_status } },
-                            .usable, .unchecked, .needs_team_sign_in => .{ .accepted = .{ .unanswered_status = 0 } },
-                        },
-                        .retry_after_ms => .{ .accepted = .{ .unanswered_status = 0 } },
-                    };
-                },
-                .catalog => |catalog_value| result: {
-                    const catalog = catalog_value;
-                    if (catalog.items.len == 0) break :result .{ .rejected = .{ .refused = .{ .reason = .no_models, .http_status = 200 } } };
-                    if (comptime provider_runtime.supported(App)) {
-                        const current_model = provider_runtime.model(app);
-                        for (catalog.items) |entry| {
-                            if (std.mem.eql(u8, entry.id, current_model)) {
-                                break :result .{ .accepted = .{} };
-                            }
-                        }
-                        break :result .{
-                            .accepted = .{
-                                .model = try app.alloc.dupe(u8, catalog.items[0].id),
-                            },
-                        };
-                    }
-                    break :result .{ .accepted = .{} };
-                },
-            };
         }
 
         fn beginSignIn(app: *App, agent: *AppAgent, from_root: bool) !void {
@@ -2957,6 +2115,19 @@ pub fn Runtime(comptime App: type) type {
             else
                 app.auth.openSignInPicker(app.alloc);
             if (started catch |err| {
+                // A saved Gateway session junket can no longer renew is not
+                // repaired by another junket sign-in, which no longer exists.
+                // Keep the pending prompt and point at the replacements
+                // instead of clearing the draft the user still wants to send.
+                if (err == error.VercelSignInRetired) {
+                    debug_trace.logf("auth", "retired junket login repair", .{});
+                    try writeAuthNotice(app, .{
+                        .topic = "auth",
+                        .tone = .warning,
+                        .body = credentials.retired_fx_login_message,
+                    });
+                    return;
+                }
                 cancelPromptRetryAfterAuth(app, agent);
                 debug_trace.logf("auth", "login failed err={s}", .{@errorName(err)});
                 try writeLoginError(app, .fx_login, err);
@@ -3396,10 +2567,7 @@ pub fn Runtime(comptime App: type) type {
                     error.LoginTimedOut => "Google sign-in timed out. Your current login is unchanged. Press Enter to retry with your current login, or run /login to sign in again.",
                     else => null,
                 },
-                else => switch (err) {
-                    error.ExpiredToken, error.LoginTimedOut => "The Vercel sign-in code expired. Your current login is unchanged, and junket keeps trying it every few minutes. Press Enter to retry with your current login, or run /login to sign in again.",
-                    else => null,
-                },
+                else => null,
             };
         }
 
@@ -3449,13 +2617,8 @@ pub fn Runtime(comptime App: type) type {
                     error.LoginTimedOut => .{ .topic = "auth", .tone = .warning, .body = "Google sign-in timed out. The current credential is unchanged; run /login to try again." },
                     else => .{ .topic = "auth", .tone = .@"error", .body = "Google sign-in failed. The current credential is unchanged." },
                 }
-            else switch (err) {
-                error.ClientIdMissing => .{ .topic = "auth", .tone = .@"error", .body = "junket login is not configured yet. The current credential is unchanged." },
-                error.AccessDenied => .{ .topic = "auth", .tone = .@"error", .body = "Vercel sign-in was denied. The current credential is unchanged." },
-                error.TeamRequestFailed => .{ .topic = "auth", .tone = .@"error", .body = "Your Vercel teams could not be loaded. The current credential is unchanged." },
-                error.ExpiredToken, error.LoginTimedOut => .{ .topic = "auth", .tone = .warning, .body = "The Vercel sign-in code expired. The current credential is unchanged; run /login to try again." },
-                else => .{ .topic = "auth", .tone = .@"error", .body = "Vercel sign-in failed. The current credential is unchanged." },
-            };
+            else
+                .{ .topic = "auth", .tone = .@"error", .body = "Sign-in failed. The current credential is unchanged." };
             try writeAuthNotice(app, notice);
         }
 
@@ -3775,47 +2938,6 @@ test "interactive subscription sign-in rejects active and queued work before OAu
     }
 }
 
-const TestSelectedTeam = struct {
-    fn deinit(_: *TestSelectedTeam, _: std.mem.Allocator) void {}
-};
-
-const TestTeamSelection = struct {
-    /// The rows `teams.items` shows; `TestAuth.loadedTeamSelection` points
-    /// it here, so a test can change a row's state.
-    rows: [1]login_flow.Team = .{testTeam("team_labs", "vercel-labs", "Vercel Labs", .unchecked)},
-    teams: struct {
-        items: []login_flow.Team = &.{},
-    } = .{},
-    select_count: usize = 0,
-    /// When set, `validationCredential` fails with it, as the real team
-    /// list does when its login is gone or the row is stale.
-    validation_error: ?error{ NoSession, InvalidTeamSelection } = null,
-
-    fn validationCredential(
-        self: *const TestTeamSelection,
-        alloc: std.mem.Allocator,
-        index: usize,
-    ) !credentials.Credential {
-        if (self.validation_error) |err| return err;
-        if (index >= self.teams.items.len) return error.InvalidTeamSelection;
-        return .{
-            .token = try alloc.dupe(u8, "candidate-token"),
-            .source = .fx_login,
-            .team_slug = try alloc.dupe(u8, self.teams.items[index].slug),
-        };
-    }
-
-    fn select(
-        self: *TestTeamSelection,
-        _: std.mem.Allocator,
-        index: usize,
-    ) error{ InvalidTeamSelection, SessionChanged, NoSession }!TestSelectedTeam {
-        if (index >= self.teams.items.len) return error.InvalidTeamSelection;
-        self.select_count += 1;
-        return .{};
-    }
-};
-
 const TestAuth = struct {
     /// Finished revocations that `takeRemoteRevocation` hands out, in order.
     revocation_outcomes: [4]?auth_runtime.RemoteRevocationOutcome = @splat(null),
@@ -3844,7 +2966,6 @@ const TestAuth = struct {
     gateway_ready_after_refresh_count: ?usize = null,
     /// A credential is selected but past its refresh deadline.
     credential_due: bool = false,
-    team_selection: TestTeamSelection = .{},
     sign_in_url: ?[]const u8 = null,
     picker_pop_count: usize = 0,
     sign_in_entry_active: bool = false,
@@ -3988,18 +3109,6 @@ const TestAuth = struct {
         return true;
     }
 
-    fn teamPickerActive(_: *const TestAuth) bool {
-        return false;
-    }
-
-    fn deleteTeamQueryByte(_: *TestAuth) bool {
-        return false;
-    }
-
-    fn appendTeamQueryByte(_: *TestAuth, _: std.mem.Allocator, _: u8) !bool {
-        return false;
-    }
-
     fn apiKeyEntryActive(self: *const TestAuth) bool {
         return self.api_key_entry_active;
     }
@@ -4027,8 +3136,6 @@ const TestAuth = struct {
         self.api_key_save_count += 1;
         return .empty;
     }
-
-    fn openTeamPicker(_: *TestAuth, _: std.mem.Allocator, _: *login_flow.TeamSelection) void {}
 
     fn refreshSelectedCredentialIfNeeded(
         self: *TestAuth,
@@ -4143,11 +3250,6 @@ const TestAuth = struct {
         self.picker_provider = provider;
     }
 
-    fn loadedTeamSelection(self: *TestAuth) ?*TestTeamSelection {
-        self.team_selection.teams.items = &self.team_selection.rows;
-        return &self.team_selection;
-    }
-
     fn closePicker(self: *TestAuth, _: std.mem.Allocator) void {
         self.picker_closed = true;
     }
@@ -4202,7 +3304,7 @@ fn parseLogoutCommandArgs(alloc: std.mem.Allocator, raw: []const u8) !LogoutComm
         },
     };
     if (provider_arg) |name| {
-        parsed.provider = provider_catalog.parse(name) orelse return error.InvalidLogoutArgs;
+        parsed.provider = provider_catalog.parseLogout(name) orelse return error.InvalidLogoutArgs;
     }
     // A provider is required: with none named there is no default left to
     // sign out of, matching `junket logout`.
@@ -4276,10 +3378,6 @@ const TestApp = struct {
     preference_write_count: usize = 0,
     last_preference_source: ?credentials.Source = null,
     preference_write_succeeds: bool = true,
-    team_catalog_accepted: bool = true,
-    /// Replaces the failure a refused catalog answers with.
-    team_catalog_failure: ?model_catalog.Failure = null,
-    team_catalog_fetches: usize = 0,
     shell: struct {
         render_requests: TestRenderRequests = .{},
     } = .{},
@@ -4320,10 +3418,6 @@ const TestApp = struct {
 
     fn fetchTestCatalog(raw: ?*anyopaque, _: std.mem.Allocator, _: model_catalog.FetchInput) std.mem.Allocator.Error!model_catalog.ProviderResult {
         const self: *TestApp = @ptrCast(@alignCast(raw.?));
-        self.team_catalog_fetches += 1;
-        if (!self.team_catalog_accepted) {
-            return .{ .failure = self.team_catalog_failure orelse .{ .category = .authentication } };
-        }
         var entries: std.ArrayList(model_catalog.ModelCatalogEntry) = .empty;
         errdefer model_catalog.freeModelCatalog(self.alloc, &entries);
         try entries.append(self.alloc, .{
@@ -4748,67 +3842,6 @@ test "completed credential switch emits exactly one transcript line" {
     try std.testing.expectEqualStrings(expected, app.transcript.items);
 }
 
-test "team change from an environment source activates and remembers junket login" {
-    var app: TestApp = .{};
-    defer app.deinit();
-    app.auth.select_result = true;
-
-    try std.testing.expect(try Runtime(TestApp).applyTeamChoice(&app, (&app).agent(), 0));
-
-    try std.testing.expectEqual(@as(usize, 1), app.auth.team_selection.select_count);
-    try std.testing.expectEqual(credentials.Source.fx_login, app.auth.active_source.?);
-    try std.testing.expectEqual(credentials.Source.fx_login, app.auth.selected_source.?);
-    try std.testing.expectEqual(@as(usize, 1), app.preference_write_count);
-    try std.testing.expectEqual(credentials.Source.fx_login, app.last_preference_source.?);
-    try std.testing.expect(app.auth.picker_closed);
-    try std.testing.expectEqual(@as(usize, 1), app.model_cache.reset_count);
-    try std.testing.expectEqual(@as(usize, 1), app.model_cache_warmup_count);
-    try std.testing.expectEqual(@as(usize, 1), app.notice_write_count);
-    try std.testing.expectEqualStrings(
-        "Changed Vercel team to Vercel Labs (vercel-labs).\n",
-        app.transcript.items,
-    );
-}
-
-test "team change on an active junket login reloads and remembers the selected credential" {
-    var app: TestApp = .{};
-    defer app.deinit();
-    app.auth.active_source = .fx_login;
-
-    try std.testing.expect(try Runtime(TestApp).applyTeamChoice(&app, (&app).agent(), 0));
-
-    try std.testing.expectEqual(credentials.Source.fx_login, app.auth.selected_source.?);
-    try std.testing.expectEqual(@as(usize, 1), app.preference_write_count);
-    try std.testing.expectEqual(credentials.Source.fx_login, app.last_preference_source.?);
-}
-
-test "teamless direct login does not activate or persist an unvalidated authority" {
-    var app: TestApp = .{};
-    defer app.deinit();
-    app.auth.select_result = true;
-    app.auth.sign_in_transition = .{ .succeeded = .{ .vercel = .{} } };
-
-    try Runtime(TestApp).collectSignInFacts(&app, (&app).agent());
-
-    try std.testing.expectEqual(credentials.Source.ai_gateway_api_key, app.auth.active_source.?);
-    try std.testing.expectEqual(@as(usize, 0), app.preference_write_count);
-    try std.testing.expectEqual(@as(?credentials.Source, null), app.last_preference_source);
-    try std.testing.expectEqual(@as(usize, 1), app.notice_write_count);
-    try std.testing.expect(std.mem.find(u8, app.transcript.items, "no Vercel teams") != null);
-}
-
-test "failed preference persistence keeps a validated team credential active" {
-    var app: TestApp = .{};
-    defer app.deinit();
-    app.preference_write_succeeds = false;
-
-    _ = try Runtime(TestApp).applyTeamChoice(&app, (&app).agent(), 0);
-
-    try std.testing.expectEqual(credentials.Source.fx_login, app.auth.active_source.?);
-    try std.testing.expectEqual(@as(usize, 1), app.preference_write_count);
-    try std.testing.expectEqual(@as(?credentials.Source, null), app.last_preference_source);
-}
-
 test "successful API key save persists even when the live credential is unchanged" {
     var app: TestApp = .{};
     defer app.deinit();
@@ -4887,57 +3920,6 @@ test "logout google removes the stored Gemini key and prints a one-line notice" 
     try std.testing.expect(std.mem.find(u8, app.transcript.items, "No Google API key found.") != null);
 }
 
-test "team source load failure preserves the environment source and preference" {
-    var app: TestApp = .{};
-    defer app.deinit();
-    app.auth.select_result = null;
-
-    try std.testing.expect(!try Runtime(TestApp).applyTeamChoice(&app, (&app).agent(), 0));
-
-    try std.testing.expectEqual(credentials.Source.ai_gateway_api_key, app.auth.active_source.?);
-    try std.testing.expectEqual(@as(usize, 0), app.preference_write_count);
-    try std.testing.expect(app.auth.picker_closed);
-    try std.testing.expect(std.mem.find(u8, app.transcript.items, "could not be loaded") != null);
-}
-
-test "team catalog rejection preserves the previous authority before commit" {
-    var app: TestApp = .{ .team_catalog_accepted = false };
-    defer app.deinit();
-
-    _ = try Runtime(TestApp).applyTeamChoice(&app, (&app).agent(), 0);
-
-    try std.testing.expectEqual(@as(usize, 0), app.auth.team_selection.select_count);
-    try std.testing.expectEqual(credentials.Source.ai_gateway_api_key, app.auth.active_source.?);
-    try std.testing.expectEqual(@as(usize, 0), app.preference_write_count);
-    try std.testing.expect(std.mem.find(u8, app.transcript.items, "Vercel Labs (vercel-labs) cannot use AI Gateway: AI Gateway did not accept this login for the team (HTTP 401).") != null);
-    try std.testing.expect(std.mem.find(u8, app.transcript.items, "Changed Vercel team") == null);
-    // The row now says why, so the list never offers it again as is.
-    try std.testing.expectEqualDeep(
-        team_readiness.State{ .refused = .{ .reason = .login_not_accepted_here, .http_status = 401 } },
-        app.auth.team_selection.rows[0].state,
-    );
-}
-
-test "a team pick whose login or row is gone says what to do and keeps the team" {
-    const Case = struct { err: error{ NoSession, InvalidTeamSelection }, want: []const u8 };
-    for ([_]Case{
-        .{ .err = error.NoSession, .want = "The junket login for this team list is no longer available. Run /login to sign in again. The current team is unchanged.\n" },
-        .{ .err = error.InvalidTeamSelection, .want = "That Vercel team is no longer in the team list. Open the team list again and choose a team. The current team is unchanged.\n" },
-    }) |case| {
-        var app: TestApp = .{};
-        defer app.deinit();
-        app.auth.team_selection.validation_error = case.err;
-
-        try std.testing.expect(!try Runtime(TestApp).applyTeamChoice(&app, (&app).agent(), 0));
-
-        try std.testing.expect(app.auth.picker_closed);
-        try std.testing.expectEqual(@as(usize, 0), app.team_catalog_fetches);
-        try std.testing.expectEqual(@as(usize, 0), app.auth.team_selection.select_count);
-        try std.testing.expectEqual(credentials.Source.ai_gateway_api_key, app.auth.active_source.?);
-        try std.testing.expectEqualStrings(case.want, app.transcript.items);
-    }
-}
-
 test "a cancelled sign-in's revocation says nothing, and a logout's failure still warns" {
     var app: TestApp = .{};
     defer app.deinit();
@@ -4967,59 +3949,6 @@ test "kept sign-outs the start retry dropped are told once" {
     try std.testing.expectEqualStrings(told, app.transcript.items);
     try Runtime(TestApp).collectRemoteRevocationFacts(&app);
     try std.testing.expectEqualStrings(told, app.transcript.items);
-}
-
-test "a pick of a team junket knows it cannot use says why and sends no request" {
-    var app: TestApp = .{};
-    defer app.deinit();
-    app.auth.team_selection.rows[0].state = .{ .refused = .{ .reason = .no_access, .http_status = 403 } };
-
-    const outcome = try Runtime(TestApp).chooseTeam(&app, (&app).agent(), 0);
-
-    try std.testing.expectEqual(Runtime(TestApp).TeamPickOutcome.refusal_shown, outcome);
-    try std.testing.expectEqual(@as(usize, 0), app.team_catalog_fetches);
-    try std.testing.expectEqual(@as(usize, 0), app.auth.team_selection.select_count);
-    try std.testing.expect(!app.auth.picker_closed);
-    try std.testing.expectEqualStrings(
-        "Vercel Labs (vercel-labs) cannot use AI Gateway: this login has no access to the team (HTTP 403). Choose another team, or ask a team owner for access.\n",
-        app.transcript.items,
-    );
-}
-
-test "a pick of a team that needs its own sign-in sends no model request and selects nothing" {
-    var app: TestApp = .{};
-    defer app.deinit();
-    app.auth.team_selection.rows[0].state = .{ .needs_team_sign_in = .{ .saml = true } };
-
-    const outcome = try Runtime(TestApp).chooseTeam(&app, (&app).agent(), 0);
-
-    try std.testing.expectEqual(Runtime(TestApp).TeamPickOutcome.sign_in_started, outcome);
-    try std.testing.expectEqual(@as(usize, 0), app.team_catalog_fetches);
-    try std.testing.expectEqual(@as(usize, 0), app.auth.team_selection.select_count);
-    try std.testing.expectEqual(credentials.Source.ai_gateway_api_key, app.auth.active_source.?);
-}
-
-test "a team pick that AI Gateway does not answer switches and warns, and keeps the row usable" {
-    for ([_]model_catalog.Failure{
-        .{ .category = .gateway_unavailable, .http_status = @fromBackingInt(@intCast(503)) },
-        .{ .category = .rate_limited, .http_status = @fromBackingInt(@intCast(429)) },
-        .{ .category = .transport },
-    }) |failure| {
-        var app: TestApp = .{ .team_catalog_accepted = false, .team_catalog_failure = failure };
-        defer app.deinit();
-
-        try std.testing.expect(try Runtime(TestApp).applyTeamChoice(&app, (&app).agent(), 0));
-
-        try std.testing.expectEqual(@as(usize, 1), app.auth.team_selection.select_count);
-        try std.testing.expectEqual(credentials.Source.fx_login, app.auth.active_source.?);
-        try std.testing.expect(std.mem.find(u8, app.transcript.items, "Changed Vercel team to Vercel Labs (vercel-labs).") != null);
-        const warning = if (failure.http_status) |status|
-            try app.alloc.print("AI Gateway did not answer for Vercel Labs (HTTP {d}). junket switched to it and retries on your next prompt.", .{@backingInt(status)})
-        else
-            try app.alloc.dupe(u8, "junket could not reach AI Gateway to check Vercel Labs.");
-        defer app.alloc.free(warning);
-        try std.testing.expect(std.mem.find(u8, app.transcript.items, warning) != null);
-    }
 }
 
 test "prompt credential prewarm ignores the previous provider credential" {
@@ -5656,8 +4585,8 @@ test "parseLogoutCommandArgs parses google --disconnect and rejects invalid flag
 
     try std.testing.expectError(error.InvalidLogoutArgs, parseLogoutCommandArgs(alloc, "   "));
     try std.testing.expectError(error.InvalidLogoutArgs, parseLogoutCommandArgs(alloc, "--disconnect"));
-    try std.testing.expectError(error.InvalidLogoutArgs, parseLogoutCommandArgs(alloc, "vercel"));
-    try std.testing.expectError(error.InvalidLogoutArgs, parseLogoutCommandArgs(alloc, "gateway"));
+    try std.testing.expectEqual(model_provider.ProviderId.gateway, (try parseLogoutCommandArgs(alloc, "vercel")).provider.?);
+    try std.testing.expectEqual(model_provider.ProviderId.gateway, (try parseLogoutCommandArgs(alloc, "gateway")).provider.?);
 
     try std.testing.expectError(error.DisconnectNeedsGoogle, parseLogoutCommandArgs(alloc, "codex --disconnect"));
     try std.testing.expectError(error.InvalidLogoutArgs, parseLogoutCommandArgs(alloc, "google --bogus"));

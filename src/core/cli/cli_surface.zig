@@ -29,7 +29,6 @@ const config_runtime = @import("../config/config_runtime.zig");
 const credentials = @import("../auth/credentials.zig");
 const auth_print = @import("../auth/print_command.zig");
 const model_provider = @import("../config/model_provider.zig");
-const team_readiness = @import("../team_readiness/team_readiness.zig");
 const configured_provider = @import("../config/configured_provider.zig");
 const profiles = @import("../profiles/profiles.zig");
 const app_profile_runtime = @import("../app/app_profile_runtime.zig");
@@ -107,7 +106,6 @@ pub const Command = union(enum) {
     models: []const [:0]const u8,
     provider: []const [:0]const u8,
     doctor: []const [:0]const u8,
-    teams: []const [:0]const u8,
     session: []const [:0]const u8,
     sessions: []const [:0]const u8,
     resume_session: ResumeInvocation,
@@ -383,7 +381,7 @@ fn parseLogoutArgs(rest: []const [:0]const u8) error{ InvalidLogoutArgs, Disconn
         },
     };
     if (provider_arg) |name| {
-        parsed.provider = provider_catalog.parse(name) orelse return error.InvalidLogoutArgs;
+        parsed.provider = provider_catalog.parseLogout(name) orelse return error.InvalidLogoutArgs;
     }
     const provider = parsed.provider orelse return error.InvalidLogoutArgs;
     if (parsed.disconnect and provider != .google) return error.DisconnectNeedsGoogle;
@@ -917,9 +915,6 @@ pub fn parse(command_catalog: CommandCatalog, args: []const [:0]const u8) Comman
             }
             if (command_specs.matchesTopLevel(command_catalog, command, .slack)) return .{ .slack = args[1..] };
         },
-        't' => {
-            if (command_specs.matchesTopLevel(command_catalog, command, .teams)) return .{ .teams = args[1..] };
-        },
         'w' => {
             if (command_specs.matchesTopLevel(command_catalog, command, .workspace)) return .{ .workspace = args[1..] };
         },
@@ -1036,6 +1031,7 @@ pub fn parseInteractiveLaunch(
             .command_typo => return error.UnknownCommandTypo,
             .removed_setup => return error.RemovedSetupCommand,
             .removed_usage => return error.RemovedUsageCommand,
+            .removed_teams => return error.RemovedTeamsCommand,
             .prompt => {
                 // Read the whole line again so launch flags may also follow
                 // the prompt, as in `junket "fix the bug" --model x`.
@@ -1100,18 +1096,22 @@ const LaunchWord = enum {
     removed_setup,
     /// `junket usage`, a removed command.
     removed_usage,
+    /// `junket teams`, a removed command.
+    removed_teams,
     prompt,
 };
 
 /// Decides what plain `junket` does with a first argument that isn't a command.
 const removed_setup_word = "setup";
 const removed_usage_word = "usage";
+const removed_teams_word = "teams";
 
 fn classifyLaunchWord(command_catalog: CommandCatalog, word: []const u8) LaunchWord {
     // `junket -- "-x"` lets a prompt start with a dash.
     if (std.mem.eql(u8, word, "--")) return .prompt;
     if (std.mem.eql(u8, word, removed_setup_word)) return .removed_setup;
     if (std.mem.eql(u8, word, removed_usage_word)) return .removed_usage;
+    if (std.mem.eql(u8, word, removed_teams_word)) return .removed_teams;
     if (word.len > 0 and word[0] == '-') {
         if (isVersionFlag(word)) return .command_line;
         if (isPrintFlag(word)) return .print_flag;
@@ -1301,83 +1301,6 @@ const ProviderActivationCaller = enum {
     provider_login,
 };
 
-const CliTeamValidationContext = struct {
-    alloc: Allocator,
-    cfg: *const Config,
-    /// AI Gateway is the provider and has a model, so a team it does not
-    /// answer for can still be chosen: nothing needs its model list now.
-    gateway_ready: bool = false,
-    /// What AI Gateway answered when it did not serve the pick: the HTTP
-    /// status, or 0 for no connection, and the team's slug. Owns `slug`.
-    unanswered: ?struct { status: u16, slug: []u8 } = null,
-    /// Watches stdout for all of `junket teams`'s waits. When the terminal hangs
-    /// up while the pick's check waits, the check stops and the pick is
-    /// refused with nothing saved.
-    hangup_watch: *StdoutHangupWatch,
-
-    fn deinit(self: *CliTeamValidationContext) void {
-        if (self.unanswered) |value| self.alloc.free(value.slug);
-        self.unanswered = null;
-    }
-};
-
-/// Whether AI Gateway is the effective provider, by
-/// `selectProviderModel`'s rules, with a model for it.
-fn gatewayReadyForTeams(alloc: Allocator, cfg: Config) bool {
-    const workspace_root = io_mod.realpathAlloc(alloc, ".") catch return false;
-    defer alloc.free(workspace_root);
-    var settings = config_runtime.loadMergedSettings(alloc, workspace_root) catch return false;
-    defer settings.deinit(alloc);
-    const selection = config_runtime.selectProviderModel(cfg.default_model, &settings, null, null) catch return false;
-    return selection.provider.eql(.gateway);
-}
-
-fn validateCliTeamCredential(
-    raw: ?*anyopaque,
-    candidate: credentials.Credential,
-) std.mem.Allocator.Error!login_flow.TeamValidationResult {
-    const context: *CliTeamValidationContext = @ptrCast(@alignCast(raw.?));
-    const access = credentials.catalogAccessAt(candidate, io_mod.milliTimestamp());
-    if (access.authorizationCredential() == null) return .rejected;
-    const provider = context.cfg.provider_set.gateway.model_catalog orelse return .rejected;
-    const fetched = try provider.fetch(context.alloc, .{
-        .access = access,
-        .endpoint = context.cfg.models_path,
-        .cancel_flag = &context.hangup_watch.cancel,
-        .view = .picker,
-    });
-    return switch (fetched) {
-        .failure => |failure| failed: {
-            // The same line as the TUI team pick's check
-            // (`app_auth_runtime.zig` `validateTeamCatalog`), so a trace shows
-            // why `junket teams` kept or refused the picked team.
-            debug_trace.logf("auth", "team catalog failed category={t} http_status={d}", .{ failure.category, if (failure.http_status) |code| @backingInt(code) else 0 });
-            // The terminal hung up while the check waited: a refused pick
-            // saves nothing, and `junket teams` then exits quietly.
-            if (context.hangup_watch.hung_up.load(.seq_cst)) break :failed .rejected;
-            // The pick's request is the team's last try: only a lasting answer
-            // refuses it (`tests/tla/team_readiness/TeamPick.tla` PassingNeverRefused).
-            break :failed switch (team_readiness.afterAnswer(team_readiness.max_tries_per_team - 1, auth_runtime.answerOfCatalogFailure(failure))) {
-                .settled => |state| switch (state) {
-                    .busy => |busy| result: {
-                        const slug = try context.alloc.dupe(u8, candidate.team_slug orelse candidate.team_id orelse "");
-                        if (context.unanswered) |old| context.alloc.free(old.slug);
-                        context.unanswered = .{ .status = busy.http_status, .slug = slug };
-                        break :result if (context.gateway_ready) .accepted else .unanswered;
-                    },
-                    .usable, .unchecked, .refused, .needs_team_sign_in => .rejected,
-                },
-                .retry_after_ms => .rejected,
-            };
-        },
-        .catalog => |catalog_value| result: {
-            var catalog = catalog_value;
-            defer model_catalog.freeModelCatalog(context.alloc, &catalog);
-            break :result if (catalog.items.len > 0) .accepted else .rejected;
-        },
-    };
-}
-
 fn writeProviderActivationError(
     alloc: Allocator,
     deps: RunDeps,
@@ -1470,7 +1393,7 @@ fn configureCommandTrace(alloc: Allocator) void {
 /// Its callers, `junket login` and `junket provider`, start the command trace first.
 fn runProviderLogin(alloc: Allocator, cfg: Config, provider: model_provider.ProviderId) !void {
     switch (provider) {
-        .gateway => try login_flow.runLogin(alloc, cfg.gateway_provider.oauth_transport, cfg.url_opener),
+        .gateway => return error.VercelLoginRetired,
         .codex => try chatgpt_oauth.runLogin(alloc, cfg.gateway_provider.oauth_transport, cfg.url_opener),
         .grok => try grok_oauth.runLogin(alloc, cfg.gateway_provider.oauth_transport, cfg.url_opener),
         .google => return error.GoogleLoginUsesDedicatedRunner,
@@ -1488,18 +1411,16 @@ fn writeProviderLoginFailure(alloc: Allocator, deps: RunDeps, provider: model_pr
         return;
     }
     try writeProviderActivationError(alloc, deps, caller, switch (err) {
-        error.ClientIdMissing => "missing JUNKET_OAUTH_CLIENT_ID; configure the junket Vercel App client id first",
         error.AccessDenied, error.ChatGptAuthorizationFailed, error.GrokAuthorizationFailed => "authorization denied",
         error.ExpiredToken, error.LoginTimedOut, error.ChatGptLoginTimedOut, error.GrokLoginTimedOut => "authorization expired; run junket login again",
-        error.TeamRequestFailed => "Vercel teams could not be loaded; the current credential is unchanged",
         else => "failed to sign in",
     });
 }
 
 /// Watches stdout while a CLI command waits on requests: the sign-in refresh,
-/// the model list, and the team's credits of `junket login` and `junket provider`,
+/// the model list, and the credits of `junket login` and `junket provider`,
 /// the sign-in refresh and the list or lookup of `junket models` and `junket credits`,
-/// the team list and checks of `junket teams`, and the checks of
+/// and the checks of
 /// `junket doctor`. When the terminal hangs up, it sets `cancel`,
 /// which the requests watch, so the command exits 129 quietly instead of
 /// waiting out a request that hangs (`tests/tla/cli_hangup/CliHangup.tla`
@@ -2080,10 +2001,8 @@ fn runNonInteractiveWithDeps(
             )) return .handled_failure;
             retryKeptSignOuts(alloc, cfg, deps, login_provider);
             switch (login_provider) {
-                .gateway => {
-                    try writeStdout(deps, "Signed in to Vercel.\n");
-                    try writeStdout(deps, "AI Gateway access may still require billing or API setup for the selected account.\n");
-                },
+                // `parseLoginArgs` never names the host-managed gateway.
+                .gateway => unreachable,
                 .codex => try writeStdout(deps, "Signed in with Codex.\n"),
                 .grok => try writeStdout(deps, "Signed in with Grok.\n"),
                 .google => unreachable,
@@ -2178,22 +2097,32 @@ fn runNonInteractiveWithDeps(
                 },
             };
             if (!result.local_durability_failed) {
-                var preference = config_runtime.attemptUserPreferences(
-                    alloc,
-                    .{ .clear_credential_source = true },
-                );
-                defer preference.deinit(alloc);
-                switch (preference) {
-                    .outcome => {},
-                    .failure => |failure| {
-                        debug_trace.logf(
-                            "auth",
-                            "logout credential preference clear failed err={t}",
-                            .{failure.err},
-                        );
-                        try writeStderr(deps, "junket logout: signed out, but failed to clear the saved junket login selection\n");
-                        return .handled_failure;
-                    },
+                // Clearing the remembered choice must not touch a preference
+                // for another source: only a junket login selection points at
+                // the session this logout just removed.
+                const workspace_root = try io_mod.realpathAlloc(alloc, ".");
+                defer alloc.free(workspace_root);
+                var settings = config_runtime.loadMergedSettings(alloc, workspace_root) catch null;
+                defer if (settings) |*loaded| loaded.deinit(alloc);
+                const pinned_fx_login = if (settings) |loaded| loaded.credential_source == .fx_login else true;
+                if (pinned_fx_login) {
+                    var preference = config_runtime.attemptUserPreferences(
+                        alloc,
+                        .{ .clear_credential_source = true },
+                    );
+                    defer preference.deinit(alloc);
+                    switch (preference) {
+                        .outcome => {},
+                        .failure => |failure| {
+                            debug_trace.logf(
+                                "auth",
+                                "logout credential preference clear failed err={t}",
+                                .{failure.err},
+                            );
+                            try writeStderr(deps, "junket logout: signed out, but failed to clear the saved junket login selection\n");
+                            return .handled_failure;
+                        },
+                    }
                 }
             }
             if (result.local_durability_failed) {
@@ -2211,103 +2140,6 @@ fn runNonInteractiveWithDeps(
                 retryKeptSignOuts(alloc, cfg, deps, .gateway);
             }
             return if (result.local_durability_failed) .handled_failure else .handled_success;
-        },
-        .teams => |rest| {
-            if (rest.len != 0) {
-                try writeStderr(deps, "usage: junket teams\n");
-                return usage_failure;
-            }
-            if (cfg.auth_mode == .host_managed) {
-                try writeHostManagedAuthResult(deps);
-                return .handled_success;
-            }
-            configureCommandTrace(alloc);
-            var hangup_watch: StdoutHangupWatch = .{};
-            var validation_context = CliTeamValidationContext{
-                .alloc = alloc,
-                .cfg = &cfg,
-                .gateway_ready = gatewayReadyForTeams(alloc, cfg),
-                .hangup_watch = &hangup_watch,
-            };
-            defer validation_context.deinit();
-            const team_check: ?auth_runtime.GatewayTeamCheck = if (cfg.provider_set.gateway.model_catalog) |provider|
-                .{ .catalog_provider = provider, .models_path = cfg.models_path }
-            else
-                null;
-            hangup_watch.start();
-            const teams_result = login_flow.runTeams(
-                alloc,
-                cfg.gateway_provider.oauth_transport,
-                .{
-                    .context = &validation_context,
-                    .validate_fn = validateCliTeamCredential,
-                },
-                if (team_check) |*check| check.checker() else null,
-                &hangup_watch.cancel,
-            );
-            hangup_watch.stop();
-            teams_result catch |err| {
-                // The terminal hung up while the team list, a team's check,
-                // or the pick's check waited: junket saves no team and exits
-                // quietly.
-                if (hangup_watch.hung_up.load(.seq_cst)) return error.TerminalHungUp;
-                if (isTerminalOrOutputGone(err)) return err;
-                const message = switch (err) {
-                    error.NoSession => "junket teams: run junket login first\n",
-                    error.TeamNeedsSignIn => "junket teams: the selected team needs its own sign-in, such as SAML single sign-on; choose it with /login in junket\n",
-                    error.SessionChanged => "junket teams: authentication changed; try again\n",
-                    error.TeamRequestFailed => "junket teams: failed to list Vercel teams\n",
-                    error.InvalidTeamSelection => "junket teams: no team selected\n",
-                    error.AccessDenied => "junket teams: authorization denied\n",
-                    error.TeamValidationFailed => "junket teams: selected team could not access AI Gateway\n",
-                    error.TeamUnanswered => {
-                        const unanswered = validation_context.unanswered.?;
-                        const reason = try login_flow.teamUnansweredSwitchText(alloc, unanswered.slug, unanswered.status);
-                        defer alloc.free(reason);
-                        const text = try alloc.print("junket teams: {s}\n", .{reason});
-                        defer alloc.free(text);
-                        try writeStderr(deps, text);
-                        return .handled_failure;
-                    },
-                    else => "junket teams: failed to switch team\n",
-                };
-                try writeStderr(deps, message);
-                return .handled_failure;
-            };
-            // AI Gateway did not answer for the team, but it is already the
-            // provider with a model: keep both, use the login, and warn. Its
-            // model list is not needed until the next prompt.
-            if (validation_context.unanswered) |unanswered| {
-                var attempt = config_runtime.attemptUserPreferences(alloc, .{ .credential_source = .fx_login });
-                defer attempt.deinit(alloc);
-                switch (attempt) {
-                    .failure => |failure| {
-                        debug_trace.logf("config", "teams credential source save failed err={t}", .{failure.err});
-                        try writeStderr(deps, "junket teams: changed the team, but failed to save the junket login as the credential\n");
-                        return .handled_failure;
-                    },
-                    .outcome => {},
-                }
-                const reason = try login_flow.teamUnansweredText(alloc, unanswered.slug, unanswered.status);
-                defer alloc.free(reason);
-                const warning = try alloc.print("{s}\n", .{reason});
-                defer alloc.free(warning);
-                try writeStderr(deps, warning);
-                return .handled_success;
-            }
-            var switch_notice: ProviderSwitchLoginNotice = .{};
-            defer switch_notice.deinit(alloc);
-            if (!try activateProviderSelection(
-                alloc,
-                cfg,
-                deps,
-                .gateway,
-                .provider_login,
-                .fx_login,
-                &switch_notice,
-            )) return .handled_failure;
-            try switch_notice.write(deps);
-            return .handled_success;
         },
         .provider => |rest| {
             if (rest.len != 1) {
@@ -6363,6 +6195,7 @@ fn removedSpellingHint(err: anyerror) ?[]const u8 {
         error.RemovedResumeLastFlag => "junket session resume: --resume --last was removed; use junket session resume last\n",
         error.RemovedSetupCommand => "junket: junket setup was removed; use junket login google --api-key\n",
         error.RemovedUsageCommand => "junket: junket usage was removed; a turn's summary shows its tokens and junket credits shows the gateway balance\n",
+        error.RemovedTeamsCommand => "junket: junket teams was removed; junket uses the Gateway credit balance and list price, so there is no team to pick\n",
         else => null,
     };
 }
@@ -7227,6 +7060,27 @@ test "removed usage exits 2 with a hint that names what replaced it, without a t
     try std.testing.expectEqualStrings("", capture.stdout.written());
 }
 
+test "removed teams exits 2 with a hint that names what replaced it, without a terminal" {
+    var capture = CaptureOutput.init(std.testing.allocator);
+    defer capture.deinit();
+    var cfg = testConfig();
+    cfg.secret_store = capture.secretStore();
+
+    const result = try runIfRequestedWithDeps(
+        std.testing.allocator,
+        &.{@constCast("teams")},
+        cfg,
+        capture.deps(),
+    );
+
+    switch (result) {
+        .handled_exit => |code| try std.testing.expectEqual(output_contracts.usage_exit_code, code),
+        else => return error.TestExpectedEqual,
+    }
+    try std.testing.expectEqualStrings("junket: junket teams was removed; junket uses the Gateway credit balance and list price, so there is no team to pick\n", capture.stderr.written());
+    try std.testing.expectEqualStrings("", capture.stdout.written());
+}
+
 test "parse resume args accepts an operand on the top-level resume flag" {
     var target = try parseResumeArgs(std.testing.allocator, &.{
         @constCast("--resume"),
@@ -7657,6 +7511,14 @@ test "login vercel --api-key is rejected as an unknown provider" {
     }
 }
 
+test "junket provider gateway never starts a Vercel sign-in" {
+    var capture = CaptureOutput.init(std.testing.allocator);
+    defer capture.deinit();
+    var cfg = testConfig();
+    cfg.secret_store = capture.secretStore();
+    try std.testing.expectError(error.VercelLoginRetired, runProviderLogin(std.testing.allocator, cfg, .gateway));
+}
+
 test "login arguments take one provider and --api-key only for google" {
     try std.testing.expectEqual(LoginArgs{}, try parseLoginArgs(&.{}));
     try std.testing.expectEqual(LoginArgs{ .provider = .codex }, try parseLoginArgs(&.{"codex"}));
@@ -7670,13 +7532,13 @@ test "login arguments take one provider and --api-key only for google" {
     try std.testing.expectError(error.InvalidLoginProviderArgs, parseLoginArgs(&.{"--bogus"}));
 }
 
-test "logout arguments require one of the remaining providers" {
+test "logout arguments accept the remaining providers and the gateway for a stranded login" {
     try std.testing.expectEqual(LogoutArgs{ .provider = .codex }, try parseLogoutArgs(&.{"codex"}));
     try std.testing.expectEqual(LogoutArgs{ .provider = .google, .disconnect = true }, try parseLogoutArgs(&.{ "google", "--disconnect" }));
     try std.testing.expectError(error.InvalidLogoutArgs, parseLogoutArgs(&.{}));
     try std.testing.expectError(error.InvalidLogoutArgs, parseLogoutArgs(&.{"--disconnect"}));
-    try std.testing.expectError(error.InvalidLogoutArgs, parseLogoutArgs(&.{"vercel"}));
-    try std.testing.expectError(error.InvalidLogoutArgs, parseLogoutArgs(&.{"gateway"}));
+    try std.testing.expectEqual(LogoutArgs{ .provider = .gateway }, try parseLogoutArgs(&.{"vercel"}));
+    try std.testing.expectEqual(LogoutArgs{ .provider = .gateway }, try parseLogoutArgs(&.{"gateway"}));
     try std.testing.expectError(error.DisconnectNeedsGoogle, parseLogoutArgs(&.{ "codex", "--disconnect" }));
 }
 
@@ -8797,7 +8659,7 @@ test "runIfRequested local json success appends exactly one newline" {
     const result = try runIfRequestedWithDeps(std.testing.allocator, &.{ @constCast("status"), @constCast("--json") }, testConfig(), deps);
     try std.testing.expectEqual(RunResult.handled_success, result);
     try std.testing.expectEqualStrings(
-        "{\"kind\":\"status\",\"model\":\"test-model\",\"model_origin\":\"default\",\"effort\":\"auto\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"missing\",\"auth_refreshable\":false,\"auth_help\":\"junket needs access to Vercel AI Gateway. Run junket login to sign in, junket login vercel --api-key to use an API key, or set AI_GATEWAY_API_KEY.\",\"permission_mode\":\"auto\",\"commands\":[{\"name\":\"compact\",\"description\":\"Summarize context into a fresh window\"}],\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":42,\"ultrafast_requested\":false,\"mcp\":{\"connection_check\":\"not_checked\",\"servers\":[],\"configuration_issues\":[],\"inspection_error\":null}}\n",
+        "{\"kind\":\"status\",\"model\":\"test-model\",\"model_origin\":\"default\",\"effort\":\"auto\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"missing\",\"auth_refreshable\":false,\"auth_help\":\"junket needs access to Vercel AI Gateway. Set AI_GATEWAY_API_KEY. To use Google, Codex, or Grok instead, run junket login.\",\"permission_mode\":\"auto\",\"commands\":[{\"name\":\"compact\",\"description\":\"Summarize context into a fresh window\"}],\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":42,\"ultrafast_requested\":false,\"mcp\":{\"connection_check\":\"not_checked\",\"servers\":[],\"configuration_issues\":[],\"inspection_error\":null}}\n",
         capture.stdout.written(),
     );
     try std.testing.expect(!std.mem.endsWith(u8, capture.stdout.written(), "\n\n"));
@@ -8908,7 +8770,7 @@ test "writeRenderedJsonLine falls back to heap and appends exactly one newline" 
     );
 
     try std.testing.expectEqualStrings(
-        "{\"kind\":\"status\",\"model\":\"test-model\",\"model_origin\":\"default\",\"effort\":\"auto\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"missing\",\"auth_refreshable\":false,\"auth_help\":\"junket needs access to Vercel AI Gateway. Run junket login to sign in, junket login vercel --api-key to use an API key, or set AI_GATEWAY_API_KEY.\",\"permission_mode\":\"ask\",\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":42,\"ultrafast_requested\":true}\n",
+        "{\"kind\":\"status\",\"model\":\"test-model\",\"model_origin\":\"default\",\"effort\":\"auto\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"missing\",\"auth_refreshable\":false,\"auth_help\":\"junket needs access to Vercel AI Gateway. Set AI_GATEWAY_API_KEY. To use Google, Codex, or Grok instead, run junket login.\",\"permission_mode\":\"ask\",\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":42,\"ultrafast_requested\":true}\n",
         capture.stdout.written(),
     );
 }

@@ -481,12 +481,6 @@ const top_level_specs_src = [_]TopLevelSpec{
         .options = &doctor_option_docs,
     },
     .{
-        .kind = .teams,
-        .token = "teams",
-        .usage = "teams",
-        .summary = "Choose the Vercel team used by AI Gateway",
-    },
-    .{
         .kind = .session,
         .token = "session",
         .usage = "session <last|current|id|id/agent>|--id <id> [" ++ session_tail_flag ++ "] [--json] | session resume [last|<id>|<folder>] | session fork <last|id>|--id <id> [--json] | session recover <id>|--id <id> [--json]",
@@ -631,7 +625,6 @@ const top_level_help_groups_src = [_]TopLevelHelpGroup{
         .{ .kind = .models, .usage = "models" },
     } },
     .{ .entries = &.{
-        .{ .kind = .teams, .usage = "teams", .summary = "Choose a Vercel AI Gateway team" },
         .{ .kind = .credits, .usage = "credits|balance", .summary = "Show Vercel AI Gateway credits" },
     } },
     .{ .entries = &.{
