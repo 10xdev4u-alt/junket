@@ -1,0 +1,47 @@
+name: Baseline
+
+# Re-measure docs/BASELINE.md on a known machine. This is a manual job: measurements
+# are a record, not a gate, so nothing waits on it and nothing fails when a number
+# moves. The CI gate for behavior stays in ci.yml; this workflow only proves that the
+# rows in the document still describe the tree.
+#
+# Every build is cold, because a warm build measures the cache. The runner's CPU is
+# not the reader's, so the output names it and the document keeps one section per
+# host.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: Baseline measurement
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+
+      # hyperfine times the two startup rows; the build rows use the shell clock.
+      - name: Install hyperfine
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y hyperfine
+
+      - name: Measure
+        run: |
+          set -euo pipefail
+          scripts/baseline.sh baseline-out | tee baseline.md
+          cat baseline.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the measurement
+        uses: actions/upload-artifact@v4
+        with:
+          name: baseline-${{ github.sha }}
+          path: baseline-out
+          if-no-files-found: error
