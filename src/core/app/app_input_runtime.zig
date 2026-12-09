@@ -12393,9 +12393,11 @@ test "app_input_runtime ctrl+j and ctrl+k navigate visible composer pickers" {
         bytes: []const u8,
         expected_index: usize,
     }{
-        .{ .bytes = "\x0a", .expected_index = 3 },
+        // The root holds three rows now: Connections, Switch provider, and
+        // Switch credential. A down move steps from the second to the last.
+        .{ .bytes = "\x0a", .expected_index = 2 },
         .{ .bytes = "\x0b", .expected_index = 0 },
-        .{ .bytes = "\x1b[106;5u", .expected_index = 3 },
+        .{ .bytes = "\x1b[106;5u", .expected_index = 2 },
         .{ .bytes = "\x1b[107;5u", .expected_index = 0 },
     };
 

@@ -43,7 +43,7 @@ describe("web_search permission progress", () => {
       ]);
 
       expect(result.code).toBe(1);
-      expect(result.stderr).toContain("junket needs access to Vercel AI Gateway. Set AI_GATEWAY_API_KEY, or run junket login to sign in with Google, Codex, or Grok.");
+      expect(result.stderr).toContain("junket needs access to Vercel AI Gateway. Set AI_GATEWAY_API_KEY. To use Google, Codex, or Grok instead, run junket login.");
       expectNoSearchProgress(result.stderr);
     },
     TIMEOUT,

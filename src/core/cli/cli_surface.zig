@@ -1031,6 +1031,7 @@ pub fn parseInteractiveLaunch(
             .command_typo => return error.UnknownCommandTypo,
             .removed_setup => return error.RemovedSetupCommand,
             .removed_usage => return error.RemovedUsageCommand,
+            .removed_teams => return error.RemovedTeamsCommand,
             .prompt => {
                 // Read the whole line again so launch flags may also follow
                 // the prompt, as in `junket "fix the bug" --model x`.
@@ -1095,18 +1096,22 @@ const LaunchWord = enum {
     removed_setup,
     /// `junket usage`, a removed command.
     removed_usage,
+    /// `junket teams`, a removed command.
+    removed_teams,
     prompt,
 };
 
 /// Decides what plain `junket` does with a first argument that isn't a command.
 const removed_setup_word = "setup";
 const removed_usage_word = "usage";
+const removed_teams_word = "teams";
 
 fn classifyLaunchWord(command_catalog: CommandCatalog, word: []const u8) LaunchWord {
     // `junket -- "-x"` lets a prompt start with a dash.
     if (std.mem.eql(u8, word, "--")) return .prompt;
     if (std.mem.eql(u8, word, removed_setup_word)) return .removed_setup;
     if (std.mem.eql(u8, word, removed_usage_word)) return .removed_usage;
+    if (std.mem.eql(u8, word, removed_teams_word)) return .removed_teams;
     if (word.len > 0 and word[0] == '-') {
         if (isVersionFlag(word)) return .command_line;
         if (isPrintFlag(word)) return .print_flag;
@@ -2092,22 +2097,32 @@ fn runNonInteractiveWithDeps(
                 },
             };
             if (!result.local_durability_failed) {
-                var preference = config_runtime.attemptUserPreferences(
-                    alloc,
-                    .{ .clear_credential_source = true },
-                );
-                defer preference.deinit(alloc);
-                switch (preference) {
-                    .outcome => {},
-                    .failure => |failure| {
-                        debug_trace.logf(
-                            "auth",
-                            "logout credential preference clear failed err={t}",
-                            .{failure.err},
-                        );
-                        try writeStderr(deps, "junket logout: signed out, but failed to clear the saved junket login selection\n");
-                        return .handled_failure;
-                    },
+                // Clearing the remembered choice must not touch a preference
+                // for another source: only a junket login selection points at
+                // the session this logout just removed.
+                const workspace_root = try io_mod.realpathAlloc(alloc, ".");
+                defer alloc.free(workspace_root);
+                var settings = config_runtime.loadMergedSettings(alloc, workspace_root) catch null;
+                defer if (settings) |*loaded| loaded.deinit(alloc);
+                const pinned_fx_login = if (settings) |loaded| loaded.credential_source == .fx_login else true;
+                if (pinned_fx_login) {
+                    var preference = config_runtime.attemptUserPreferences(
+                        alloc,
+                        .{ .clear_credential_source = true },
+                    );
+                    defer preference.deinit(alloc);
+                    switch (preference) {
+                        .outcome => {},
+                        .failure => |failure| {
+                            debug_trace.logf(
+                                "auth",
+                                "logout credential preference clear failed err={t}",
+                                .{failure.err},
+                            );
+                            try writeStderr(deps, "junket logout: signed out, but failed to clear the saved junket login selection\n");
+                            return .handled_failure;
+                        },
+                    }
                 }
             }
             if (result.local_durability_failed) {
@@ -6180,6 +6195,7 @@ fn removedSpellingHint(err: anyerror) ?[]const u8 {
         error.RemovedResumeLastFlag => "junket session resume: --resume --last was removed; use junket session resume last\n",
         error.RemovedSetupCommand => "junket: junket setup was removed; use junket login google --api-key\n",
         error.RemovedUsageCommand => "junket: junket usage was removed; a turn's summary shows its tokens and junket credits shows the gateway balance\n",
+        error.RemovedTeamsCommand => "junket: junket teams was removed; junket uses the Gateway credit balance and list price, so there is no team to pick\n",
         else => null,
     };
 }
@@ -7041,6 +7057,27 @@ test "removed usage exits 2 with a hint that names what replaced it, without a t
         else => return error.TestExpectedEqual,
     }
     try std.testing.expectEqualStrings("junket: junket usage was removed; a turn's summary shows its tokens and junket credits shows the gateway balance\n", capture.stderr.written());
+    try std.testing.expectEqualStrings("", capture.stdout.written());
+}
+
+test "removed teams exits 2 with a hint that names what replaced it, without a terminal" {
+    var capture = CaptureOutput.init(std.testing.allocator);
+    defer capture.deinit();
+    var cfg = testConfig();
+    cfg.secret_store = capture.secretStore();
+
+    const result = try runIfRequestedWithDeps(
+        std.testing.allocator,
+        &.{@constCast("teams")},
+        cfg,
+        capture.deps(),
+    );
+
+    switch (result) {
+        .handled_exit => |code| try std.testing.expectEqual(output_contracts.usage_exit_code, code),
+        else => return error.TestExpectedEqual,
+    }
+    try std.testing.expectEqualStrings("junket: junket teams was removed; junket uses the Gateway credit balance and list price, so there is no team to pick\n", capture.stderr.written());
     try std.testing.expectEqualStrings("", capture.stdout.written());
 }
 
@@ -8622,7 +8659,7 @@ test "runIfRequested local json success appends exactly one newline" {
     const result = try runIfRequestedWithDeps(std.testing.allocator, &.{ @constCast("status"), @constCast("--json") }, testConfig(), deps);
     try std.testing.expectEqual(RunResult.handled_success, result);
     try std.testing.expectEqualStrings(
-        "{\"kind\":\"status\",\"model\":\"test-model\",\"model_origin\":\"default\",\"effort\":\"auto\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"missing\",\"auth_refreshable\":false,\"auth_help\":\"junket needs access to Vercel AI Gateway. Set AI_GATEWAY_API_KEY, or run junket login to sign in with Google, Codex, or Grok.\",\"permission_mode\":\"auto\",\"commands\":[{\"name\":\"compact\",\"description\":\"Summarize context into a fresh window\"}],\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":42,\"ultrafast_requested\":false,\"mcp\":{\"connection_check\":\"not_checked\",\"servers\":[],\"configuration_issues\":[],\"inspection_error\":null}}\n",
+        "{\"kind\":\"status\",\"model\":\"test-model\",\"model_origin\":\"default\",\"effort\":\"auto\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"missing\",\"auth_refreshable\":false,\"auth_help\":\"junket needs access to Vercel AI Gateway. Set AI_GATEWAY_API_KEY. To use Google, Codex, or Grok instead, run junket login.\",\"permission_mode\":\"auto\",\"commands\":[{\"name\":\"compact\",\"description\":\"Summarize context into a fresh window\"}],\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":42,\"ultrafast_requested\":false,\"mcp\":{\"connection_check\":\"not_checked\",\"servers\":[],\"configuration_issues\":[],\"inspection_error\":null}}\n",
         capture.stdout.written(),
     );
     try std.testing.expect(!std.mem.endsWith(u8, capture.stdout.written(), "\n\n"));
@@ -8733,7 +8770,7 @@ test "writeRenderedJsonLine falls back to heap and appends exactly one newline" 
     );
 
     try std.testing.expectEqualStrings(
-        "{\"kind\":\"status\",\"model\":\"test-model\",\"model_origin\":\"default\",\"effort\":\"auto\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"missing\",\"auth_refreshable\":false,\"auth_help\":\"junket needs access to Vercel AI Gateway. Set AI_GATEWAY_API_KEY, or run junket login to sign in with Google, Codex, or Grok.\",\"permission_mode\":\"ask\",\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":42,\"ultrafast_requested\":true}\n",
+        "{\"kind\":\"status\",\"model\":\"test-model\",\"model_origin\":\"default\",\"effort\":\"auto\",\"build_channel\":\"stable\",\"build_revision\":\"\",\"auth\":\"missing\",\"auth_refreshable\":false,\"auth_help\":\"junket needs access to Vercel AI Gateway. Set AI_GATEWAY_API_KEY. To use Google, Codex, or Grok instead, run junket login.\",\"permission_mode\":\"ask\",\"workspace\":\"/tmp/fx\",\"history_turns\":0,\"session_permission_grants\":0,\"agent_step_limit\":42,\"ultrafast_requested\":true}\n",
         capture.stdout.written(),
     );
 }

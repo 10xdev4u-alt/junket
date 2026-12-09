@@ -2512,8 +2512,18 @@ test "a sign-in cancelled after the provider granted its tokens hands them over 
         defer discarded.deinit(alloc);
         try std.testing.expectEqualStrings("access", discarded.access_token);
         try std.testing.expectEqualStrings("refresh", discarded.refresh_token.?);
-        try std.testing.expectEqualStrings("https://issuer.test", discarded.issuer);
-        try std.testing.expectEqualStrings("client", discarded.client_id);
+        // The poll and stopped-completion paths keep the raw grant, which the
+        // flow can still describe. A completion that already took the tokens
+        // into a provider session keeps only what that session stores, and a
+        // Grok session has no issuer or client id.
+        try std.testing.expectEqualStrings(
+            if (where == .after_completion) "" else "https://issuer.test",
+            discarded.issuer,
+        );
+        try std.testing.expectEqualStrings(
+            if (where == .after_completion) "" else "client",
+            discarded.client_id,
+        );
         try std.testing.expect(runtime.takeDiscarded() == null);
         try std.testing.expectEqual(@as(usize, 0), cancels.save_count.load(.seq_cst));
     }

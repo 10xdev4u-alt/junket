@@ -2358,8 +2358,8 @@ pub const StatusSnapshot = struct {
                 .interactive => "A stored API key is selected but unavailable. Run /provider to choose an available credential; no other credential was selected.",
             },
             .fx_login => switch (surface) {
-                .cli => "The saved Vercel AI Gateway session could not be loaded. Set AI_GATEWAY_API_KEY, or run junket logout to remove it; no other credential was selected.",
-                .interactive => "The saved Vercel AI Gateway session could not be loaded. Set AI_GATEWAY_API_KEY, or run /logout to remove it; no other credential was selected.",
+                .cli => "The saved Vercel AI Gateway session could not be loaded. Run junket logout to clear the saved selection, then set AI_GATEWAY_API_KEY; no other credential was selected.",
+                .interactive => "The saved Vercel AI Gateway session could not be loaded. Run /logout to clear the saved selection, then set AI_GATEWAY_API_KEY; no other credential was selected.",
             },
             .chatgpt_subscription => switch (surface) {
                 .cli => credentials.missing_chatgpt_credential_message,

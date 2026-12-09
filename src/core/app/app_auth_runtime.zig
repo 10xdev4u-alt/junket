@@ -2115,6 +2115,19 @@ pub fn Runtime(comptime App: type) type {
             else
                 app.auth.openSignInPicker(app.alloc);
             if (started catch |err| {
+                // A saved Gateway session junket can no longer renew is not
+                // repaired by another junket sign-in, which no longer exists.
+                // Keep the pending prompt and point at the replacements
+                // instead of clearing the draft the user still wants to send.
+                if (err == error.VercelSignInRetired) {
+                    debug_trace.logf("auth", "retired junket login repair", .{});
+                    try writeAuthNotice(app, .{
+                        .topic = "auth",
+                        .tone = .warning,
+                        .body = credentials.retired_fx_login_message,
+                    });
+                    return;
+                }
                 cancelPromptRetryAfterAuth(app, agent);
                 debug_trace.logf("auth", "login failed err={s}", .{@errorName(err)});
                 try writeLoginError(app, .fx_login, err);

@@ -13308,7 +13308,7 @@ test "processQueuedPrompt sends a refused request again with the team a reload r
     try std.testing.expectEqual(@as(usize, 2), hooks.system_notices.items.len);
     try std.testing.expect(std.mem.find(u8, hooks.system_notices.items[0], "not allowed for this team") != null);
     try std.testing.expectEqualStrings(
-        "junket sent this request for the Vercel team team-a.",
+        "junket sent this request for the Vercel team team-a. Cancel the turn, change the credential or provider, and resend.",
         hooks.system_notices.items[1],
     );
     try std.testing.expectEqual(types.TurnPresentationOutcome.completed, hooks.finalized_outcome.?);
@@ -13394,7 +13394,7 @@ test "processQueuedPrompt names a refused login's team by its id when its slug i
 
     try std.testing.expectEqual(@as(usize, 2), hooks.system_notices.items.len);
     try std.testing.expectEqualStrings(
-        "junket sent this request for the Vercel team team_a.",
+        "junket sent this request for the Vercel team team_a. Cancel the turn, change the credential or provider, and resend.",
         hooks.system_notices.items[1],
     );
 }
@@ -13427,7 +13427,7 @@ test "processQueuedPrompt names no team for a refused login whose slug and id ar
 
     try std.testing.expectEqual(@as(usize, 2), hooks.system_notices.items.len);
     try std.testing.expectEqualStrings(
-        "junket sent this request for this login's Vercel team.",
+        "junket sent this request for this login's Vercel team. Cancel the turn, change the credential or provider, and resend.",
         hooks.system_notices.items[1],
     );
 }

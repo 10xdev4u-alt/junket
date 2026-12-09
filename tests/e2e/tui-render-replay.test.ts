@@ -327,7 +327,7 @@ describe("tui: render record/replay", () => {
         { length: 33 },
         (_, index) => `captured input line ${index + 1}: ${"x".repeat(32)}`,
       ).join("\n");
-      const authNotice = "auth: junket needs access to Vercel AI Gateway. Set AI_GATEWAY_API_KEY, or run /provider to choose a provider and how it signs in.";
+      const authNotice = "auth: junket needs access to Vercel AI Gateway. Set AI_GATEWAY_API_KEY. To switch provider instead, run /provider.";
       const launched = await launch({ recordInput: true });
       session = launched.session;
 

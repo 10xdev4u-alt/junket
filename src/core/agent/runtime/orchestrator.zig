@@ -6482,9 +6482,9 @@ fn pushRefusedTeamHint(deps: *const AgentRuntimeDeps, arena: Allocator, job: Que
     // A saved login's slug is not checked when it loads, so only a valid team
     // name reaches the terminal.
     const message = if (types.displayGatewayTeam(job.gateway_team_label, job.gateway_team)) |team|
-        try arena.print("junket sent this request for the Vercel team {s}.", .{team})
+        try arena.print("junket sent this request for the Vercel team {s}. Cancel the turn, change the credential or provider, and resend.", .{team})
     else
-        "junket sent this request for this login's Vercel team.";
+        "junket sent this request for this login's Vercel team. Cancel the turn, change the credential or provider, and resend.";
     try deps.pushWarningNotice(message);
 }
 

@@ -56,6 +56,14 @@ const UNREACHED_STATES: Record<string, string> = {
   "hung_up|write_io|none|openErr=false|catch=true|running|none": "transient internal window between pty close and next write",
   "hung_up|stdin_prompt|none|openErr=false|catch=false|running|none": "transient internal window between pty close and next read",
   "hung_up|stdin_prompt|none|openErr=false|catch=true|running|none": "transient internal window between pty close and next read",
+  // `junket teams` supplied the only stdin prompt inside a catch block: it ran
+  // in the `ask --json` catch wrapper and waited for a team choice. That
+  // command is retired, and `ask --json --prompt-permissions`, the remaining
+  // catch-wrapped prompt, writes its "Approve?" question to stderr, which this
+  // driver cannot both watch and answer.
+  "open|stdin_prompt|none|openErr=false|catch=true|running|none": "no catch-wrapped command still prompts on stdout; the permission prompt writes to stderr",
+  "open|done|none|openErr=false|catch=true|ok_0|none": "approving the catch-wrapped permission prompt needs a driver that reads stderr",
+  "hung_up|subcmd_catch|TerminalHungUp|openErr=false|catch=true|running|none": "hang-up during the catch-wrapped permission prompt needs a driver that reads stderr",
 };
 
 const PTY_DRIVER = [
