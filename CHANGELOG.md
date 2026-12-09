@@ -1,5 +1,26 @@
 # Junket
 
+## 0.2.0
+
+<!-- release:start -->
+
+**Junket no longer offers a Vercel sign-in, a team to pick, a usage dashboard, or a remote runner. The binary opens no Vercel endpoint: it calls the provider you choose, plus only the hosts your own tools and MCP servers name.**
+
+### Changed
+
+- `junket login` offers no Vercel entry and the team picker is gone, so a new Vercel login cannot be created; a saved `fx_login` session still refreshes through its own issuer until it expires (D-25).
+- `junket teams` and `junket usage` are retired spellings: they exit 2 with a hint that names the replacement surface (`junket credits`, a turn's token summary).
+- The built-in remote runner and `/sandbox` are gone; shell commands run on this machine, and a configured sandbox provider is still honoured when a profile names one (D-23).
+- `/feedback` opens this repository; the sign-in callback page names Junket.
+- The npm packaging and the macOS signing lane are deleted; the release artifact is the bare `junket` binary, a tarball, and one `.sha256`.
+
+### Known limits
+
+- A saved `fx_login` session can still refresh through its own issuer until it expires. `junket logout gateway` clears the saved selection, and `AI_GATEWAY_API_KEY` replaces it.
+- Phase 3 (running against a metered provider) waits on the provider's written terms.
+
+<!-- release:end -->
+
 ## 0.1.0
 
 <!-- release:start -->
