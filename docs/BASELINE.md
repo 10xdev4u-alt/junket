@@ -60,8 +60,9 @@ cores, and the rule for this machine is format and one narrow build locally,
 everything else in CI (`docs/DEVELOPMENT.md`).
 
 The CI run below is the merge commit of the 0.2.0 release. It runs the suite in
-three shards of `zig build test-fx` / `zig build test-session-manager` at
-`-Doptimize=ReleaseSafe`:
+three shards at `-Doptimize=ReleaseSafe`: shard 0 runs `zig build test` and
+shards 1 and 2 run `zig build test-junket`, each with the filter list
+`scripts/unit_test_shards filters` writes (`.github/workflows/ci.yml:180-201`):
 
 | Run | Commit | Result |
 |---|---|---|
@@ -133,14 +134,15 @@ numbers:
 ```sh
 gh workflow run baseline.yml --repo 10xdev4u-alt/junket --ref main
 gh run list --repo 10xdev4u-alt/junket --workflow baseline.yml --limit 1
-gh run view <run-id> --repo 10xdev4u-alt/junket --log | grep -A 12 '## Baseline measurement'
+gh run view <run-id> --repo 10xdev4u-alt/junket --log | grep -A 14 '## Baseline measurement'
 ```
 
 The same script runs locally when a number needs to be checked against this
-machine:
+machine. It needs `hyperfine`, `strip`, and the pinned Zig on `PATH`; on this
+repository that is:
 
 ```sh
-scripts/baseline.sh baseline-out
+mise exec zig@0.17.1 -- scripts/baseline.sh baseline-out
 cat baseline-out/baseline.json
 ```
 
