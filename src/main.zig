@@ -15,7 +15,7 @@ comptime {
     }
 }
 
-pub const version = "0.1.0";
+pub const version = "0.2.0";
 
 /// Panics save a crash record for `/trace`, except in tests, which keep the
 /// default handler. Debug and test builds keep formatted safety-panic messages;
