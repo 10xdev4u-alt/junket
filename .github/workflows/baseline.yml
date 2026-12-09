@@ -18,7 +18,9 @@ permissions:
 jobs:
   measure:
     name: Baseline measurement
-    runs-on: ubuntu-22.04
+    # 22.04 ships a hyperfine that reads `--shell=none` as a program name; the
+    # startup rows need a release that reads it as "no shell".
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -36,7 +38,8 @@ jobs:
       - name: Measure
         run: |
           set -euo pipefail
-          scripts/baseline.sh baseline-out | tee baseline.md
+          # Invoked through bash so the mode bit cannot make this job fail.
+          bash scripts/baseline.sh baseline-out | tee baseline.md
           cat baseline.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the measurement
