@@ -2877,7 +2877,7 @@ pub const ModelListSnapshot = struct {
         const reason = self.public_only_reason orelse return "Using the public model catalog.";
         return switch (reason) {
             .no_credential => "Using the public model catalog; set AI_GATEWAY_API_KEY for private models.",
-            .fx_login_team_required => "This saved Vercel AI Gateway session has no team, so only public models load. Set AI_GATEWAY_API_KEY, then run junket logout to clear it.",
+            .fx_login_team_required => "This saved Vercel AI Gateway session has no team, so only public models load. Run junket logout gateway, then set AI_GATEWAY_API_KEY.",
             .fx_login_refresh_required => "Vercel sign-in must refresh before team-private models can load.",
             .credential_refresh_required => "The selected sign-in must refresh before authenticated models can load.",
             .credential_refresh_failed => "Vercel sign-in refresh failed; using the public model catalog.",
