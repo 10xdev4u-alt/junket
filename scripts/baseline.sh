@@ -33,6 +33,16 @@ if ! command -v hyperfine >/dev/null 2>&1; then
   exit 1
 fi
 
+# The startup rows need a hyperfine that reads `--shell=none` as "no shell".
+# Older releases take `none` for a program name and fail after the two builds,
+# which is a long way to wait to learn that. One run against /bin/true is the
+# whole check.
+if ! hyperfine --shell=none --runs 1 --warmup 0 --export-json "$OUT_DIR/preflight.json" /bin/true >/dev/null 2>&1; then
+  echo "baseline: this hyperfine does not support --shell=none ($(hyperfine --version 2>&1))" >&2
+  exit 1
+fi
+rm -f "$OUT_DIR/preflight.json"
+
 cpu="$(sed -n 's/^Model name:[[:space:]]*//p' /proc/cpuinfo 2>/dev/null | head -1)"
 [ -n "$cpu" ] || cpu="$(uname -m)"
 cores="$(nproc 2>/dev/null || echo unknown)"

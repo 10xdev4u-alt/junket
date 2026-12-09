@@ -18,7 +18,9 @@ permissions:
 jobs:
   measure:
     name: Baseline measurement
-    runs-on: ubuntu-22.04
+    # 22.04 ships a hyperfine that reads `--shell=none` as a program name; the
+    # startup rows need a release that reads it as "no shell".
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
