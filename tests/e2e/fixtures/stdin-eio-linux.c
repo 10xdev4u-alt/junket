@@ -1,14 +1,14 @@
 // Answers stdin the way a revoked terminal does on macOS 15, so a Linux run can
 // reach the same failed read. Loaded with LD_PRELOAD on Linux.
 //
-// While the file named by FX_STDIN_EIO_ARM exists:
+// While the file named by JUNKET_STDIN_EIO_ARM exists:
 //   poll on stdin   reports POLLIN only, never POLLHUP or POLLNVAL
 //   read on stdin   fails with EIO
-//   isatty on stdin answers 0, unless FX_STDIN_KEEP_ISATTY is set, so a test
+//   isatty on stdin answers 0, unless JUNKET_STDIN_KEEP_ISATTY is set, so a test
 //   can pass a terminal check that runs before the revoke
-// With FX_STDIN_HANGUP_EOF also set, read on stdin ends the input (0 bytes)
+// With JUNKET_STDIN_HANGUP_EOF also set, read on stdin ends the input (0 bytes)
 // instead, and poll reports POLLHUP, as a hung-up terminal does.
-// Each rewritten answer appends a line to FX_STDIN_EIO_RECORD. Before the file
+// Each rewritten answer appends a line to JUNKET_STDIN_EIO_RECORD. Before the file
 // exists, and for every other descriptor, each call passes through to libc.
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -21,22 +21,22 @@
 #include <unistd.h>
 
 static int armed(void) {
-    const char *arm = getenv("FX_STDIN_EIO_ARM");
+    const char *arm = getenv("JUNKET_STDIN_EIO_ARM");
     return arm != NULL && access(arm, F_OK) == 0;
 }
 
 static int hangs_up_at_eof(void) {
-    return getenv("FX_STDIN_HANGUP_EOF") != NULL;
+    return getenv("JUNKET_STDIN_HANGUP_EOF") != NULL;
 }
 
 static int revoked_read = 0;
 
 static int keeps_isatty(void) {
-    return getenv("FX_STDIN_KEEP_ISATTY") != NULL && !revoked_read;
+    return getenv("JUNKET_STDIN_KEEP_ISATTY") != NULL && !revoked_read;
 }
 
 static void record(const char *what) {
-    const char *file = getenv("FX_STDIN_EIO_RECORD");
+    const char *file = getenv("JUNKET_STDIN_EIO_RECORD");
     if (file == NULL) return;
     int fd = open(file, O_WRONLY | O_CREAT | O_APPEND, 0600);
     if (fd < 0) return;

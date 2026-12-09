@@ -2,7 +2,7 @@
 // machine never produces, so the driver can run the built fx against it.
 // Loaded with DYLD_INSERT_LIBRARIES on macOS.
 //
-//   FX_STDIN_EIO_MODE=revoked  once stdin's terminal is gone (tcgetattr on it
+//   JUNKET_STDIN_EIO_MODE=revoked  once stdin's terminal is gone (tcgetattr on it
 //                              fails), a poll that reports POLLHUP or
 //                              POLLNVAL on stdin reports POLLIN alone, and a
 //                              read on stdin fails with EIO: what
@@ -12,7 +12,7 @@
 //                              was already waiting when the terminal went, and
 //                              returns 0, fails with EIO too.
 //
-// Each rewritten answer appends a line to FX_STDIN_EIO_RECORD, the evidence
+// Each rewritten answer appends a line to JUNKET_STDIN_EIO_RECORD, the evidence
 // that the boundary was reached. Every other call passes through untouched,
 // and tcgetattr is never rewritten.
 #include <errno.h>
@@ -25,12 +25,12 @@
 #include <unistd.h>
 
 static int mode_is(const char *want) {
-    const char *mode = getenv("FX_STDIN_EIO_MODE");
+    const char *mode = getenv("JUNKET_STDIN_EIO_MODE");
     return mode && strcmp(mode, want) == 0;
 }
 
 static void record(const char *what) {
-    const char *file = getenv("FX_STDIN_EIO_RECORD");
+    const char *file = getenv("JUNKET_STDIN_EIO_RECORD");
     if (!file) return;
     int log = open(file, O_WRONLY | O_CREAT | O_APPEND, 0600);
     if (log < 0) return;

@@ -1595,6 +1595,13 @@ fn writeParseAskErrorResponse(
     return spec.code;
 }
 
+/// The error name a run's JSON result reports. A configured provider's
+/// protocol names a filter block `ContentFiltered`; the public result keeps the
+/// model error every other provider reports for it.
+fn publicErrorName(err: anyerror) []const u8 {
+    return if (err == error.ContentFiltered) "ModelError" else @errorName(err);
+}
+
 fn writeErrorResultOutput(
     alloc: Allocator,
     deps: RunDeps,
@@ -2590,7 +2597,7 @@ fn runAskTurn(
             if (!options.output_mode.capturesJson()) return err;
             var failed_result = try takePromptRunResult(ctx, alloc);
             failed_result.exit_code = 1;
-            failed_result.error_code = @errorName(err);
+            failed_result.error_code = publicErrorName(err);
             return failed_result;
         },
     };

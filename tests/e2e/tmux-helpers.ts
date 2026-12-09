@@ -633,6 +633,10 @@ export type FakeGatewayOptions = {
   // Response for the /v4/ai/evaluation-model endpoint (TypeSafe Jev through
   // the gateway). Defaults to a clear Jev decision.
   evaluationResponse?: FakeGatewayResponse;
+  // Also answer a configured connection's OpenAIChatCompletions path. The
+  // queued responses stay gateway-shaped, so a test can reuse them; the server
+  // rewrites each stream into chat.completion.chunk frames.
+  chatCompletions?: boolean;
 };
 
 // Session title generation calls carry this instruction regardless of the
@@ -661,6 +665,78 @@ export function fakeResponsesTitleDefault() {
   );
 }
 
+/// Rewrites a gateway SSE stream into the `chat.completion.chunk` frames an
+/// `openai-chat-completions` connection parses. The queued fixtures still
+/// describe gateway events, so a test written for the gateway protocol can run
+/// against a configured connection without rewriting its replies.
+async function asChatCompletions(response: Response, model: string): Promise<Response> {
+  if (!(response.headers.get("content-type") ?? "").includes("text/event-stream")) {
+    return response;
+  }
+  const frames: object[] = [
+    { id: "chat-fake", object: "chat.completion.chunk", model, choices: [{ index: 0, delta: { role: "assistant" }, finish_reason: null }] },
+  ];
+  const toolIndexes = new Map<string, number>();
+  let sawToolCall = false;
+  for (const line of (await response.text()).split("\n")) {
+    if (!line.startsWith("data: ")) continue;
+    const data = line.slice(6);
+    if (data === "[DONE]") continue;
+    let event: {
+      type?: string;
+      delta?: string;
+      toolCallId?: string;
+      toolName?: string;
+      input?: unknown;
+      finishReason?: { unified?: string };
+      usage?: { inputTokens?: { total?: number }; outputTokens?: { total?: number } };
+    };
+    try { event = JSON.parse(data); } catch { continue; }
+    const base = { id: "chat-fake", object: "chat.completion.chunk", model };
+    switch (event.type) {
+      case "text-delta":
+        frames.push({ ...base, choices: [{ index: 0, delta: { content: event.delta ?? "" }, finish_reason: null }] });
+        break;
+      case "reasoning-delta":
+        frames.push({ ...base, choices: [{ index: 0, delta: { reasoning_content: event.delta ?? "" }, finish_reason: null }] });
+        break;
+      case "tool-call": {
+        sawToolCall = true;
+        const id = event.toolCallId ?? "call-fake";
+        const index = toolIndexes.get(id) ?? toolIndexes.size;
+        toolIndexes.set(id, index);
+        frames.push({ ...base, choices: [{ index: 0, delta: { tool_calls: [{ index, id, type: "function", function: { name: event.toolName, arguments: typeof event.input === "string" ? event.input : JSON.stringify(event.input ?? {}) } }] }, finish_reason: null }] });
+        break;
+      }
+      case "finish": {
+        const reason = event.finishReason?.unified;
+        // A gateway "error" finish still follows a tool call for a malformed
+        // call the runtime recovers from. Chat Completions has no "error"
+        // reason, so the tool call decides between tool_calls and stop.
+        // The fixtures name the gateway's `content-filter`; Chat Completions
+        // spells the same stop reason `content_filter`.
+        const finish = reason === "length"
+          ? "length"
+          : reason === "content_filter" || reason === "content-filter"
+            ? "content_filter"
+            : sawToolCall ? "tool_calls" : "stop";
+        const usage = event.usage
+          ? { prompt_tokens: event.usage.inputTokens?.total ?? 0, completion_tokens: event.usage.outputTokens?.total ?? 0, total_tokens: (event.usage.inputTokens?.total ?? 0) + (event.usage.outputTokens?.total ?? 0) }
+          : undefined;
+        frames.push({ ...base, choices: [{ index: 0, delta: {}, finish_reason: finish }], ...(usage ? { usage } : {}) });
+        break;
+      }
+    }
+  }
+  // Keep the fixture's status: a test that scripts an SSE body with a 503 must
+  // still reach the client as a failure, not as a successful stream.
+  return new Response(frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join("") + "data: [DONE]\n\n", {
+    status: response.status,
+    statusText: response.statusText,
+    headers: { "content-type": "text/event-stream" },
+  });
+}
+
 function serveFakeGateway(
   nextCompletion: (body: string) => Response | Promise<Response>,
   options: FakeGatewayOptions,
@@ -685,7 +761,15 @@ function serveFakeGateway(
   // A reply leaves the set as soon as it settles, so finished replies are not kept.
   const pending = new Set<() => void>();
   const handle = async (req: Request): Promise<Response> => {
-    if (new URL(req.url).pathname === "/coding-agent/v1/models") {
+    const path = new URL(req.url).pathname;
+    if (options.chatCompletions && req.method === "GET" && path === "/__junket-test-models") {
+      // The CLI test wrapper reads this once while writing the connection's
+      // model metadata. Only a static catalog is answered here: calling a
+      // stateful `models` callback would consume a scripted response before
+      // the run, and a `Response` would serialize as `{}` rather than a list.
+      return Response.json(Array.isArray(options.models) ? options.models : []);
+    }
+    if (path === "/coding-agent/v1/models" || (options.chatCompletions && req.method === "GET" && path === "/v1/models")) {
       modelRequests.push({ headers: new Headers(req.headers), url: req.url });
       const models = typeof options.models === "function"
         ? await options.models(req)
@@ -736,11 +820,19 @@ function serveFakeGateway(
     if (req.method !== "POST") return new Response("not found", { status: 404 });
     const body = await req.text();
     const headers = new Headers(req.headers);
+    // `/v1/chat/completions` must answer in Chat Completions frames, including
+    // the title, permission, and confirmation replies that return early below.
+    let requested = FAKE_GATEWAY_MODEL;
+    try { requested = JSON.parse(body).model ?? requested; } catch {}
+    const chatShape = (response: Response): Response | Promise<Response> =>
+      options.chatCompletions && path === "/v1/chat/completions"
+        ? asChatCompletions(response, requested)
+        : response;
     if (body.includes("\"permission_decision\"")) {
       const confirmation = confirmations.replay(body);
       if (confirmation) {
         confirmationRequests.push({ body, headers });
-        return confirmation;
+        return chatShape(confirmation);
       }
       classifierRequests.push({ body, headers });
       const next = classifierResponses.shift();
@@ -749,18 +841,18 @@ function serveFakeGateway(
         : options.classifierDecision === "caution"
           ? fakeGatewayHeldDecision()(body)
           : fakeGatewayPermissionDecision("clear");
-      return confirmations.record(body, response);
+      return chatShape(confirmations.record(body, response));
     }
     if (body.includes(TITLE_GENERATION_MARKER)) {
       titleRequests.push({ body, headers });
       const next = titleResponses.shift();
-      if (next) return typeof next === "function" ? await next(body, headers) : next;
-      return fakeGatewayTitleDefault();
+      if (next) return chatShape(typeof next === "function" ? await next(body, headers) : next);
+      return chatShape(fakeGatewayTitleDefault());
     }
     requests.push({ body, headers });
     const port = server.requestIP(req)?.port;
     if (port !== undefined) completionPorts.add(port);
-    return nextCompletion(body);
+    return chatShape(await nextCompletion(body));
   };
   const server = Bun.serve({
     port: 0,
