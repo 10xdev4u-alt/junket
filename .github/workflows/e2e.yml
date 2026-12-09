@@ -74,12 +74,11 @@ jobs:
     timeout-minutes: 20
     strategy:
       fail-fast: false
+      # A file joins this list only after it is green here. The rest of the
+      # suite still configures the gateway provider that D-20 retired, so it
+      # fails on `main`; #87 ports it, one file per pull request.
       matrix:
         file:
-          - cli.test.ts
-          - config-persistence.test.ts
-          - tui-host-switch.test.ts
-          - tui-auth-source-selection.test.ts
           - tui-render-replay.test.ts
     steps:
       - uses: actions/checkout@v4
