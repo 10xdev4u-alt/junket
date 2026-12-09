@@ -247,7 +247,7 @@ function hasModernMetadata(message) {
     neededModes.every((mode) => declaredModes.includes(mode)) &&
     declaredModes.every((mode) => mode === "form" || mode === "url");
   return meta?.["io.modelcontextprotocol/protocolVersion"] === protocolVersion &&
-    meta?.["io.modelcontextprotocol/clientInfo"]?.name === "fx" &&
+    meta?.["io.modelcontextprotocol/clientInfo"]?.name === "junket" &&
     typeof meta?.["io.modelcontextprotocol/clientInfo"]?.version === "string" &&
     capabilitiesMatch;
 }

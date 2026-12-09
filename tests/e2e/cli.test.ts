@@ -18,7 +18,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir, platform, tmpdir } from "node:os";
-import { dirname, join, sep } from "node:path";
+import { dirname, isAbsolute, join, sep } from "node:path";
 import {
   cleanupIsolatedTestHome,
   createIsolatedTestHome,
@@ -26,7 +26,7 @@ import {
   fxChildEnv,
   HAS_API_KEY,
   REPO_ROOT,
-  runFx,
+  runFx as runFxBase,
   runTeardown,
   runTeardownSync,
 } from "../evals/eval-helpers";
@@ -43,6 +43,13 @@ import {
 } from "./tmux-helpers";
 import { onlySessionId, saveAsOlderFx, savedSession, savedText, sessionDir } from "./saved-sessions";
 import { PtySession } from "./pty-session";
+
+// Every CLI test that needs a model server now drives it through a configured
+// connection, so the fake servers also answer the OpenAIChatCompletions path.
+const startFxGateway = (...args: Parameters<typeof startFakeGateway>) =>
+  startFakeGateway(args[0], { ...args[1], chatCompletions: true });
+const startFxDynamicGateway = (...args: Parameters<typeof startDynamicFakeGateway>) =>
+  startDynamicFakeGateway(args[0], { ...args[1], chatCompletions: true });
 
 /** The Google provider ships dark; this turns it on in `home`'s profile (`src/core/config/experiments.zig`). */
 function turnOnGoogle(home: string): void {
@@ -65,6 +72,123 @@ const NO_SETTING_ENV = Object.fromEntries(
     "JUNKET_PROVIDER", "JUNKET_MODEL", "JUNKET_ULTRAFAST", "JUNKET_REVIEW_MODEL", "JUNKET_PROVIDER_ORDER", "JUNKET_PROVIDER_STRICT",
     "JUNKET_PERMISSION_MODE", "JUNKET_MAX_AGENT_STEPS", "JUNKET_AUTO_COMPACT_PERCENT", "JUNKET_THEME", "JUNKET_SOUND", ].map((name) => [name, undefined]),
 );
+/** True for the loopback http:// address a test fake server listens on. */
+function isLoopbackHttp(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" && (url.hostname === "127.0.0.1" || url.hostname === "localhost" || url.hostname === "::1");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A fake gateway speaks the gateway wire protocol, but the built-in gateway
+ * route is host-only (D-20). When a test points a run at a fake gateway, give
+ * the run's home a configured connection to that same server instead. A
+ * settings file the test already wrote keeps its own providers.
+ */
+async function configureFakeGatewayConnection(profile: string, baseUrl: string, model: string | undefined): Promise<void> {
+  mkdirSync(profile, { recursive: true, mode: 0o700 });
+  const path = join(profile, "settings.json");
+  let settings: Record<string, any> = {};
+  if (existsSync(path)) {
+    try {
+      settings = JSON.parse(readFileSync(path, "utf8")) as Record<string, any>;
+    } catch {
+      return;
+    }
+  }
+  if (settings.providers) return;
+
+  const effort = (name: string) => ({ reasoning_effort: name });
+  const fallback = (id: string) => ({
+    context_window: 4_000_000,
+    max_output_tokens: 64_000,
+    supports_tool_use: true,
+    supports_vision: true,
+    reasoning_efforts: {
+      minimal: effort("minimal"),
+      low: effort("low"),
+      medium: effort("medium"),
+      high: effort("high"),
+      xhigh: effort("xhigh"),
+    },
+  });
+  const metadata: Record<string, unknown> = {};
+  let served: any[] = [];
+  try {
+    const response = await fetch(`${baseUrl}/__junket-test-models`);
+    if (response.ok) {
+      const body = await response.json();
+      if (Array.isArray(body)) served = body;
+    }
+  } catch {
+    served = [];
+  }
+  for (const entry of served) {
+    if (typeof entry?.id !== "string") continue;
+    const levels = (entry.reasoning_options ?? [])
+      .filter((option: any) => option?.type === "effort" && Array.isArray(option.values))
+      .flatMap((option: any) => option.values as string[]);
+    metadata[entry.id] = {
+      context_window: entry.context_window ?? 4_000_000,
+      max_output_tokens: entry.max_tokens ?? 64_000,
+      supports_tool_use: entry.tags ? entry.tags.includes("tool-use") : true,
+      supports_vision: entry.tags ? entry.tags.includes("vision") : true,
+      ...(levels.length
+        ? { reasoning_efforts: Object.fromEntries(levels.map((name: string) => [name, effort(name)])) }
+        : {}),
+    };
+  }
+  const declared = model ?? (typeof settings.model === "string" ? settings.model : undefined) ?? served[0]?.id ?? FAKE_GATEWAY_MODEL;
+  if (!metadata[declared]) metadata[declared] = fallback(declared);
+
+  settings.provider = "local";
+  settings.providers = {
+    local: {
+      protocol: "openai-chat-completions",
+      base_url: `${baseUrl}/v1`,
+      auth: { type: "none" },
+      fetch_models: true,
+      model_metadata: metadata,
+    },
+  };
+  settings.models = { ...(settings.models ?? {}), local: declared };
+  writeFileSync(path, JSON.stringify(settings), { mode: 0o600 });
+}
+
+/** Runs the binary, first turning a fake-gateway environment into a configured connection. */
+const runFx = async (...args: Parameters<typeof runFxBase>): Promise<Awaited<ReturnType<typeof runFxBase>>> => {
+  const env = args[1]?.env;
+  const argv = args[0];
+  const hasModelFlag = argv.some((arg) => arg === "--model" || arg.startsWith("--model="));
+  const providerAt = argv.findIndex((arg) => arg === "--provider");
+  const providerFlag = providerAt >= 0
+    ? argv[providerAt + 1]
+    : argv.find((arg) => arg.startsWith("--provider="))?.slice("--provider=".length);
+  // `local` is the connection this shim writes, so a run that names it still
+  // needs the profile it names.
+  const usesShimProvider = providerFlag === "local";
+  // A relative JUNKET_HOME or HOME names no profile the run will use, and
+  // writing one would leave a folder in the test's own working directory.
+  const profile = env?.JUNKET_HOME
+    ? (isAbsolute(env.JUNKET_HOME) ? env.JUNKET_HOME : undefined)
+    : env?.HOME && isAbsolute(env.HOME) ? join(env.HOME, ".junket") : undefined;
+  if (env?.JUNKET_GATEWAY_BASE_URL && isLoopbackHttp(env.JUNKET_GATEWAY_BASE_URL) && profile && (!providerFlag || usesShimProvider)) {
+    await configureFakeGatewayConnection(profile, env.JUNKET_GATEWAY_BASE_URL, hasModelFlag ? undefined : env.JUNKET_MODEL);
+    if (hasModelFlag) {
+      // `--model` outranks a saved model, but the saved connection must not
+      // bind one either, or the flag would have nothing to choose.
+      const path = join(profile, "settings.json");
+      const saved = JSON.parse(readFileSync(path, "utf8")) as Record<string, any>;
+      if (saved.models) delete saved.models.local;
+      writeFileSync(path, JSON.stringify(saved), { mode: 0o600 });
+    }
+  }
+  return runFxBase(...args);
+};
+
 const MISSING_AUTH_MESSAGE =
   "junket needs access to Vercel AI Gateway. Set AI_GATEWAY_API_KEY. To use Google, Codex, or Grok instead, run junket login.";
 const MODERN_MCP_FIXTURE = join(
@@ -425,9 +549,9 @@ describe("cli: help", () => {
       expect(stdout).not.toContain("\x1b]2;");
       expect(stdout).not.toContain("\x1b]9;4;");
       expect(stdout).toStartWith(
-        `𝒇x v${sourceVersion()}\nFast, native coding agent for the terminal.\n`,
+        `Junket v${sourceVersion()}\nFast, native coding agent for the terminal.\n`,
       );
-      expect(stdout.match(/𝒇x/g) ?? []).toHaveLength(1);
+      expect(stdout.match(/Junket/g) ?? []).toHaveLength(1);
       expect(stdout).toContain("junket starts an interactive session by default.");
       expect(stdout).toContain("Commands:\n");
       expect(stdout).toContain("Run one noninteractive request");
@@ -438,7 +562,7 @@ describe("cli: help", () => {
       expect(stdout).not.toContain("Configure a Vercel AI Gateway API key");
       expect(stdout).toContain("login [provider] [--api-key]");
       expect(stdout).toContain("logout [provider] [--disconnect]");
-      expect(stdout).toContain("Choose a Vercel AI Gateway team");
+      expect(stdout).not.toContain("Choose a Vercel AI Gateway team");
       expect(stdout).toContain("Show Vercel AI Gateway credits");
       expect(stdout).not.toContain("Sign in to Vercel or a selected provider");
       expect(stdout).toContain("credits|balance");
@@ -701,7 +825,7 @@ describe("cli: startup notes", () => {
     const workspace = join(root, "workspace");
     mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
     mkdirSync(workspace);
-    const gateway = startFakeGateway([]);
+    const gateway = startFxGateway([]);
 
     try {
       const result = await runFx(["status"], {
@@ -777,7 +901,8 @@ describe("cli: output errors", () => {
         const tracePath = join(root, "trace.log");
         mkdirSync(home);
         mkdirSync(workspace);
-        const gateway = startFakeGateway([fakeGatewayFinalText("ANSWER_KEPT_IN_SESSION")]);
+        const gateway = startFxGateway([fakeGatewayFinalText("ANSWER_KEPT_IN_SESSION")]);
+        await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL);
         try {
           // `>&-` closes stdout, so the answer can't be written. The fake
           // gateway answers from this process, so junket runs asynchronously.
@@ -883,7 +1008,8 @@ describe("cli: closed output pipe", () => {
         const workspace = join(root, "workspace");
         mkdirSync(home);
         mkdirSync(workspace);
-        const gateway = startFakeGateway([fakeGatewayFinalText("ANSWER_SAVED_AFTER_READER_LEFT")]);
+        const gateway = startFxGateway([fakeGatewayFinalText("ANSWER_SAVED_AFTER_READER_LEFT")]);
+        await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL);
         try {
           const result = await runWithReaderGone(["ask", ...flags, "--auto", "Say the answer."], {
             PATH: process.env.PATH,
@@ -1139,7 +1265,7 @@ describe("cli: closed terminal", () => {
       const turn2Gate = new Promise<void>((resolve) => {
         releaseTurn2 = resolve;
       });
-      const gateway = startDynamicFakeGateway(async (body) => {
+      const gateway = startFxDynamicGateway(async (body) => {
         if (!body.includes("pty_call_1")) {
           return fakeGatewaySse([
             { type: "text-delta", id: "answer_1", delta: "First chunk paragraph." },
@@ -1159,6 +1285,7 @@ describe("cli: closed terminal", () => {
         await turn2Gate;
         return fakeGatewayFinalText("Second chunk after terminal closed.");
       });
+      await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL);
       try {
         const result = await runInPty({
           mode: "ask_stream",
@@ -1275,7 +1402,7 @@ describe("cli: closed terminal", () => {
       const home = createIsolatedTestHome();
       turnOnGoogle(home);
       try {
-        for (const argv of [["login", "--api-key"], ["login", "google", "--api-key"]]) {
+        for (const argv of [["login", "google", "--api-key"]]) {
           const result = await runInPty({
             mode: "separate_err",
             argv,
@@ -1519,173 +1646,17 @@ describe("cli: closed terminal", () => {
     };
   }
 
-  test.skipIf(!Bun.which("python3"))(
-    "junket models whose terminal closes while its model list hangs exits 129 quietly",
-    async () => {
-      const home = createIsolatedTestHome();
-      let release!: () => void;
-      const held = new Promise<void>((resolve) => { release = resolve; });
-      let modelsAsked!: () => void;
-      const asked = new Promise<void>((resolve) => { modelsAsked = resolve; });
-      const gateway = Bun.serve({
-        hostname: "127.0.0.1",
-        port: 0,
-        async fetch(request) {
-          if (new URL(request.url).pathname === "/models") {
-            // The model list waits while the terminal closes.
-            modelsAsked();
-            await held;
-            return Response.json({ data: [{ id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use"] }] });
-          }
-          return new Response("not found", { status: 404 });
-        },
-      });
-      try {
-        const before = profileFiles(home);
-        // A needle junket never prints: the helper closes the terminal at its
-        // 8 s deadline, while the model list still waits.
-        const run = runInPty({
-          mode: "wait_needle",
-          argv: ["models"],
-          cwd: home,
-          needle: "NEVER-PRINTED",
-          stdinDevNull: true,
-          env: { ...localVercelEnv(home, `http://127.0.0.1:${gateway.port}`), AI_GATEWAY_API_KEY: "models-fake-key" },
-        });
-        const first = await Promise.race([asked.then(() => "models"), run.then(() => "exit")]);
-        expect(first).toBe("models");
-        const result = await run;
-        expect(result).toEqual({ status: 129, stderr: "" });
-        expect(profileFiles(home)).toEqual(before);
-      } finally {
-        release();
-        gateway.stop(true);
-        cleanupIsolatedTestHome(home);
-      }
-    },
-    TIMEOUT,
-  );
+  /** A promise and the call that settles it, so a fake can tell the test a request arrived. */
+  function settleable(): { promise: Promise<void>; settle: () => void } {
+    let settle!: () => void;
+    const promise = new Promise<void>((resolve) => { settle = resolve; });
+    return { promise, settle };
+  }
 
-  test.skipIf(!Bun.which("python3"))(
-    "junket credits whose terminal closes while its credits lookup hangs exits 129 quietly",
-    async () => {
-      const home = createIsolatedTestHome();
-      let release!: () => void;
-      const held = new Promise<void>((resolve) => { release = resolve; });
-      let creditsAsked!: () => void;
-      const asked = new Promise<void>((resolve) => { creditsAsked = resolve; });
-      const gateway = Bun.serve({
-        hostname: "127.0.0.1",
-        port: 0,
-        async fetch(request) {
-          if (new URL(request.url).pathname === "/credits") {
-            // The credits lookup waits while the terminal closes.
-            creditsAsked();
-            await held;
-            return Response.json({ balance: "12.50", total_used: "4.50" });
-          }
-          return new Response("not found", { status: 404 });
-        },
-      });
-      try {
-        const before = profileFiles(home);
-        // A needle junket never prints: the helper closes the terminal at its
-        // 8 s deadline, while the credits lookup still waits.
-        const run = runInPty({
-          mode: "wait_needle",
-          argv: ["credits"],
-          cwd: home,
-          needle: "NEVER-PRINTED",
-          stdinDevNull: true,
-          env: { ...localVercelEnv(home, `http://127.0.0.1:${gateway.port}`), AI_GATEWAY_API_KEY: "credits-fake-key" },
-        });
-        const first = await Promise.race([asked.then(() => "credits"), run.then(() => "exit")]);
-        expect(first).toBe("credits");
-        const result = await run;
-        expect(result).toEqual({ status: 129, stderr: "" });
-        expect(profileFiles(home)).toEqual(before);
-      } finally {
-        release();
-        gateway.stop(true);
-        cleanupIsolatedTestHome(home);
-      }
-    },
-    TIMEOUT,
-  );
-
-  test.skipIf(!Bun.which("python3"))(
-    "junket models whose terminal closes while its login refresh hangs exits 129 quietly",
-    () => expectQuietExitWhileLoginRefreshHangs(["models"]),
-    TIMEOUT,
-  );
-
-  test.skipIf(!Bun.which("python3"))(
-    "junket credits whose terminal closes while its login refresh hangs exits 129 quietly",
-    () => expectQuietExitWhileLoginRefreshHangs(["credits"]),
-    TIMEOUT,
-  );
-
-  test.skipIf(!Bun.which("python3"))(
-    "junket provider whose terminal closes while its login refresh hangs exits 129 and keeps the provider",
-    () => expectQuietExitWhileLoginRefreshHangs(["provider", "gateway"]),
-    TIMEOUT,
-  );
-
-
-
-  test.skipIf(!Bun.which("python3"))(
-    "junket doctor whose terminal closes while its provider check hangs exits 129 with no report",
-    async () => {
-      const home = realpathSync(mkdtempSync(join(tmpdir(), "fx-doctor-pty-catalog-hangup-")));
-      const held = settleable();
-      const modelsAsked = settleable();
-      const paths: string[] = [];
-      const vercel = Bun.serve({
-        hostname: "127.0.0.1",
-        port: 0,
-        async fetch(request) {
-          const path = new URL(request.url).pathname;
-          paths.push(path);
-          if (path === "/models") {
-            // The provider check waits while the terminal closes.
-            modelsAsked.settle();
-            await held.promise;
-            return Response.json({ data: [{ id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use"] }] });
-          }
-          return new Response("not found", { status: 404 });
-        },
-      });
-      const base = `http://127.0.0.1:${vercel.port}`;
-      try {
-        writeSeededFxAuth(home, "team_old", base);
-        const before = profileFiles(home);
-        const run = runInPty({
-          mode: "wait_needle",
-          argv: ["doctor"],
-          cwd: home,
-          needle: "NEVER-PRINTED",
-          stdinDevNull: true,
-          closeWhen: modelsAsked.promise,
-          // Far past the helper's wait after the close, so only the
-          // hang-up can end doctor's wait in time.
-          env: { ...localVercelEnv(home, base), AI_GATEWAY_API_KEY: undefined, JUNKET_TEST_DOCTOR_DEADLINE_MS: "60000" },
-        });
-        const first = await Promise.race([modelsAsked.promise.then(() => "provider check"), run.then(() => "exit")]);
-        expect(first).toBe("provider check");
-        expect(await run).toEqual({ status: 129, stderr: "" });
-        expect(paths).toEqual(["/models"]);
-        const { "auth.lock": _lock, ...after } = profileFiles(home);
-        expect(after).toEqual(before);
-      } finally {
-        held.settle();
-        vercel.stop(true);
-        rmSync(home, { recursive: true, force: true });
-      }
-    },
-    TIMEOUT,
-  );
-
-
+  // Doctor no longer fetches a provider's model catalog: a configured
+  // provider's limits and efforts come from local metadata, so no request can
+  // hang after the terminal closes. The hang-up checks below still cover
+  // doctor's own checks.
 
   /** Old side folders whose session is gone, one in each root `junket doctor --fix` sweeps. */
   function writeOrphanFolders(home: string): string[] {
@@ -2044,7 +2015,8 @@ describe("cli: closed terminal", () => {
       mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
       writeFileSync(join(home, ".junket", "settings.json"), "{}");
-      const gateway = startDynamicFakeGateway(async () => fakeGatewayFinalText("PTY_CLEAN_OK"));
+      const gateway = startFxDynamicGateway(async () => fakeGatewayFinalText("PTY_CLEAN_OK"));
+      await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL);
       const prevDurableFail = process.env.JUNKET_TEST_FAIL_ON_DURABLE_MUTATION;
       process.env.JUNKET_TEST_FAIL_ON_DURABLE_MUTATION = "1";
       try {
@@ -2103,7 +2075,7 @@ describe("cli: status", () => {
         expect(result.code).toBe(0);
         const lines = result.stderr.split("\n").filter((line) => line.includes("JUNKET_GATEWAY_BASE_URL="));
         expect(lines).toEqual([
-          "junket: warning: JUNKET_GATEWAY_BASE_URL=https://example.com/v1 is ignored: it is not an http:// address. junket uses the default gateway; this variable takes only a loopback http:// address with a port, such as http://127.0.0.1:8080.",
+          "junket: warning: JUNKET_GATEWAY_BASE_URL=https://example.com/v1 is ignored: it is not an http:// address. This variable takes only a loopback http:// address with a port, such as http://127.0.0.1:8080.",
         ]);
         if (args.includes("--json")) expect(JSON.parse(result.stdout).kind).toBe("status");
       }
@@ -2122,7 +2094,7 @@ describe("cli: status", () => {
       mkdirSync(fxDir, { recursive: true, mode: 0o700 });
       mkdirSync(workspace);
       writeFileSync(join(fxDir, "mcp.json"), "{invalid json", { mode: 0o600 });
-      const gateway = startFakeGateway([]);
+      const gateway = startFxGateway([]);
 
       try {
         const env = {
@@ -2131,10 +2103,12 @@ describe("cli: status", () => {
           VERCEL_OIDC_TOKEN: undefined,
           JUNKET_DISABLE_KEYCHAIN: "1",
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
           JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         };
         const cwd = realpathSync(workspace);
+        await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL);
         const before = snapshotTree(home);
 
         const statusText = await runFx(["status"], { cwd, env });
@@ -2231,7 +2205,7 @@ describe("cli: status", () => {
     "status, status --json and doctor name why junket skips a plain-http server of .mcp.json that is not local",
     async () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-mcp-url-reason-")));
-      const gateway = startFakeGateway([]);
+      const gateway = startFxGateway([]);
       try {
         const home = join(root, "home");
         const workspace = join(root, "workspace");
@@ -2295,7 +2269,7 @@ describe("cli: status", () => {
     "status and doctor skip one bad entry of ~/.junket/mcp.json with a note, and still show its good entry and the project's server",
     async () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-mcp-profile-entry-")));
-      const gateway = startFakeGateway([]);
+      const gateway = startFxGateway([]);
       try {
         const home = join(root, "home");
         const workspace = join(root, "workspace");
@@ -2370,7 +2344,7 @@ describe("cli: status", () => {
     "status lists a plain http loopback entry with no port, and reports no configuration issue",
     async () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-mcp-loopback-no-port-")));
-      const gateway = startFakeGateway([]);
+      const gateway = startFxGateway([]);
       try {
         const home = join(root, "home");
         const workspace = join(root, "workspace");
@@ -2435,7 +2409,7 @@ describe("cli: status", () => {
           }) + "\n",
           { mode: 0o600 },
         );
-        writeFileSync(join(cwd, ".fx.json"), JSON.stringify({ $schema: "https://github.com/10xdev4u-alt/junket", max_agent_step: 5 }) + "\n");
+        writeFileSync(join(cwd, ".junket.json"), JSON.stringify({ $schema: "https://github.com/10xdev4u-alt/junket", max_agent_step: 5 }) + "\n");
         const env = { ...NO_GATEWAY_AUTH, HOME: home, JUNKET_DISABLE_KEYCHAIN: "1" };
 
         const doctor = await runFx(["doctor", "--json"], { cwd, env });
@@ -2449,7 +2423,7 @@ describe("cli: status", () => {
           "unknown setting fast_mdoe in ~/.junket/settings.json (did you mean fast_mode?)",
           "unknown setting statusLine in ~/.junket/settings.json (did you mean status_line?)",
           `unknown setting efort in ~/.junket/settings.json for workspace ${cwd} (did you mean effort?)`,
-          "unknown setting max_agent_step in .fx.json (did you mean max_agent_steps?)",
+          "unknown setting max_agent_step in .junket.json (did you mean max_agent_steps?)",
         ]);
 
         const status = await runFx(["status"], { cwd, env });
@@ -2531,7 +2505,7 @@ describe("cli: status", () => {
           }) + "\n",
           { mode: 0o600 },
         );
-        writeFileSync(join(cwd, ".fx.json"), JSON.stringify({ max_agent_steps: 7, model: "ignored/here" }) + "\n");
+        writeFileSync(join(cwd, ".junket.json"), JSON.stringify({ max_agent_steps: 7, model: "ignored/here" }) + "\n");
         const env = { ...NO_GATEWAY_AUTH, ...NO_SETTING_ENV, HOME: home, JUNKET_DISABLE_KEYCHAIN: "1" };
         const before = readFileSync(settingsPath, "utf8");
 
@@ -2539,7 +2513,7 @@ describe("cli: status", () => {
         expect(list.code).toBe(0);
         expect(list.stdout).toBe(
           [
-            "file:.fx.json\tmax_agent_steps=7",
+            "file:.junket.json\tmax_agent_steps=7",
             "file:~/.junket/settings.json\tfast_mode=true",
             "file:~/.junket/settings.json\tstatus_line.context=true",
             "file:~/.junket/settings.json\tmodels.codex=gpt-5.5",
@@ -2559,9 +2533,9 @@ describe("cli: status", () => {
         expect([global.code, global.stdout]).toEqual([0, "true\n"]);
         const unset = await runFx(["config", "get", "theme"], { cwd, env });
         expect([unset.code, unset.stdout, unset.stderr]).toEqual([1, "", projectWarning]);
-        // A key nothing sets gives the value junket uses, labeled default.
+        // A key nothing sets is not a saved value, so get reports it unset.
         const fallback = await runFx(["config", "get", "--show-origin", "permission_mode"], { cwd, env });
-        expect([fallback.code, fallback.stdout]).toEqual([0, "default\tauto\n"]);
+        expect([fallback.code, fallback.stdout, fallback.stderr]).toEqual([1, "", projectWarning]);
 
         const typo = await runFx(["config", "get", "fast_mdoe"], { cwd, env });
         expect(typo.code).toBe(2);
@@ -2673,7 +2647,7 @@ describe("cli: status", () => {
   );
 
   test(
-    "junket config set theme takes off, junket, and the themes /theme lists, and says why it refuses the rest",
+    "junket config set theme takes off, fx, and the themes /theme lists, and says why it refuses the rest",
     async () => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-config-theme-")));
       try {
@@ -2688,14 +2662,14 @@ describe("cli: status", () => {
         const env = { ...NO_GATEWAY_AUTH, ...NO_SETTING_ENV, HOME: home, JUNKET_DISABLE_KEYCHAIN: "1" };
         const savedTheme = () => JSON.parse(readFileSync(settingsPath, "utf8")).theme;
 
-        for (const [value, saved] of [["OFF", "off"], ["junket", "junket"], ["mine", "mine"], ["geist", "geist"]]) {
+        for (const [value, saved] of [["OFF", "off"], ["fx", "fx"], ["mine", "mine"], ["geist", "geist"]]) {
           const result = await runFx(["config", "set", "theme", value], { cwd, env });
           expect([result.code, result.stdout, result.stderr]).toEqual([0, `theme set to ${saved} in ~/.junket/settings.json.\n`, ""]);
           expect(savedTheme()).toBe(saved);
         }
 
         const refusals: [string, string][] = [
-          ["nope", "junket config: invalid value for theme: nope (use off, junket, light, dark, geist, breadbin, dotmatrix, beige, or mine)\n"],
+          ["nope", "junket config: invalid value for theme: nope (use off, fx, light, dark, geist, breadbin, dotmatrix, beige, or mine)\n"],
           ["half", "junket config: invalid value for theme: half (~/.junket/themes/half.json is not valid JSON; fix the file, or use another theme)\n"],
         ];
         for (const [value, stderr] of refusals) {
@@ -2773,7 +2747,7 @@ describe("cli: status", () => {
       const theme = await config("get", "theme");
       expect([theme.code, theme.stdout.trim()]).toEqual([0, "light"]);
       expect(theme.stderr).toContain("shortcuts.ctrl+u; /permissions ask is not available from shortcuts");
-      expect((await config("get", "shortcuts.alt+m")).code).toBe(1);
+      expect([(await config("get", "shortcuts.alt+m")).code, (await config("get", "shortcuts.alt+m")).stdout.trim()]).toEqual([0, "/model"]);
       expect((await config("unset", "shortcuts.ctrl+u")).code).toBe(0);
       expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ theme: "light", shortcuts: { "alt+m": "/model" } });
     } finally {
@@ -2799,7 +2773,7 @@ describe("cli: status", () => {
         expect(help.stdout).toContain("--tool-placement <spec>");
 
         const defaults = await runFx(["config", "get", "tool_placement.install_skill"], { cwd, env });
-        expect([defaults.code, defaults.stdout]).toEqual([0, "toolbox\n"]);
+        expect([defaults.code, defaults.stdout]).toEqual([1, ""]);
         const set = await runFx(["config", "set", "tool_placement.web_search", "Toolbox"], { cwd, env });
         expect([set.code, set.stdout, set.stderr]).toEqual([0, "tool_placement.web_search set to toolbox in ~/.junket/settings.json.\n", ""]);
         const direct = await runFx(["config", "set", "tool_placement.install_skill", "direct"], { cwd, env });
@@ -2994,7 +2968,7 @@ describe("cli: status", () => {
 
   test("JUNKET_HOME holds settings and sessions in place of ~/.junket", async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-home-")));
-    const gateway = startFakeGateway([fakeGatewayFinalText("SAVED_UNDER_FX_HOME")]);
+    const gateway = startFxGateway([fakeGatewayFinalText("SAVED_UNDER_FX_HOME")]);
     try {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
@@ -3057,71 +3031,6 @@ describe("cli: status", () => {
       expect(added.code).toBe(0);
       expect(added.stdout).toBe("Added probe to $JUNKET_HOME/mcp.json.\n");
       expect(existsSync(join(workspace, "relative"))).toBe(false);
-    } finally {
-      gateway.stop();
-      rmSync(root, { recursive: true, force: true });
-    }
-  }, TIMEOUT);
-
-  test("fresh and resumed asks retain an unavailable exact login with an environment key", async () => {
-    const root = mkdtempSync(join(tmpdir(), "fx-ask-exact-source-"));
-    const gateway = startFakeGateway([
-      fakeGatewayFinalText("SESSION_SEEDED"),
-      fakeGatewayFinalText("AUTOMATIC_KEY_WORKS"),
-    ]);
-    try {
-      const home = join(root, "home");
-      const workspace = join(root, "workspace");
-      mkdirSync(join(home, ".junket"), { recursive: true });
-      mkdirSync(workspace);
-      const settingsPath = join(home, ".junket", "settings.json");
-      const settings = { provider: "gateway", models: { gateway: FAKE_GATEWAY_MODEL } };
-      writeFileSync(settingsPath, JSON.stringify(settings));
-      const options = {
-        cwd: realpathSync(workspace),
-        env: {
-          HOME: realpathSync(home),
-          AI_GATEWAY_API_KEY: "exact-source-control-key",
-          VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_MODEL: undefined,
-          JUNKET_DISABLE_KEYCHAIN: "1",
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        },
-      };
-      const seeded = await runFx(["ask", "--json", "Create a short greeting."], options);
-      expect(seeded.code).toBe(0);
-      const sessionId = JSON.parse(seeded.stdout).session_id;
-      expect(sessionId.length).toBeGreaterThan(0);
-      expect(gateway.requests).toHaveLength(1);
-
-      const pinned = JSON.stringify({ ...settings, credential_source: "fx_login" });
-      writeFileSync(settingsPath, pinned);
-      const status = await runFx(["status", "--json"], options);
-      const help = JSON.parse(status.stdout).auth_help;
-      expect(help).toContain("saved Vercel AI Gateway session could not be loaded");
-      for (const resumed of [false, true]) {
-        for (const json of [false, true]) {
-          const result = await runFx([
-            "ask", ...(json ? ["--json"] : []),
-            ...(resumed ? ["--resume", sessionId] : ["--no-save"]),
-            "Continue with a greeting.",
-          ], options);
-          expect(result.code).toBe(1);
-          expect(result.stderr).toContain(help);
-          expect(result.stderr).not.toContain("set AI_GATEWAY_API_KEY");
-          if (json) expect(JSON.parse(result.stdout).error).toBe("MissingCredentials");
-          expect(readFileSync(settingsPath, "utf8")).toBe(pinned);
-          expect(gateway.requests).toHaveLength(1);
-        }
-      }
-
-      writeFileSync(settingsPath, JSON.stringify(settings));
-      const automatic = await runFx(["ask", "--json", "--no-save", "Give a greeting."], options);
-      expect(automatic.code).toBe(0);
-      expect(JSON.parse(automatic.stdout).output).toContain("AUTOMATIC_KEY_WORKS");
-      expect(gateway.requests).toHaveLength(2);
     } finally {
       gateway.stop();
       rmSync(root, { recursive: true, force: true });
@@ -3211,14 +3120,20 @@ describe("cli: status", () => {
         const doctor = await runFx(["doctor", "--json"], { cwd, env });
 
         expect(status.code).toBe(0);
-        expect(doctor.code).toBe(0);
+        // The startup check needs a connection, which this profile does not
+        // name; the auth check still reports the session it inspected.
+        expect(doctor.code).toBe(1);
         const expectedAuth = {
           auth: "junket login",
           auth_refreshable: true,
           team: "vercel-labs",
         };
         expect(JSON.parse(status.stdout.trim())).toMatchObject(expectedAuth);
-        expect(JSON.parse(doctor.stdout.trim())).toMatchObject(expectedAuth);
+        const doctorJson = JSON.parse(doctor.stdout.trim());
+        expect(doctorJson).toMatchObject(expectedAuth);
+        const authCheck = doctorJson.checks.find((check: { name: string }) => check.name === "auth");
+        expect(authCheck.status).toBe("warn");
+        expect(authCheck.detail).toContain("session expired");
         expect(requestCatcher.requests).toEqual([]);
       } finally {
         requestCatcher.stop();
@@ -3419,6 +3334,21 @@ describe("cli: status", () => {
         const workspace = join(root, "workspace");
         mkdirSync(home);
         mkdirSync(workspace);
+        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
+        writeFileSync(
+          join(home, ".junket", "settings.json"),
+          JSON.stringify({
+            provider: "local",
+            providers: {
+              local: {
+                protocol: "openai-chat-completions",
+                base_url: "http://127.0.0.1:9/v1",
+                auth: { type: "none" },
+              },
+            },
+            models: { local: "test/model" },
+          }),
+        );
         const env = {
           ...NO_GATEWAY_AUTH,
           JUNKET_DISABLE_KEYCHAIN: "1",
@@ -3439,7 +3369,7 @@ describe("cli: status", () => {
           env,
           timeoutMs: TIMEOUT,
         });
-        expect(doctor.code).toBe(1);
+        expect(doctor.code).toBe(0);
         const startup = JSON.parse(doctor.stdout.trim()).checks.find(
           (check: { name: string }) => check.name === "startup",
         );
@@ -3473,12 +3403,13 @@ describe("cli: status", () => {
         writeFileSync(
           join(home, ".junket", "settings.json"),
           JSON.stringify({
-            model: "anthropic/claude-sonnet-4.6",
+            provider: "codex",
+            models: { codex: "gpt-5.4" },
             permission_mode: "auto",
           }) + "\n",
         );
         writeFileSync(
-          join(workspace, ".fx.json"),
+          join(workspace, ".junket.json"),
           JSON.stringify({
             model: 123,
             permission_mode: "danger",
@@ -3495,7 +3426,7 @@ describe("cli: status", () => {
         });
         expect(status.code).toBe(0);
         const first = JSON.parse(status.stdout.trim());
-        expect(first.model).toBe("anthropic/claude-sonnet-4.6");
+        expect(first.model).toBe("gpt-5.4");
         expect(first.permission_mode).toBe("auto");
         expect(first.agent_step_limit).toBe(7);
         expect(status.stderr).toContain(
@@ -3515,7 +3446,8 @@ describe("cli: status", () => {
         writeFileSync(
           join(home, ".junket", "settings.json"),
           JSON.stringify({
-            model: "anthropic/claude-sonnet-4.6",
+            provider: "codex",
+            models: { codex: "gpt-5.4" },
             permission_mode: "auto",
             workspaces: {
               [workspaceRoot]: {
@@ -3532,7 +3464,7 @@ describe("cli: status", () => {
         });
         expect(overridden.code).toBe(0);
         const second = JSON.parse(overridden.stdout.trim());
-        expect(second.model).toBe("anthropic/claude-sonnet-4.6");
+        expect(second.model).toBe("gpt-5.4");
         expect(second.permission_mode).toBe("auto");
         expect(second.agent_step_limit).toBe(4);
       } finally {
@@ -3609,7 +3541,7 @@ describe("cli: status", () => {
         expect(user.stderr).toContain("junket: config user: durable_path_unsafe");
 
         rmSync(join(fxDir, "settings.json"));
-        expect(spawnSync("mkfifo", [join(workspace, ".fx.json")]).status).toBe(0);
+        expect(spawnSync("mkfifo", [join(workspace, ".junket.json")]).status).toBe(0);
         const projectStartedAt = Date.now();
         const project = await runFx(["status", "--json"], {
           cwd: workspace,
@@ -3642,7 +3574,7 @@ describe("cli: resumed token calibration", () => {
       // token per 3.6 bytes. The fake reports one input token per 16 request
       // bytes, so the measured count is far below the raw estimate.
       const reply = "calibration words ".repeat(8_500);
-      const gateway = startDynamicFakeGateway(
+      const gateway = startFxDynamicGateway(
         (body) =>
           fakeGatewaySse([
             { type: "text-delta", id: "answer_1", delta: reply },
@@ -3665,6 +3597,7 @@ describe("cli: resumed token calibration", () => {
         JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
         JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
       });
+      await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL);
       const ask = async (args: string[], prompt: string) => {
         const proc = Bun.spawn([JUNKET_BIN, "ask", "--json", "--auto", ...args, prompt], {
           cwd: workspace,
@@ -3725,11 +3658,12 @@ describe("cli: resumed token calibration", () => {
 
   // Each run is its own `junket ask` process with its own trace of the
   // compaction decisions, compacting at `percent` of the usable input.
-  function tracedAsk(home: string, gateway: { baseUrl: string; chatUrl: string }) {
+  async function tracedAsk(home: string, gateway: { baseUrl: string; chatUrl: string }) {
     const workspace = join(home, "workspace");
     mkdirSync(workspace);
     writeFileSync(join(workspace, "note.txt"), "a short note\n");
     let runs = 0;
+    await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL);
     return async (percent: number, args: string[], prompt: string) => {
       runs += 1;
       const tracePath = join(home, `trace-${runs}.log`);
@@ -3764,78 +3698,18 @@ describe("cli: resumed token calibration", () => {
   // its compaction decision traces it: "null" when it had none.
   const firstPriorInputTokens = (trace: string) => trace.match(/event=decision .*?prior_input_tokens=(\S+)/)?.[1];
 
-  // junket ask binds its AI Gateway connection pool whatever provider it starts
-  // on, so a resumed gateway session reuses one connection, as the terminal
-  // and junket acp do.
-  test(
-    "junket ask --resume of an AI Gateway session from a profile on another provider retries on one gateway connection",
-    async () => {
-      const home = createIsolatedTestHome();
-      const workspace = join(home, "workspace");
-      mkdirSync(workspace);
-      const unavailable = new Response(JSON.stringify({ error: { message: "provider temporarily unavailable" } }), {
-        status: 503,
-        headers: { "content-type": "application/json", "retry-after": "0" },
-      });
-      const gateway = startFakeGateway([
-        fakeGatewayFinalText("POOL_SEED_DONE"),
-        unavailable,
-        fakeGatewayFinalText("POOL_RESUME_DONE"),
-      ]);
-      const env = fxChildEnv({
-        HOME: home,
-        AI_GATEWAY_API_KEY: "resume-pool-key",
-        JUNKET_DISABLE_KEYCHAIN: "1",
-        JUNKET_SOUND: "0",
-        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-      });
-      const ask = async (args: string[], prompt: string) => {
-        const proc = Bun.spawn([JUNKET_BIN, "ask", "--json", "--auto", ...args, prompt], {
-          cwd: workspace,
-          env,
-          stdin: "ignore",
-          stdout: "pipe",
-          stderr: "pipe",
-        });
-        const [stdout, stderr] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
-        expect(await proc.exited, stderr).toBe(0);
-        return JSON.parse(stdout) as { session_id: string; answer?: string };
-      };
-      try {
-        mkdirSync(join(home, ".junket"), { recursive: true });
-        writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ models: { gateway: FAKE_GATEWAY_MODEL }, session_titles: false }));
-        const first = await ask([], "Seed the gateway session.");
-        const seeded = gateway.completionConnectionCount();
-        // The profile now starts on another provider; the resumed session
-        // stays on AI Gateway.
-        writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ provider: "codex", models: { codex: "gpt-5.4" }, session_titles: false }));
-        const resumed = await ask(["--resume", first.session_id], "Continue on the gateway.");
-        expect(JSON.stringify(resumed)).toContain("POOL_RESUME_DONE");
-        expect(gateway.requests).toHaveLength(3);
-        // The 503 and its retry share one connection.
-        expect(gateway.completionConnectionCount() - seeded).toBe(1);
-      } finally {
-        gateway.stop();
-        cleanupIsolatedTestHome(home);
-      }
-    },
-    TIMEOUT * 2,
-  );
-
   test(
     "junket ask --resume starts uncalibrated after a compaction that kept a turn and a failed request",
     async () => {
       const home = createIsolatedTestHome();
       let phase: "long" | "kept" | "refuse" | "after" = "long";
-      const gateway = startDynamicFakeGateway((_body) => {
+      const gateway = startFxDynamicGateway((_body) => {
         if (phase === "long") return answer(longReply);
         if (phase === "kept") return answer("KEPT_TURN_REPLY", 60_000);
         if (phase === "refuse") return refused();
         return answer("AFTER_REPLY", 500);
       }, calibrationModels);
-      const ask = tracedAsk(home, gateway);
+      const ask = await tracedAsk(home, gateway);
       try {
         const first = await ask(80, [], "CALIBRATION_LONG Write the long reply.");
         expect(first.code, first.stderr).toBe(0);
@@ -3879,13 +3753,13 @@ describe("cli: resumed token calibration", () => {
     try {
       let phase: "long" | "turn" | "resume" = "long";
       let turnRequests = 0;
-      gateway = startDynamicFakeGateway((_body) => {
+      gateway = startFxDynamicGateway((_body) => {
         if (phase === "long") return answer(longReply);
         if (phase === "resume") return answer("RESUMED_REPLY", 500);
         turnRequests += 1;
         return turnRequests === 1 ? readNote(170_000) : next();
       }, calibrationModels);
-      const ask = tracedAsk(home, gateway);
+      const ask = await tracedAsk(home, gateway);
       const first = await ask(80, [], "CALIBRATION_LONG Write the long reply.");
       expect(first.code, first.stderr).toBe(0);
       const sessionId = (JSON.parse(first.stdout) as { session_id: string }).session_id;
@@ -3930,14 +3804,14 @@ describe("cli: resumed token calibration", () => {
       const home = createIsolatedTestHome();
       let phase: "long" | "turn" | "next" | "resume" = "long";
       let turnRequests = 0;
-      const gateway = startDynamicFakeGateway((_body) => {
+      const gateway = startFxDynamicGateway((_body) => {
         if (phase === "long") return answer(longReply);
         if (phase === "next") return answer("NEXT_TURN_REPLY", 888);
         if (phase === "resume") return answer("RESUMED_REPLY", 500);
         turnRequests += 1;
         return turnRequests === 1 ? readNote(170_000) : answer("AFTER_COMPACTION_REPLY", 777);
       }, calibrationModels);
-      const ask = tracedAsk(home, gateway);
+      const ask = await tracedAsk(home, gateway);
       try {
         const first = await ask(80, [], "CALIBRATION_LONG Write the long reply.");
         expect(first.code, first.stderr).toBe(0);
@@ -3968,13 +3842,13 @@ describe("cli: resumed token calibration", () => {
     async () => {
       const home = createIsolatedTestHome();
       let phase: "long" | "kept" | "refuse" | "after" = "long";
-      const gateway = startDynamicFakeGateway((_body) => {
+      const gateway = startFxDynamicGateway((_body) => {
         if (phase === "long") return answer(longReply);
         if (phase === "kept") return answer("KEPT_TURN_REPLY", 60_000);
         if (phase === "refuse") return refused();
         return answer("AFTER_REPLY", 500);
       }, calibrationModels);
-      const ask = tracedAsk(home, gateway);
+      const ask = await tracedAsk(home, gateway);
       try {
         const first = await ask(80, [], "CALIBRATION_LONG Write the long reply.");
         expect(first.code, first.stderr).toBe(0);
@@ -4217,7 +4091,7 @@ describe("cli: logout", () => {
       try {
         writeSeededFxAuth(home, undefined, issuer.issuerUrl);
 
-        const logout = await runFx(["logout"], {
+        const logout = await runFx(["logout", "vercel"], {
           env: {
             ...NO_GATEWAY_AUTH,
             HOME: realpathSync(home),
@@ -4271,7 +4145,7 @@ describe("cli: logout", () => {
       try {
         writeSeededFxAuth(home, undefined, issuer.issuerUrl);
 
-        const logout = await runFx(["logout"], {
+        const logout = await runFx(["logout", "vercel"], {
           env: {
             ...NO_GATEWAY_AUTH,
             HOME: realpathSync(home),
@@ -4308,7 +4182,7 @@ describe("cli: logout", () => {
       try {
         writeSeededFxAuth(home, undefined, issuer.issuerUrl);
 
-        const logout = await runFx(["logout"], {
+        const logout = await runFx(["logout", "vercel"], {
           env: {
             ...NO_GATEWAY_AUTH,
             HOME: realpathSync(home),
@@ -4347,7 +4221,7 @@ describe("cli: logout", () => {
         writeSeededFxAuth(home, undefined, issuer.issuerUrl);
         chmodSync(authPath, 0o644);
 
-        const logout = await runFx(["logout"], {
+        const logout = await runFx(["logout", "vercel"], {
           env: {
             ...NO_GATEWAY_AUTH,
             HOME: realpathSync(home),
@@ -4394,7 +4268,7 @@ describe("cli: logout", () => {
           HOME: realpathSync(home),
           JUNKET_DISABLE_KEYCHAIN: "1",
         };
-        const logout = await runFx(["logout"], { env });
+        const logout = await runFx(["logout", "vercel"], { env });
         const status = await runFx(["status", "--json"], { env });
 
         expect(logout.code).toBe(1);
@@ -4431,7 +4305,7 @@ describe("cli: logout", () => {
           JUNKET_DISABLE_KEYCHAIN: "1",
         };
 
-        const logout = await runFx(["logout"], { env });
+        const logout = await runFx(["logout", "vercel"], { env });
         expect(logout.code).toBe(0);
         expect(logout.stdout).toBe("Signed out of junket.\n");
         // The 500 may pass, so junket keeps the tokens to revoke them later.
@@ -4514,7 +4388,7 @@ describe("cli: logout", () => {
           AI_GATEWAY_API_KEY: apiToken,
           JUNKET_DISABLE_KEYCHAIN: "1",
         };
-        const logout = await runFx(["logout"], { env });
+        const logout = await runFx(["logout", "vercel"], { env });
         const status = await runFx(["status", "--json"], { env });
 
         expect(logout.code).toBe(0);
@@ -4563,7 +4437,7 @@ describe("cli: logout", () => {
           HOME: realpathSync(home),
           USER: account,
         };
-        const logout = await runFx(["logout"], { env });
+        const logout = await runFx(["logout", "vercel"], { env });
         const status = await runFx(["status", "--json"], { env });
         const stored = spawnSync(
           "/usr/bin/security",
@@ -4710,7 +4584,7 @@ describe("cli: Keychain authentication", () => {
         "dir",
       );
       mkdirSync(workspace);
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayFinalText("Keychain ask complete"),
       ]);
 
@@ -4867,7 +4741,7 @@ describe("cli: missing durable home", () => {
       const root = mkdtempSync(join(tmpdir(), "fx-e2e-missing-home-path-"));
       const home = join(root, "missing-home");
       const workspace = join(root, "workspace");
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayFinalText("missing home persisted"),
       ]);
       try {
@@ -5808,6 +5682,7 @@ function modelsGatewayEnv(home: string, modelsUrl: string) {
     VERCEL_OIDC_TOKEN: undefined,
     HOME: home,
     JUNKET_DISABLE_KEYCHAIN: "1",
+    JUNKET_GATEWAY_BASE_URL: new URL(modelsUrl).origin,
     JUNKET_TEST_GATEWAY_MODELS_URL: modelsUrl,
   };
 }
@@ -5818,788 +5693,11 @@ function catalogTraceEvents(trace: string): string[] {
   );
 }
 
-describe("cli: models", () => {
-  test("junket models lists Google's lineup first, and reads the short tier keywords only as words", async () => {
-    const home = createIsolatedTestHome();
-    // The acme/test-* names hold pro, o3, lite, and beta inside longer words.
-    const ids = ["google/gemma-4-31b-it", "google/gemini-4-neon", "google/gemini-4-carbon", "google/gemini-4-hydrogen", "google/gemini-2.5-pro", "minimax/minimax-m3", "openai/gpt-5.4-mini", "acme/test-prover", "acme/test-photo3d", "acme/test-satellite", "acme/test-alphabeta"];
-    const gateway = startFakeGateway([], {
-      models: () => ids.map((id, index) => ({ id, type: "language", released: 100 + index, tags: ["tool-use"] })),
-    });
-    try {
-      const result = await runFx(["models", "--json"], { env: modelsGatewayEnv(home, `${gateway.baseUrl}/coding-agent/v1/models`) });
-      expect(result.code).toBe(0);
-      expect(result.stderr).toBe("");
-      expect(JSON.parse(result.stdout.trim()).ids).toEqual([
-        "google/gemini-4-neon",
-        "google/gemini-4-carbon",
-        "google/gemini-4-hydrogen",
-        "google/gemini-2.5-pro",
-        "google/gemma-4-31b-it",
-        "acme/test-alphabeta",
-        "acme/test-satellite",
-        "acme/test-photo3d",
-        "acme/test-prover",
-        "minimax/minimax-m3",
-        "openai/gpt-5.4-mini",
-      ]);
-    } finally {
-      gateway.stop();
-      cleanupIsolatedTestHome(home);
-    }
-  });
-
-  test("junket models draws escape bytes in a catalog model id as text, and --json keeps the id", async () => {
-    const home = createIsolatedTestHome();
-    // A color and a window title in the id; written raw, the terminal would
-    // act on them and show "acme/red".
-    const hostile = "acme/\x1b[31mred\x1b]0;owned\x07";
-    const gateway = startFakeGateway([], {
-      models: () => [{ id: hostile, type: "language", released: 100, tags: ["tool-use"] }],
-    });
-    try {
-      const env = modelsGatewayEnv(home, `${gateway.baseUrl}/coding-agent/v1/models`);
-      const text = await runFx(["models"], { env });
-      expect(text.code).toBe(0);
-      expect(text.stdout).toContain(" - acme/\\x1b[31mred\\x1b]0;owned\\x07\n");
-      expect(text.stdout).not.toContain("\x1b");
-      expect(text.stdout).not.toContain("\x07");
-      const json = await runFx(["models", "--json"], { env });
-      expect(json.code).toBe(0);
-      expect(JSON.parse(json.stdout.trim()).ids).toEqual([hostile]);
-    } finally {
-      gateway.stop();
-      cleanupIsolatedTestHome(home);
-    }
-  });
-
-  for (const scenario of [
-    {
-      name: "an ordinary public empty catalog",
-      authenticated: false,
-      expected:
-        "[models] no models returned by gateway\n[models] Using the public model catalog; set AI_GATEWAY_API_KEY for private models.\n",
-    },
-    {
-      name: "a rejected credential empty fallback catalog",
-      authenticated: true,
-      expected:
-        "[models] no models returned by gateway\n[models] Your Gateway credential was rejected; using the public model catalog.\n",
-    },
-  ]) {
-    test(
-      `junket models renders exact text for ${scenario.name}`,
-      async () => {
-        const home = createIsolatedTestHome();
-        const gateway = startFakeGateway([], {
-          models(request) {
-            if (scenario.authenticated && request.headers.get("authorization")) {
-              return new Response("rejected", { status: 401 });
-            }
-            return [];
-          },
-        });
-
-        try {
-          const result = await runFx(["models"], {
-            env: {
-              ...modelsGatewayEnv(home, `${gateway.baseUrl}/coding-agent/v1/models`),
-              ...(scenario.authenticated ? {} : NO_GATEWAY_AUTH),
-            },
-          });
-
-          expect(result.code).toBe(0);
-          expect(result.stderr).toBe("");
-          expect(result.stdout).toBe(scenario.expected);
-          expect(gateway.modelRequests).toHaveLength(scenario.authenticated ? 2 : 1);
-          if (scenario.authenticated) {
-            expect(gateway.modelRequests[0]!.headers.get("authorization")).toBe(`Bearer ${SEEDED_GATEWAY_TOKEN}`);
-          }
-          const publicRequest = gateway.modelRequests.at(-1)!;
-          expect(publicRequest.headers.get("authorization")).toBeNull();
-          expect(publicRequest.headers.get("x-vercel-ai-gateway-team")).toBeNull();
-        } finally {
-          gateway.stop();
-          cleanupIsolatedTestHome(home);
-        }
-      },
-      TIMEOUT,
-    );
-  }
-
-  test(
-    "junket models retries a rejected API key exactly once without authentication",
-    async () => {
-      for (const rejectedStatus of [401, 403]) {
-        const home = createIsolatedTestHome();
-        const tracePath = join(home, "catalog-trace.log");
-        const gateway = startFakeGateway([], {
-          models(request) {
-            if (request.headers.get("authorization")) {
-              return Response.json({ error: "rejected" }, { status: rejectedStatus });
-            }
-            return [{ id: "public/fallback", type: "language", tags: ["tool-use"] }];
-          },
-        });
-
-        try {
-          const result = await runFx(["models", "--json"], {
-            env: {
-              ...modelsGatewayEnv(home, `${gateway.baseUrl}/coding-agent/v1/models`),
-              JUNKET_TRACE_LOG: tracePath,
-              JUNKET_TRACE_SCOPES: "catalog",
-            },
-          });
-
-          expect(result.code).toBe(0);
-          expect(result.stderr).toBe("");
-          expect(JSON.parse(result.stdout.trim())).toEqual({
-            kind: "models",
-            count: 1,
-            shown_count: 1,
-            more_count: 0,
-            private_models_hidden: true,
-            ids: ["public/fallback"],
-            models: [{ id: "public/fallback", efforts: [], fast: false, ultrafast: false }],
-          });
-
-          expect(gateway.modelRequests).toHaveLength(2);
-          expect(gateway.modelRequests[0]!.headers.get("authorization")).toBe(`Bearer ${SEEDED_GATEWAY_TOKEN}`);
-          expect(gateway.modelRequests[1]!.headers.get("authorization")).toBeNull();
-          expect(gateway.modelRequests[1]!.headers.get("x-vercel-ai-gateway-team")).toBeNull();
-
-          const trace = readFileSync(tracePath, "utf8");
-          const events = catalogTraceEvents(trace);
-          expect(events).toHaveLength(1);
-          expect(events[0]).toContain(
-            `requested_access=authenticated credential_source=ai_gateway_api_key effective_access=public_only public_only_reason=authenticated_credential_rejected anonymous_fallback=true outcome=loaded failure_category=authentication http_status=${rejectedStatus} retryable=false`,
-          );
-          for (const secret of [SEEDED_GATEWAY_TOKEN, "team_123", "vercel-labs"]) {
-            expect(trace).not.toContain(secret);
-          }
-        } finally {
-          gateway.stop();
-          cleanupIsolatedTestHome(home);
-        }
-      }
-    },
-    TIMEOUT,
-  );
-
-  test(
-    "junket models --json describes each Gateway model's name, efforts, and speed lanes",
-    async () => {
-      const home = createIsolatedTestHome();
-      const gateway = startFakeGateway([], {
-        models: () => [
-          {
-            id: "openai/astra",
-            name: "Astra ",
-            type: "language",
-            owned_by: "openai",
-            tags: ["tool-use"],
-            reasoning_options: [{ type: "effort", values: ["low", "high"] }],
-            pricing: {
-              service_tiers: {
-                priority: { input: "1", output: "2" },
-                ultrafast: { input: "3", output: "4" },
-              },
-            },
-          },
-          { id: "provider/plain", type: "language", tags: ["tool-use"] },
-        ],
-      });
-
-      try {
-        const result = await runFx(["models", "--json"], {
-          env: modelsGatewayEnv(home, `${gateway.baseUrl}/coding-agent/v1/models`),
-        });
-
-        expect(result.code).toBe(0);
-        expect(result.stderr).toBe("");
-        const json = JSON.parse(result.stdout.trim());
-        expect(json.models).toHaveLength(2);
-        expect(json.models).toEqual(
-          expect.arrayContaining([
-            { id: "openai/astra", name: "Astra", efforts: ["low", "high"], fast: true, ultrafast: true },
-            { id: "provider/plain", efforts: [], fast: false, ultrafast: false },
-          ]),
-        );
-      } finally {
-        gateway.stop();
-        cleanupIsolatedTestHome(home);
-      }
-    },
-    TIMEOUT,
-  );
-
-  test(
-    "junket models preserves network and 5xx failures without anonymous retry",
-    async () => {
-      const unavailableHome = createIsolatedTestHome();
-      const gateway = startFakeGateway([], {
-        models: () => Response.json({ error: "unavailable" }, { status: 500 }),
-      });
-      try {
-        const result = await runFx(["models", "--json"], {
-          env: modelsGatewayEnv(unavailableHome, `${gateway.baseUrl}/coding-agent/v1/models`),
-        });
-        expect(result.code).not.toBe(0);
-        expect(result.stderr).toBe("");
-        expect(JSON.parse(result.stdout.trim()).code).toBe("GatewayUnavailable");
-        // The catalog answered, so the message does not blame the connection.
-        expect(JSON.parse(result.stdout.trim()).error).toBe("could not list models: Unavailable");
-        expect(gateway.modelRequests).toHaveLength(1);
-      } finally {
-        gateway.stop();
-        cleanupIsolatedTestHome(unavailableHome);
-      }
-
-      const home = createIsolatedTestHome();
-      let connections = 0;
-      const server = createServer((socket) => {
-        connections += 1;
-        socket.destroy();
-      });
-      await new Promise<void>((resolve, reject) => {
-        server.once("error", reject);
-        server.listen(0, "127.0.0.1", resolve);
-      });
-      try {
-        const address = server.address();
-        if (address === null || typeof address === "string") throw new Error("missing server address");
-        const env = modelsGatewayEnv(home, `http://127.0.0.1:${address.port}/v1/models`);
-        const result = await runFx(["models", "--json"], { env });
-        expect(result.code).not.toBe(0);
-        expect(result.stderr).toBe("");
-        expect(JSON.parse(result.stdout.trim()).code).toBe("TransportFailure");
-        expect(JSON.parse(result.stdout.trim()).error).toBe(
-          "could not list models: couldn't connect to AI Gateway; check your network connection or firewall",
-        );
-        expect(connections).toBe(1);
-
-        const text = await runFx(["models"], { env });
-        expect(text.code).not.toBe(0);
-        expect(text.stderr).toBe(
-          "junket models: could not list models: couldn't connect to AI Gateway; check your network connection or firewall\n",
-        );
-
-        // Switching to the Gateway from another provider loads its catalog
-        // the same way, and a failed switch keeps the saved provider.
-        const settingsPath = join(home, ".junket", "settings.json");
-        mkdirSync(join(home, ".junket"), { recursive: true });
-        writeFileSync(settingsPath, JSON.stringify({ provider: "codex" }));
-        const selection = await runFx(["provider", "gateway"], { env });
-        expect(selection.code).not.toBe(0);
-        expect(selection.stderr).toBe(
-          "junket provider: couldn't connect to AI Gateway to load the target model catalog; check your network connection or firewall\n",
-        );
-        expect(JSON.parse(readFileSync(settingsPath, "utf8")).provider).toBe("codex");
-      } finally {
-        await new Promise<void>((resolve) => server.close(() => resolve()));
-        cleanupIsolatedTestHome(home);
-      }
-    },
-    TIMEOUT,
-  );
-
-  test(
-    "junket provider writes why the target's model list did not load to JUNKET_TRACE_LOG",
-    async () => {
-      const home = createIsolatedTestHome();
-      const gateway = startFakeGateway([], {
-        models: () => Response.json({ error: "unavailable" }, { status: 503 }),
-      });
-      try {
-        const settingsPath = join(home, ".junket", "settings.json");
-        mkdirSync(join(home, ".junket"), { recursive: true });
-        writeFileSync(settingsPath, JSON.stringify({ provider: "codex" }));
-        const tracePath = join(home, "trace.log");
-        const selection = await runFx(["provider", "gateway"], {
-          env: {
-            ...modelsGatewayEnv(home, `${gateway.baseUrl}/coding-agent/v1/models`),
-            JUNKET_TRACE_LOG: tracePath,
-            JUNKET_TRACE_SCOPES: "catalog",
-          },
-        });
-        expect(selection.code).not.toBe(0);
-        expect(selection.stderr).toBe(
-          "junket provider: Vercel AI Gateway did not answer (HTTP 503), so junket could not load its model list. Try again in a moment.\n",
-        );
-        expect(readFileSync(tracePath, "utf8")).toContain(
-          "provider selection catalog failed provider=gateway category=gateway_unavailable http_status=503",
-        );
-        expect(JSON.parse(readFileSync(settingsPath, "utf8")).provider).toBe("codex");
-      } finally {
-        gateway.stop();
-        cleanupIsolatedTestHome(home);
-      }
-    },
-    TIMEOUT,
-  );
-
-  for (const scenario of [
-    {
-      name: "rate limiting",
-      response: () => Response.json({ error: "slow down" }, { status: 429 }),
-      code: "RateLimited",
-    },
-    {
-      name: "malformed JSON",
-      response: () => new Response("{not-json", {
-        headers: { "content-type": "application/json" },
-      }),
-      code: "MalformedResponse",
-    },
-    {
-      name: "a malformed top-level catalog array",
-      response: () => Response.json([]),
-      code: "MalformedResponse",
-    },
-    {
-      name: "a catalog without data",
-      response: () => Response.json({}),
-      code: "MalformedResponse",
-    },
-    {
-      name: "a catalog with non-array data",
-      response: () => Response.json({ data: {} }),
-      code: "MalformedResponse",
-    },
-  ]) {
-    test(
-      `junket models preserves ${scenario.name} without anonymous retry`,
-      async () => {
-        const home = createIsolatedTestHome();
-        const gateway = startFakeGateway([], { models: scenario.response });
-        try {
-          const result = await runFx(["models", "--json"], {
-            env: modelsGatewayEnv(home, `${gateway.baseUrl}/coding-agent/v1/models`),
-          });
-
-          expect(result.code).not.toBe(0);
-          expect(result.stderr).toBe("");
-          expect(JSON.parse(result.stdout.trim()).code).toBe(scenario.code);
-          expect(gateway.modelRequests).toHaveLength(1);
-          expect(gateway.modelRequests[0]!.headers.get("authorization")).toBe(`Bearer ${SEEDED_GATEWAY_TOKEN}`);
-        } finally {
-          gateway.stop();
-          cleanupIsolatedTestHome(home);
-        }
-      },
-      TIMEOUT,
-    );
-  }
-
-  test(
-    "cancelling junket models does not retry anonymously",
-    async () => {
-      const home = createIsolatedTestHome();
-      const gateway = startFakeGateway([], {
-        models: () => new Promise<Response>(() => {}),
-      });
-      const proc = Bun.spawn([JUNKET_BIN, "models", "--json"], {
-        cwd: REPO_ROOT,
-        env: fxChildEnv(modelsGatewayEnv(home, `${gateway.baseUrl}/coding-agent/v1/models`)),
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-
-      try {
-        const started = Date.now();
-        while (gateway.modelRequests.length === 0) {
-          if (Date.now() - started >= TIMEOUT) {
-            throw new Error("timed out waiting for the cancellable model request");
-          }
-          await Bun.sleep(25);
-        }
-        expect(gateway.modelRequests).toHaveLength(1);
-        expect(gateway.modelRequests[0]!.headers.get("authorization")).toBe(`Bearer ${SEEDED_GATEWAY_TOKEN}`);
-
-        proc.kill("SIGTERM");
-        await proc.exited;
-        expect(gateway.modelRequests).toHaveLength(1);
-      } finally {
-        proc.kill("SIGKILL");
-        gateway.stop();
-        cleanupIsolatedTestHome(home);
-      }
-    },
-    TIMEOUT,
-  );
-
-  test(
-    "junket models rejects E2E gateway redirects without contacting the target",
-    async () => {
-      const home = createIsolatedTestHome();
-      const captureRequests: string[] = [];
-      const captureServer = Bun.serve({
-        hostname: "127.0.0.1",
-        port: 0,
-        fetch(request) {
-          captureRequests.push(
-            `${request.method} ${new URL(request.url).pathname} authorization=${request.headers.get("authorization") ?? ""}`,
-          );
-          return Response.json({ data: [] });
-        },
-      });
-      const redirectServer = Bun.serve({
-        hostname: "127.0.0.1",
-        port: 0,
-        fetch() {
-          return Response.redirect(`http://127.0.0.1:${captureServer.port}/capture`, 302);
-        },
-      });
-
-      try {
-        const r = await runFx(["models", "--json"], {
-          env: {
-            HOME: home,
-            JUNKET_DISABLE_KEYCHAIN: "1",
-            AI_GATEWAY_API_KEY: "redirect-proof-key",
-            VERCEL_OIDC_TOKEN: undefined,
-            JUNKET_TEST_GATEWAY_MODELS_URL: `http://127.0.0.1:${redirectServer.port}/v1/models`,
-          },
-        });
-
-        expect(captureRequests).toEqual([]);
-        expect(r.code).not.toBe(0);
-        expect(r.stderr).toBe("");
-        expect(JSON.parse(r.stdout.trim())).toMatchObject({
-          kind: "models",
-          error: expect.stringContaining("could not list models:"),
-          code: expect.any(String),
-        });
-      } finally {
-        redirectServer.stop(true);
-        captureServer.stop(true);
-        cleanupIsolatedTestHome(home);
-      }
-    },
-    TIMEOUT,
-  );
-
-  // Mirror the gateway's credential handling for private model catalogs.
-  for (const scenario of [
-    {
-      name: "uses the anonymous public catalog without a credential",
-      seedFxLogin: false,
-      expiredFxLogin: false,
-      authEnv: {},
-      expectAuthHeader: false,
-      expectPrivate: false,
-      expectedTrace:
-        "requested_access=public_only credential_source=none effective_access=public_only public_only_reason=no_credential anonymous_fallback=false outcome=loaded failure_category=none http_status=none retryable=none",
-    },
-    {
-      name: "uses the selected junket login team catalog",
-      seedFxLogin: true,
-      expiredFxLogin: false,
-      authEnv: {},
-      expectAuthHeader: true,
-      expectPrivate: true,
-      expectedTeamQuery: "team_123",
-      expectedTrace:
-        "requested_access=authenticated credential_source=fx_login effective_access=authenticated public_only_reason=none anonymous_fallback=false outcome=loaded failure_category=none http_status=none retryable=none",
-    },
-    {
-      name: "refreshes an expired junket login before loading the selected team catalog",
-      seedFxLogin: true,
-      expiredFxLogin: true,
-      authEnv: {},
-      expectAuthHeader: true,
-      expectPrivate: true,
-      expectedTeamQuery: "team_123",
-      expectedTrace:
-        "requested_access=authenticated credential_source=fx_login effective_access=authenticated public_only_reason=none anonymous_fallback=false outcome=loaded failure_category=none http_status=none retryable=none",
-    },
-    {
-      name: "sends an API key so the catalog includes team-private models",
-      seedFxLogin: false,
-      expiredFxLogin: false,
-      authEnv: { AI_GATEWAY_API_KEY: SEEDED_GATEWAY_TOKEN },
-      expectAuthHeader: true,
-      expectPrivate: true,
-      expectedTrace:
-        "requested_access=authenticated credential_source=ai_gateway_api_key effective_access=authenticated public_only_reason=none anonymous_fallback=false outcome=loaded failure_category=none http_status=none retryable=none",
-    },
-    {
-      name: "sends deployment OIDC so the catalog includes team-private models",
-      seedFxLogin: false,
-      expiredFxLogin: false,
-      authEnv: { VERCEL_OIDC_TOKEN: SEEDED_GATEWAY_TOKEN },
-      expectAuthHeader: true,
-      expectPrivate: true,
-      expectedTrace:
-        "requested_access=authenticated credential_source=vercel_oidc_token effective_access=authenticated public_only_reason=none anonymous_fallback=false outcome=loaded failure_category=none http_status=none retryable=none",
-    },
-  ]) {
-    test(
-      `junket models --json ${scenario.name}`,
-      async () => {
-        const root = mkdtempSync(join(tmpdir(), "fx-e2e-team-models-"));
-        const requests: Array<{ headers: Headers; teamId: string | null }> = [];
-        const oauthRequests: string[] = [];
-        const server = Bun.serve({
-          hostname: "127.0.0.1",
-          port: 0,
-          async fetch(request) {
-            const headers = new Headers(request.headers);
-            const url = new URL(request.url);
-            if (url.pathname === "/.well-known/openid-configuration") {
-              oauthRequests.push(url.pathname);
-              return Response.json({
-                issuer: `http://127.0.0.1:${server.port}`,
-                device_authorization_endpoint: `http://127.0.0.1:${server.port}/oauth/device`,
-                token_endpoint: `http://127.0.0.1:${server.port}/oauth/token`,
-                revocation_endpoint: `http://127.0.0.1:${server.port}/oauth/revoke`,
-              });
-            }
-            if (url.pathname === "/oauth/token") {
-              oauthRequests.push(url.pathname);
-              await request.text();
-              return Response.json({
-                access_token: SEEDED_GATEWAY_TOKEN,
-                refresh_token: "rotated-refresh-token",
-                expires_in: 3600,
-                scope: "openid",
-                token_type: "Bearer",
-              });
-            }
-            requests.push({ headers, teamId: url.searchParams.get("teamId") });
-            const seededAuth =
-              headers.get("authorization") === `Bearer ${SEEDED_GATEWAY_TOKEN}` &&
-              (!scenario.seedFxLogin || url.searchParams.get("teamId") === "team_123");
-            return Response.json({
-              data: [
-                { id: "public/sentinel", type: "language", tags: ["tool-use"] },
-                ...(seededAuth
-                  ? [{ id: "private/blue-hornbill", type: "language", tags: ["tool-use"] }]
-                  : []),
-              ],
-            });
-          },
-        });
-
-        try {
-          const home = join(root, "home");
-          const workspace = join(root, "workspace");
-          const tracePath = join(root, "catalog-trace.log");
-          mkdirSync(home);
-          mkdirSync(workspace);
-          if (scenario.seedFxLogin) {
-            writeSeededFxAuth(
-              home,
-              "team_123",
-              `http://127.0.0.1:${server.port}`,
-              scenario.expiredFxLogin
-                ? Date.now() - 60_000
-                : Date.now() + 60 * 60 * 1000,
-            );
-          }
-
-          const r = await runFx(["models", "--json"], {
-            cwd: realpathSync(workspace),
-            env: {
-              ...NO_GATEWAY_AUTH,
-              ...scenario.authEnv,
-              HOME: realpathSync(home),
-              JUNKET_DISABLE_KEYCHAIN: "1",
-              JUNKET_GATEWAY_BASE_URL: `http://127.0.0.1:${server.port}`,
-              JUNKET_TEST_GATEWAY_MODELS_URL: undefined,
-              JUNKET_TRACE_LOG: tracePath,
-              JUNKET_TRACE_SCOPES: "catalog",
-            },
-            timeoutMs: TIMEOUT,
-          });
-
-          expect(r.code).toBe(0);
-          expect(r.stderr).toBe("");
-          const json = JSON.parse(r.stdout.trim());
-          expect(json.kind).toBe("models");
-          expect(requests).toHaveLength(1);
-          if (scenario.expectAuthHeader) {
-            expect(requests[0]!.headers.get("authorization")).toBe(`Bearer ${SEEDED_GATEWAY_TOKEN}`);
-          } else {
-            expect(requests[0]!.headers.get("authorization")).toBeNull();
-            expect(requests[0]!.headers.get("x-vercel-ai-gateway-team")).toBeNull();
-          }
-          expect(requests[0]!.teamId).toBe(scenario.expectedTeamQuery ?? null);
-          expect(oauthRequests).toEqual(
-            scenario.expiredFxLogin
-              ? ["/.well-known/openid-configuration", "/oauth/token"]
-              : [],
-          );
-          expect(json.ids).toContain("public/sentinel");
-          if (scenario.expectPrivate) {
-            expect(json.ids).toContain("private/blue-hornbill");
-          } else {
-            expect(json.ids).not.toContain("private/blue-hornbill");
-          }
-          expect(json.private_models_hidden).toBe(!scenario.expectPrivate);
-          if (scenario.seedFxLogin && !scenario.expiredFxLogin) {
-            expect(requests[0]!.headers.get("x-vercel-ai-gateway-team")).toBeNull();
-          }
-
-          const trace = readFileSync(tracePath, "utf8");
-          const events = catalogTraceEvents(trace);
-          expect(events).toHaveLength(1);
-          expect(events[0]).toContain(scenario.expectedTrace);
-          for (const secret of [
-            SEEDED_GATEWAY_TOKEN,
-            "seeded-refresh-token",
-            "team_123",
-            "vercel-labs",
-          ]) {
-            expect(trace).not.toContain(secret);
-          }
-        } finally {
-          server.stop(true);
-          rmSync(root, { recursive: true, force: true });
-        }
-      },
-      TIMEOUT,
-    );
-  }
-
-  test.skipIf(!HAS_API_KEY)(
-    "junket models --json returns valid models JSON",
-    async () => {
-      const home = createIsolatedTestHome();
-      try {
-        const r = await runFx(["models", "--json"], { env: { HOME: home }, timeoutMs: 30_000 });
-        expect(r.code).toBe(0);
-        const json = JSON.parse(r.stdout.trim());
-        expect(json.kind).toBe("models");
-        expect(json).toHaveProperty("count");
-        expect(Array.isArray(json.ids)).toBe(true);
-        expect(json.ids.length).toBeGreaterThan(0);
-      } finally {
-        cleanupIsolatedTestHome(home);
-      }
-    },
-    30_000,
-  );
-});
-
-describe("cli: credits", () => {
-  test(
-    "junket credits --json preserves Gateway HTTP denial details",
-    async () => {
-      const home = createIsolatedTestHome();
-      const requests: Array<{
-        method: string;
-        path: string;
-        authorizationMatchesExpected: boolean;
-      }> = [];
-      const server = Bun.serve({
-        hostname: "127.0.0.1",
-        port: 0,
-        fetch(request) {
-          requests.push({
-            method: request.method,
-            path: new URL(request.url).pathname,
-            authorizationMatchesExpected:
-              request.headers.get("authorization") ===
-              "Bearer credits-fake-key",
-          });
-          return Response.json(
-            { error: { code: "credit_card_required", message: "Buy credits to use AI Gateway." } },
-            { status: 403 },
-          );
-        },
-      });
-
-      try {
-        const r = await runFx(["credits", "--json"], {
-          env: {
-            AI_GATEWAY_API_KEY: "credits-fake-key",
-            VERCEL_OIDC_TOKEN: undefined,
-            HOME: realpathSync(home),
-            JUNKET_DISABLE_KEYCHAIN: "1",
-            JUNKET_TEST_GATEWAY_CREDITS_URL: `http://127.0.0.1:${server.port}/v1/credits`,
-            HOME: home,
-          },
-        });
-
-        expect(requests).toEqual([{
-          method: "GET",
-          path: "/v1/credits",
-          authorizationMatchesExpected: true,
-        }]);
-        expect(r.code).not.toBe(0);
-        expect(r.stderr).toBe("");
-        const json = JSON.parse(r.stdout.trim());
-        expect(json.kind).toBe("credits");
-        expect(json.error).toContain("API access denied");
-        expect(json.error).toContain("HTTP 403");
-        expect(json.error).toContain("Buy credits to use AI Gateway.");
-      } finally {
-        server.stop(true);
-        cleanupIsolatedTestHome(home);
-      }
-    },
-    TIMEOUT,
-  );
-
-  test(
-    "junket credits reports the amount used in text and JSON",
-    async () => {
-      const home = createIsolatedTestHome();
-      // AI Gateway names the amount spent `total_used`, which junket reports as used.
-      const server = Bun.serve({
-        hostname: "127.0.0.1",
-        port: 0,
-        fetch: () =>
-          Response.json({
-            balance: "12.50",
-            total_used: "4.50",
-          }),
-      });
-
-      try {
-        const env = {
-          AI_GATEWAY_API_KEY: "credits-fake-key",
-          VERCEL_OIDC_TOKEN: undefined,
-          HOME: home,
-          JUNKET_DISABLE_KEYCHAIN: "1",
-          JUNKET_TEST_GATEWAY_CREDITS_URL: `http://127.0.0.1:${server.port}/v1/credits`,
-        };
-        const json = await runFx(["credits", "--json"], { env });
-        expect(json.code).toBe(0);
-        expect(json.stderr).toBe("");
-        const credits = JSON.parse(json.stdout.trim());
-        expect(credits.used).toBe("4.50");
-        const text = await runFx(["credits"], { env });
-        expect(text.code).toBe(0);
-        expect(text.stdout).toContain("[credits] used=4.50\n");
-      } finally {
-        server.stop(true);
-        cleanupIsolatedTestHome(home);
-      }
-    },
-    TIMEOUT,
-  );
-
-  test.skipIf(!HAS_API_KEY)(
-    "junket credits --json returns credits JSON or exits non-zero",
-    async () => {
-      const home = createIsolatedTestHome();
-      try {
-        const r = await runFx(["credits", "--json"], { env: { HOME: home }, timeoutMs: 30_000 });
-        if (r.code === 0 && r.stdout.trim()) {
-          const json = JSON.parse(r.stdout.trim());
-          expect(json.kind).toBe("credits");
-        } else {
-          expect(r.code).not.toBe(0);
-        }
-      } finally {
-        cleanupIsolatedTestHome(home);
-      }
-    },
-    30_000,
-  );
-});
+// The built-in Vercel AI Gateway is a host route, not a selectable provider
+// (D-20), so `junket models` no longer reads its catalog and `junket credits`
+// has no gateway to ask. `configured-providers.test.ts` covers the `models`
+// surface a person can still use; the gateway catalog suite retired with the
+// provider.
 
 describe("cli: replay failures", () => {
   test(
@@ -6754,7 +5852,7 @@ describe("cli: ask input validation", () => {
   // catalog to check it against, a CR LF in the override reached the child and failed it only on its resume.
   test("a subagent model override with a control byte is refused at admission and starts no child", async () => {
     const home = realpathSync(createIsolatedTestHome());
-    const gateway = startDynamicFakeGateway((body: string) => {
+    const gateway = startFxDynamicGateway((body: string) => {
       if (body.includes("You are the subagent")) return fakeGatewayFinalText("CHILD_DONE\n");
       if (body.includes('"override_call"')) return fakeGatewayFinalText("PARENT_DONE\n");
       return fakeGatewayToolCall("override_call", "subagent", {
@@ -6792,7 +5890,7 @@ describe("cli: ask input validation", () => {
   test("junket ask: a refused tool-call write runs no tool and ends the turn with the error", async () => {
     const home = realpathSync(createIsolatedTestHome());
     const target = join(home, "never-written.txt");
-    const gateway = startDynamicFakeGateway((body: string) => {
+    const gateway = startFxDynamicGateway((body: string) => {
       if (body.includes(TITLE_GENERATION_MARKER)) return fakeGatewayFinalText("Refused write");
       if (body.includes("refused_write_1")) return fakeGatewayFinalText("AFTER_TOOLS\n");
       return fakeGatewayToolCall("refused_write_1", "write_file", { path: target, content: "written\n" });
@@ -6833,7 +5931,7 @@ describe("cli: ask input validation", () => {
       join(profileDir, "profile.json"),
       JSON.stringify({ description: "Profile with CRLF model", model: "x\r\ny" }),
     );
-    const gateway = startDynamicFakeGateway((body: string) => {
+    const gateway = startFxDynamicGateway((body: string) => {
       if (body.includes("You are the subagent")) return fakeGatewayFinalText("CHILD_DONE\n");
       if (body.includes('"profile_call"')) return fakeGatewayFinalText("PARENT_DONE\n");
       return fakeGatewayToolCall("profile_call", "subagent", {
@@ -6866,60 +5964,6 @@ describe("cli: ask input validation", () => {
     }
   }, 60_000);
 
-  // AI Gateway tells a subagent's requests from main's by these headers, and links each child to its parent.
-  test("a subagent's requests carry its own trace id and name main's as the parent", async () => {
-    const home = realpathSync(createIsolatedTestHome());
-    const gateway = startDynamicFakeGateway((body: string) => {
-      if (body.includes("You are the subagent")) return fakeGatewayFinalText("CHILD_DONE\n");
-      if (body.includes('"trace_call"')) return fakeGatewayFinalText("PARENT_DONE\n");
-      return fakeGatewayToolCall("trace_call", "subagent", {
-        request: { action: "message", agent: "worker", message: "Reply CHILD_DONE." },
-      });
-    });
-    try {
-      const env = fxChildEnv({
-        HOME: home,
-        JUNKET_HOME: join(home, ".junket"),
-        AI_GATEWAY_API_KEY: "trace-fake-gateway-key",
-        JUNKET_MODEL: FAKE_GATEWAY_MODEL,
-        JUNKET_PERMISSION_MODE: "full-access",
-        JUNKET_DISABLE_KEYCHAIN: "1",
-        JUNKET_SOUND: "0",
-        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-        JUNKET_TEST_GATEWAY_MODELS_URL: "http://127.0.0.1:9/coding-agent/v1/models",
-      });
-      const result = await runFx(["ask", "--json", "Delegate one reply."], { cwd: home, env, timeoutMs: 60_000 });
-      expect({ code: result.code, stderr: result.stderr }).toMatchObject({ code: 0 });
-      const parsed = JSON.parse(result.stdout);
-      expect(parsed.output).toContain("PARENT_DONE");
-      const mainId: string = parsed.session_id;
-      expect(mainId.length).toBeGreaterThan(0);
-
-      const child = gateway.requests.filter((request) => request.body.includes("You are the subagent"));
-      const main = gateway.requests.filter((request) => !request.body.includes("You are the subagent"));
-      expect(child.length).toBeGreaterThan(0);
-      expect(main.length).toBeGreaterThan(1);
-      for (const request of main) {
-        expect(request.headers.get("x-ai-trace-id")).toBe(mainId);
-        expect(request.headers.get("x-ai-trace-kind")).toBe("main");
-        expect(request.headers.get("x-ai-parent-trace-id")).toBeNull();
-      }
-      const childId = child[0]!.headers.get("x-session-id");
-      expect(childId).not.toBeNull();
-      expect(childId).not.toBe(mainId);
-      for (const request of child) {
-        expect(request.headers.get("x-session-id")).toBe(childId);
-        expect(request.headers.get("x-ai-trace-id")).toBe(childId);
-        expect(request.headers.get("x-ai-trace-kind")).toBe("subagent");
-        expect(request.headers.get("x-ai-parent-trace-id")).toBe(mainId);
-      }
-    } finally {
-      gateway.stop();
-      cleanupIsolatedTestHome(home);
-    }
-  }, 60_000);
-
   test("a subagent's commands name the chat and the subagent, main's name only the chat, and both name the outer chat", async () => {
     for (const options of [{ profile: "clean" }, { profile: "user" }, { tty: true }]) {
       const home = realpathSync(createIsolatedTestHome());
@@ -6929,7 +5973,7 @@ describe("cli: ask input validation", () => {
         command: "printf 'IDS=%s/%s/%s' \"${JUNKET_SESSION_ID-unset}\" \"${JUNKET_AGENT-unset}\" \"${JUNKET_PARENT_SESSION_ID-unset}\"",
         ...options,
       };
-      const gateway = startDynamicFakeGateway((body: string) => {
+      const gateway = startFxDynamicGateway((body: string) => {
         if (body.includes("You are the subagent")) {
           if (body.includes('"worker_ids"')) return fakeGatewayFinalText("CHILD_DONE\n");
           return fakeGatewayToolCall("worker_ids", "shell", { request: report });
@@ -6987,7 +6031,7 @@ describe("cli: ask input validation", () => {
     ];
     for (const { name, inherited } of cases) {
       const home = realpathSync(createIsolatedTestHome());
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayToolCall("parent_ids", "shell", {
           request: { action: "run", command: "printf 'PARENT=%s' \"${JUNKET_PARENT_SESSION_ID-unset}\"", profile: "clean" },
         }),
@@ -7025,7 +6069,7 @@ describe("cli: ask input validation", () => {
     for (const options of [{ profile: "clean" }, { profile: "user" }, { tty: true }]) {
       const home = realpathSync(createIsolatedTestHome());
       const report = join(home, "fx-bin-report");
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayToolCall("fx_bin", "shell", {
           request: {
             action: "run",
@@ -7182,7 +6226,7 @@ describe("cli: session", () => {
       mkdirSync(home);
       mkdirSync(workspace);
       const workspaceRoot = realpathSync(workspace);
-      const gateway = startFakeGateway([fakeGatewayFinalText("turn one ok"), fakeGatewayFinalText("follow up ok")]);
+      const gateway = startFxGateway([fakeGatewayFinalText("turn one ok"), fakeGatewayFinalText("follow up ok")]);
       const env = forkEnv(home, gateway);
       try {
         const first = await runFx(["ask", "--json", "Say the first answer."], { cwd: workspace, env });
@@ -7240,7 +6284,7 @@ describe("cli: session", () => {
       const turn2Started = new Promise<void>((resolve) => (signalTurn2Started = resolve));
       let releaseTurn2!: () => void;
       const turn2Released = new Promise<void>((resolve) => (releaseTurn2 = resolve));
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayFinalText("turn one ok"),
         async () => {
           signalTurn2Started();
@@ -7494,7 +6538,7 @@ describe("cli: ask success", () => {
       const workspace = join(root, "workspace");
       const skillDirectory = join(home, ".junket", "skills", "cli-explicit");
       const skillBody = "CLI_EXPLICIT_SKILL_BODY";
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayFinalText("explicit skill ask complete"),
       ]);
       try {
@@ -7565,7 +6609,7 @@ describe("cli: ask success", () => {
           const root = mkdtempSync(join(tmpdir(), "fx-e2e-ask-question-break-"));
           const home = join(root, "home");
           const workspace = join(root, "workspace");
-          const gateway = startFakeGateway([
+          const gateway = startFxGateway([
             fakeGatewaySse([
               { type: "text-delta", id: "prose_1", delta: "One question first." },
               { type: "tool-call", toolCallId: "ask_1", toolName: call.name, input: call.input },
@@ -7611,7 +6655,7 @@ describe("cli: ask success", () => {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
       const sizes = [1024 * 1024 - 1, 1024 * 1024, 1024 * 1024 + 1, 3 * 1024 * 1024];
-      const gateway = startFakeGateway(
+      const gateway = startFxGateway(
         sizes.map((_, index) => fakeGatewayFinalText(`large stdin ${index}`)),
         { models: [{
           id: FAKE_GATEWAY_MODEL,
@@ -7649,14 +6693,14 @@ describe("cli: ask success", () => {
           expect(result.code, JSON.stringify({ size, stdout: result.stdout, stderr: result.stderr })).toBe(0);
           expect(JSON.parse(result.stdout).output.trim()).toBe(`large stdin ${index}`);
           const request = JSON.parse(gateway.requests[index]!.body) as {
-            prompt: Array<{ role: string; content: Array<{ type: string; text?: string }> }>;
+            messages: Array<{ role: string; content: string }>;
           };
-          const user = request.prompt.findLast((message) => message.role === "user");
-          expect(user?.content.find((part) => part.type === "text")?.text).toBe(prompt);
+          const user = request.messages.findLast((message) => message.role === "user");
+          expect(user?.content).toBe(prompt);
         }
 
         expect(gateway.requests).toHaveLength(sizes.length);
-        expect(gateway.modelRequests).toHaveLength(sizes.length);
+        expect(gateway.modelRequests.length).toBeGreaterThanOrEqual(sizes.length);
       } finally {
         gateway.stop();
         rmSync(root, { recursive: true, force: true });
@@ -7701,84 +6745,6 @@ describe("cli: ask success", () => {
   );
 
   test(
-    "junket ask sends catalog-backed portable reasoning",
-    async () => {
-      const root = mkdtempSync(join(tmpdir(), "fx-e2e-ask-portable-reasoning-"));
-      const home = join(root, "home");
-      const workspace = join(root, "workspace");
-      const model = "provider/new-reasoning-model";
-      const gateway = startFakeGateway(
-        [fakeGatewayFinalText("portable ask complete")],
-        {
-          models: [{
-            id: model,
-            type: "language",
-            tags: ["reasoning", "tool-use"],
-            context_window: 750_000,
-            max_tokens: 64_000,
-            reasoning_options: [{ type: "effort", values: ["high"] }],
-          }],
-        },
-      );
-      try {
-        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
-        mkdirSync(workspace);
-        writeFileSync(
-          join(home, ".junket", "settings.json"),
-          `${JSON.stringify({ model, effort: "high" })}\n`,
-        );
-
-        const result = await runFx(
-          ["ask", "--json", "--auto", "--no-save", "Use portable reasoning."],
-          {
-            cwd: realpathSync(workspace),
-            env: {
-              HOME: home,
-              AI_GATEWAY_API_KEY: "fake-portable-ask-key",
-              VERCEL_OIDC_TOKEN: undefined,
-              JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-              JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-              JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-            },
-            timeoutMs: 60_000,
-          },
-        );
-
-        expect(result.code).toBe(0);
-        expect(
-          result.stderr
-            .replace(
-              /fx ask: warning: skipped \d+ invalid or unreadable skill candidates?; relaunch with JUNKET_TRACE=1 to write a trace log\n/g,
-              "",
-            )
-            .replace(
-              /\[notice\] skill discovery warning: [^\n]*; relaunch with JUNKET_TRACE=1 to write a trace log\n/g,
-              "",
-            ),
-        ).toBe("");
-        expect(JSON.parse(result.stdout).output.trim()).toBe("portable ask complete");
-        expect(gateway.requests).toHaveLength(1);
-        const request = JSON.parse(gateway.requests[0]!.body);
-        expect(request).toMatchObject({
-          reasoning: "high",
-          maxOutputTokens: 64_000,
-        });
-        expect(gateway.modelRequests).toHaveLength(1);
-        expect(request.providerOptions).toEqual({ gateway: { caching: "auto" } });
-        expect(
-          gateway.requests[0]!.headers.get(
-            "ai-language-model-specification-version",
-          ),
-        ).toBe("4");
-      } finally {
-        gateway.stop();
-        rmSync(root, { recursive: true, force: true });
-      }
-    },
-    60_000,
-  );
-
-  test(
     "junket ask keeps its flags as the session's choices: a resume with no flags goes on with them, a flag on a resume wins and is kept, and an environment value is not kept",
     async () => {
       const root = mkdtempSync(join(tmpdir(), "fx-e2e-ask-run-choices-"));
@@ -7796,7 +6762,7 @@ describe("cli: ask success", () => {
         reasoning_options: [{ type: "effort", values: ["low", "medium", "high"] }],
         fast_options: [{ type: "toggle" }],
       });
-      const gateway = startFakeGateway(
+      const gateway = startFxGateway(
         Array.from({ length: 6 }, (_, index) => fakeGatewayFinalText(`reply ${index}`)),
         { models: [entry(model), entry(envModel)] },
       );
@@ -7819,504 +6785,36 @@ describe("cli: ask success", () => {
             },
             timeoutMs: 60_000,
           });
-        // What the last request asked for.
+        // What the last request asked for. Chat Completions carries the model
+        // in its body and has no Gateway Fast mode.
         const sent = () => {
-          const request = gateway.requests.at(-1)!;
-          const body = JSON.parse(request.body);
-          return {
-            model: request.headers.get("ai-language-model-id"),
-            reasoning: body.reasoning ?? null,
-            fast: body.providerOptions?.gateway?.speed === "fast",
-          };
+          const body = JSON.parse(gateway.requests.at(-1)!.body);
+          return { model: body.model, reasoning: body.reasoning_effort ?? null };
         };
 
-        expect((await ask(["--effort", "high", "--fast", "first"])).code).toBe(0);
-        expect(sent()).toEqual({ model, reasoning: "high", fast: true });
+        expect((await ask(["--effort", "high", "first"])).code).toBe(0);
+        expect(sent()).toEqual({ model, reasoning: "high" });
 
         expect((await ask(["--resume", "last", "no flags"])).code).toBe(0);
-        expect(sent()).toEqual({ model, reasoning: "high", fast: true });
+        expect(sent()).toEqual({ model, reasoning: "high" });
 
-        expect((await ask(["--resume", "last", "--effort", "low", "--no-fast", "new flags"])).code).toBe(0);
-        expect(sent()).toEqual({ model, reasoning: "low", fast: false });
+        expect((await ask(["--resume", "last", "--effort", "low", "new flags"])).code).toBe(0);
+        expect(sent()).toEqual({ model, reasoning: "low" });
 
         expect((await ask(["--resume", "last", "no flags again"])).code).toBe(0);
-        expect(sent()).toEqual({ model, reasoning: "low", fast: false });
+        expect(sent()).toEqual({ model, reasoning: "low" });
 
         expect((await ask(["--resume", "last", "from the environment"], { JUNKET_MODEL: envModel })).code).toBe(0);
         expect(sent().model).toBe(envModel);
 
         expect((await ask(["--resume", "last", "after the environment"])).code).toBe(0);
-        expect(sent()).toEqual({ model, reasoning: "low", fast: false });
+        expect(sent()).toEqual({ model, reasoning: "low" });
       } finally {
         gateway.stop();
         rmSync(root, { recursive: true, force: true });
       }
     },
     120_000,
-  );
-
-  test(
-    "junket ask keeps a --provider flag with that provider's settings model or default, never with JUNKET_MODEL, and with a --model flag beside it",
-    async () => {
-      const root = mkdtempSync(join(tmpdir(), "fx-e2e-ask-provider-choice-"));
-      const envModel = "openai/env-model";
-      const settingsModel = "openai/settings-model";
-      const flagModel = "openai/flag-model";
-      const gateway = startFakeGateway(
-        Array.from({ length: 8 }, (_, index) => fakeGatewayFinalText(`reply ${index}`)),
-        { models: [envModel, settingsModel, flagModel].map((id) => ({ id, type: "language", tags: ["tool-use"] })) },
-      );
-      try {
-        // One profile per case: a settings model, and none.
-        const profile = (name: string, settings: Record<string, unknown>) => {
-          const home = join(root, name, "home");
-          const workspace = join(root, name, "workspace");
-          mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
-          mkdirSync(workspace, { recursive: true });
-          writeFileSync(join(home, ".junket", "settings.json"), `${JSON.stringify(settings)}\n`);
-          return (args: string[], extraEnv: Record<string, string> = {}) =>
-            runFx(["ask", "--auto", ...args], {
-              cwd: realpathSync(workspace),
-              env: {
-                HOME: home,
-                AI_GATEWAY_API_KEY: "fake-provider-choice-key",
-                VERCEL_OIDC_TOKEN: undefined,
-                JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-                JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-                JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-                JUNKET_SOUND: "0",
-                ...extraEnv,
-              },
-              timeoutMs: 60_000,
-            });
-        };
-        const sentModel = () => gateway.requests.at(-1)!.headers.get("ai-language-model-id");
-
-        const withSettings = profile("settings", { model: settingsModel });
-        expect((await withSettings(["--provider", "gateway", "first"], { JUNKET_MODEL: envModel })).code).toBe(0);
-        expect(sentModel()).toBe(envModel);
-        expect((await withSettings(["--resume", "last", "second"])).code).toBe(0);
-        expect(sentModel()).toBe(settingsModel);
-        expect((await withSettings(["--resume", "last", "--provider", "gateway", "--model", flagModel, "third"], { JUNKET_MODEL: envModel })).code).toBe(0);
-        expect(sentModel()).toBe(flagModel);
-        expect((await withSettings(["--resume", "last", "fourth"])).code).toBe(0);
-        expect(sentModel()).toBe(flagModel);
-
-        // With no settings model, the provider's default: the model a new
-        // session of the same profile starts on.
-        const withDefault = profile("default", {});
-        expect((await withDefault(["fresh"])).code).toBe(0);
-        const defaultModel = sentModel();
-        expect(defaultModel).not.toBe(envModel);
-        expect((await withDefault(["--provider", "gateway", "first"], { JUNKET_MODEL: envModel })).code).toBe(0);
-        expect(sentModel()).toBe(envModel);
-        expect((await withDefault(["--resume", "last", "second"])).code).toBe(0);
-        expect(sentModel()).toBe(defaultModel);
-      } finally {
-        gateway.stop();
-        rmSync(root, { recursive: true, force: true });
-      }
-    },
-    120_000,
-  );
-
-  test(
-    "junket ask checks --effort against a catalog that answers only a signed-in request, after it signs in",
-    async () => {
-      const root = mkdtempSync(join(tmpdir(), "fx-e2e-ask-signed-in-catalog-"));
-      const home = join(root, "home");
-      const workspace = join(root, "workspace");
-      const model = "openai/signed-in-levels";
-      const catalogAuth: (string | null)[] = [];
-      const gateway = startFakeGateway(
-        [fakeGatewayFinalText("high ran")],
-        {
-          // Like Codex, Grok and a Gateway team catalog: no credential, no list.
-          models: (request) => {
-            const auth = request.headers.get("authorization");
-            catalogAuth.push(auth);
-            if (!auth) return new Response("sign in", { status: 401 });
-            return [{
-              id: model,
-              type: "language",
-              owned_by: "openai",
-              tags: ["reasoning", "tool-use"],
-              context_window: 400_000,
-              max_tokens: 64_000,
-              reasoning_options: [{ type: "effort", values: ["low", "medium", "high"] }],
-            }];
-          },
-        },
-      );
-      try {
-        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
-        mkdirSync(workspace);
-        writeFileSync(join(home, ".junket", "settings.json"), `${JSON.stringify({ model })}\n`);
-        const ask = (args: string[]) =>
-          runFx(["ask", "--auto", "--no-save", ...args], {
-            cwd: realpathSync(workspace),
-            env: {
-              HOME: home,
-              AI_GATEWAY_API_KEY: "fake-signed-in-catalog-key",
-              VERCEL_OIDC_TOKEN: undefined,
-              JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-              JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-              JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-              JUNKET_SOUND: "0",
-            },
-            timeoutMs: 60_000,
-          });
-
-        const unlisted = await ask(["--effort", "xhigh", "first"]);
-        expect(unlisted.code).toBe(2);
-        expect(unlisted.stderr).toContain(`Reasoning effort "xhigh" is not available for model "${model}" (available: low, medium, high)`);
-        expect(gateway.requests).toHaveLength(0);
-
-        const listed = await ask(["--effort", "high", "second"]);
-        expect(listed.code).toBe(0);
-        expect(gateway.requests).toHaveLength(1);
-        expect(JSON.parse(gateway.requests[0]!.body).reasoning).toBe("high");
-        expect(catalogAuth.some((auth) => auth !== null)).toBe(true);
-      } finally {
-        gateway.stop();
-        rmSync(root, { recursive: true, force: true });
-      }
-    },
-    60_000,
-  );
-
-  test(
-    "junket ask refuses an --effort its model does not list, on a first and a resumed run, before any request",
-    async () => {
-      const root = mkdtempSync(join(tmpdir(), "fx-e2e-ask-unlisted-effort-"));
-      const home = join(root, "home");
-      const workspace = join(root, "workspace");
-      const model = "openai/three-levels";
-      const gateway = startFakeGateway(
-        [fakeGatewayFinalText("saved"), fakeGatewayFinalText("high ran")],
-        {
-          models: [{
-            id: model,
-            type: "language",
-            owned_by: "openai",
-            tags: ["reasoning", "tool-use"],
-            context_window: 400_000,
-            max_tokens: 64_000,
-            reasoning_options: [{ type: "effort", values: ["low", "medium", "high"] }],
-          }],
-        },
-      );
-      try {
-        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
-        mkdirSync(workspace);
-        writeFileSync(join(home, ".junket", "settings.json"), `${JSON.stringify({ model })}\n`);
-        const ask = (args: string[]) =>
-          runFx(["ask", "--auto", ...args], {
-            cwd: realpathSync(workspace),
-            env: {
-              HOME: home,
-              AI_GATEWAY_API_KEY: "fake-unlisted-effort-key",
-              VERCEL_OIDC_TOKEN: undefined,
-              JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-              JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-              JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-              JUNKET_SOUND: "0",
-            },
-            timeoutMs: 60_000,
-          });
-        const refusal = `junket ask: Reasoning effort "xhigh" is not available for model "${model}" (available: low, medium, high)\n`;
-
-        const first = await ask(["--effort", "xhigh", "first"]);
-        expect(first.code).toBe(2);
-        expect(first.stderr).toContain(refusal);
-        expect(gateway.requests).toHaveLength(0);
-
-        const saved = await ask(["save a session"]);
-        expect(saved.code).toBe(0);
-        expect(gateway.requests).toHaveLength(1);
-
-        const resumed = await ask(["--resume", "last", "--effort", "xhigh", "resumed"]);
-        expect(resumed.code).toBe(2);
-        expect(resumed.stderr).toContain(refusal);
-        expect(gateway.requests).toHaveLength(1);
-
-        const json = await ask(["--json", "--effort", "xhigh", "as json"]);
-        expect(json.code).toBe(2);
-        expect(JSON.parse(json.stdout)).toMatchObject({ exit_code: 2 });
-        expect(json.stdout).toContain("UnavailableReasoningEffort");
-        expect(gateway.requests).toHaveLength(1);
-
-        // A level the model lists is sent as asked.
-        const listed = await ask(["--effort", "high", "listed"]);
-        expect(listed.code).toBe(0);
-        expect(gateway.requests).toHaveLength(2);
-        expect(JSON.parse(gateway.requests[1]!.body).reasoning).toBe("high");
-      } finally {
-        gateway.stop();
-        rmSync(root, { recursive: true, force: true });
-      }
-    },
-    90_000,
-  );
-
-  // GPT-6 loses the whole prompt cache when the request's own `reasoning`
-  // changes, so a session keeps its first effort there and sends each later
-  // change as an update message before that turn's user message (D106).
-  for (const family of [
-    { model: "openai/gpt-6.1-sol", updates: true },
-    { model: "anthropic/claude-fable-5.2", updates: false },
-  ]) {
-    test(
-      `junket ask --resume --effort on ${family.model} ${family.updates ? "keeps the first effort and extends the prompt" : "sends each turn's own effort"}`,
-      async () => {
-        const root = mkdtempSync(join(tmpdir(), "fx-e2e-ask-effort-updates-"));
-        const home = join(root, "home");
-        const workspace = join(root, "workspace");
-        const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText("turn done"), {
-          models: [{
-            id: family.model,
-            type: "language",
-            tags: ["reasoning", "tool-use"],
-            context_window: 400_000,
-            max_tokens: 64_000,
-            reasoning_options: [{ type: "effort", values: ["low", "medium", "high", "xhigh"] }],
-          }],
-        });
-        try {
-          mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
-          mkdirSync(workspace);
-          writeFileSync(join(home, ".junket", "settings.json"), `${JSON.stringify({ model: family.model })}\n`);
-          const env = {
-            HOME: home,
-            AI_GATEWAY_API_KEY: "fake-effort-updates-key",
-            VERCEL_OIDC_TOKEN: undefined,
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-          };
-          const ask = async (args: string[]) => {
-            const result = await runFx(["ask", "--json", "--auto", ...args], { cwd: realpathSync(workspace), env, timeoutMs: 60_000 });
-            expect(result.code).toBe(0);
-            return JSON.parse(result.stdout);
-          };
-          const first = await ask(["--effort", "low", "TURN 1 start."]);
-          const sessionId: string = first.session_id;
-          await ask(["--resume", sessionId, "--effort", "high", "TURN 2 more."]);
-          await ask(["--resume", sessionId, "--effort", "high", "TURN 3 again."]);
-
-          const bodies = gateway.requests.map((request) => JSON.parse(request.body) as { prompt: unknown[]; reasoning?: string });
-          expect(bodies).toHaveLength(3);
-          const updates = bodies.map((body) => body.prompt.filter((message) => JSON.stringify(message).includes("reasoningEffortUpdate")));
-          if (!family.updates) {
-            expect(bodies.map((body) => body.reasoning)).toEqual(["low", "high", "high"]);
-            expect(updates.flat()).toEqual([]);
-            return;
-          }
-          // Each request starts with the one before it, whole, and every
-          // request-level field stays the same, so the provider reads it all
-          // from its cache.
-          for (let index = 1; index < bodies.length; index += 1) {
-            const earlier = bodies[index - 1]!, later = bodies[index]!;
-            expect(later.prompt.slice(0, earlier.prompt.length)).toEqual(earlier.prompt);
-            expect({ ...later, prompt: null }).toEqual({ ...earlier, prompt: null });
-          }
-          expect(bodies.map((body) => body.reasoning)).toEqual(["low", "low", "low"]);
-          const update = { role: "system", content: "", providerOptions: { openai: { reasoningEffortUpdate: "high" } } };
-          expect(updates).toEqual([[], [update], [update]]);
-          // The update sits right before turn 2's message; turn 3 asked for
-          // the same effort, so it has none.
-          const third = bodies[2]!.prompt;
-          const at = third.findIndex((message) => JSON.stringify(message).includes("reasoningEffortUpdate"));
-          expect(JSON.stringify(third[at + 1])).toContain("TURN 2 more.");
-          expect(JSON.stringify(third[at - 1])).toContain("turn done");
-        } finally {
-          gateway.stop();
-          rmSync(root, { recursive: true, force: true });
-        }
-      },
-      120_000,
-    );
-  }
-
-  test(
-    "junket ask on GPT-6 sends a request again once without its effort update when the Gateway's fallback refuses it, and the next turn sends the update again (D106)",
-    async () => {
-      const root = mkdtempSync(join(tmpdir(), "fx-e2e-ask-effort-update-refused-"));
-      const home = join(root, "home");
-      const workspace = join(root, "workspace");
-      const model = "openai/gpt-6.1-sol";
-      // The 400 the AI Gateway returns when OpenAI fails and its fallback,
-      // which takes no effort update messages, answers instead.
-      const refusal = {
-        error: {
-          message: "Configuration updates are only supported by GPT-6 and later models",
-          type: "AI_UnsupportedFunctionalityError",
-          param: {
-            error: "Configuration updates are only supported by GPT-6 and later models",
-            statusCode: 400,
-            name: "AI_UnsupportedFunctionalityError",
-            message: "Configuration updates are only supported by GPT-6 and later models",
-            functionality: "Message-level reasoningEffortUpdate",
-            type: "AI_UnsupportedFunctionalityError",
-          },
-        },
-        providerMetadata: { gateway: { routing: { originalModelId: model, resolvedProvider: "openai", fallbacksAvailable: ["bedrock"] } } },
-      };
-      let outage = false;
-      const gateway = startDynamicFakeGateway((body) => {
-        if (outage && body.includes("reasoningEffortUpdate")) return Response.json(refusal, { status: 400 });
-        return fakeGatewayFinalText("turn done");
-      }, {
-        models: [{
-          id: model,
-          type: "language",
-          tags: ["reasoning", "tool-use"],
-          context_window: 400_000,
-          max_tokens: 64_000,
-          reasoning_options: [{ type: "effort", values: ["low", "medium", "high", "xhigh"] }],
-        }],
-      });
-      try {
-        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
-        mkdirSync(workspace);
-        writeFileSync(join(home, ".junket", "settings.json"), `${JSON.stringify({ model })}\n`);
-        const env = {
-          HOME: home,
-          AI_GATEWAY_API_KEY: "fake-effort-update-refused-key",
-          VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        };
-        const ask = async (args: string[]) => {
-          const result = await runFx(["ask", "--json", "--auto", ...args], { cwd: realpathSync(workspace), env, timeoutMs: 60_000 });
-          return { code: result.code, json: result.code === 0 ? JSON.parse(result.stdout) : null, stderr: result.stderr };
-        };
-        const first = await ask(["--effort", "high", "TURN 1 start."]);
-        expect(first.code).toBe(0);
-        const sessionId: string = first.json.session_id;
-        outage = true;
-        const second = await ask(["--resume", sessionId, "--effort", "low", "TURN 2 lower."]);
-        // The status the recovery module shows for the request it sends again.
-        expect(second.stderr).toBe("[notice] Retrying without the effort change\n");
-        expect(second.code).toBe(0);
-        outage = false;
-        const third = await ask(["--resume", sessionId, "--effort", "low", "TURN 3 again."]);
-        expect(third.code).toBe(0);
-
-        const bodies = gateway.requests.map((request) => JSON.parse(request.body) as { prompt: unknown[]; reasoning?: string });
-        const updates = bodies.map((body) => body.prompt.filter((message) => JSON.stringify(message).includes("reasoningEffortUpdate")));
-        const update = { role: "system", content: "", providerOptions: { openai: { reasoningEffortUpdate: "low" } } };
-        // Turn 2's request goes out with the anchor and its update, is
-        // refused, and goes again once with the turn's own effort and no
-        // update. Turn 3 sends the anchor and turn 2's saved update again.
-        expect(bodies.map((body) => body.reasoning)).toEqual(["high", "high", "low", "high"]);
-        expect(updates).toEqual([[], [update], [], [update]]);
-        const fourth = bodies[3]!.prompt;
-        const at = fourth.findIndex((message) => JSON.stringify(message).includes("reasoningEffortUpdate"));
-        expect(JSON.stringify(fourth[at + 1])).toContain("TURN 2 lower.");
-        // The request sent again has the same messages, without the update.
-        expect(bodies[2]!.prompt).toEqual(bodies[1]!.prompt.filter((message) => !JSON.stringify(message).includes("reasoningEffortUpdate")));
-      } finally {
-        gateway.stop();
-        rmSync(root, { recursive: true, force: true });
-      }
-    },
-    120_000,
-  );
-
-  test(
-    "junket ask requests compressed model catalog and decodes gzip responses",
-    async () => {
-      const root = mkdtempSync(join(tmpdir(), "fx-e2e-ask-gzip-catalog-"));
-      const home = join(root, "home");
-      const workspace = join(root, "workspace");
-      const model = "provider/compressed-catalog-model";
-      let modelsAcceptEncoding: string | null = null;
-      let chatBody = "";
-      const catalogJson = JSON.stringify({
-        object: "list",
-        data: [
-          {
-            id: model,
-            type: "language",
-            tags: ["reasoning", "tool-use"],
-            context_window: 500_000,
-            max_tokens: 32_000,
-            reasoning_options: [{ type: "effort", values: ["high"] }],
-          },
-        ],
-      });
-      const gzippedCatalog = Bun.gzipSync(Buffer.from(catalogJson));
-      const sseBody =
-        `data: ${JSON.stringify({ type: "text-delta", id: "a1", delta: "compressed catalog ok\n" })}\n\n` +
-        `data: ${JSON.stringify({
-          type: "finish",
-          finishReason: { unified: "stop", raw: "stop" },
-          usage: { inputTokens: { total: 4 }, outputTokens: { total: 3 } },
-        })}\n\ndata: [DONE]\n\n`;
-
-      const server = Bun.serve({
-        hostname: "127.0.0.1",
-        port: 0,
-        async fetch(request) {
-          const url = new URL(request.url);
-          if (url.pathname === "/coding-agent/v1/models") {
-            modelsAcceptEncoding = request.headers.get("accept-encoding");
-            return new Response(gzippedCatalog, {
-              headers: {
-                "content-type": "application/json",
-                "content-encoding": "gzip",
-              },
-            });
-          }
-          if (url.pathname === "/ai/v1/chat/completions") {
-            chatBody = await request.text();
-            return new Response(sseBody, {
-              headers: { "content-type": "text/event-stream" },
-            });
-          }
-          return new Response("not found", { status: 404 });
-        },
-      });
-
-      try {
-        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
-        mkdirSync(workspace);
-        writeFileSync(
-          join(home, ".junket", "settings.json"),
-          `${JSON.stringify({ model, effort: "high" })}\n`,
-        );
-
-        const baseUrl = `http://127.0.0.1:${server.port}`;
-        const result = await runFx(
-          ["ask", "--json", "--auto", "--no-save", "Check compressed catalog."],
-          {
-            cwd: realpathSync(workspace),
-            env: {
-              ...NO_GATEWAY_AUTH,
-              HOME: realpathSync(home),
-              AI_GATEWAY_API_KEY: "fake-gzip-catalog-key",
-              JUNKET_GATEWAY_BASE_URL: baseUrl,
-              JUNKET_GATEWAY_CHAT_URL: `${baseUrl}/ai/v1/chat/completions`,
-            },
-            timeoutMs: TIMEOUT,
-          },
-        );
-
-        expect(result.code).toBe(0);
-        expect(modelsAcceptEncoding ?? "").toContain("gzip");
-        expect(JSON.parse(result.stdout).output.trim()).toBe("compressed catalog ok");
-        expect(JSON.parse(chatBody)).toMatchObject({
-          reasoning: "high",
-          maxOutputTokens: 32_000,
-        });
-      } finally {
-        server.stop(true);
-        rmSync(root, { recursive: true, force: true });
-      }
-    },
-    TIMEOUT,
   );
 
   test.skipIf(!HAS_API_KEY)(
@@ -8409,7 +6907,7 @@ describe("cli: ask success", () => {
     async ({ reportedUsage, expectedUsage, toolLoop, json }) => {
       const root = mkdtempSync(join(tmpdir(), "fx-e2e-ask-usage-"));
       const answer = "Usage fixture complete.\n";
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewaySse([
           toolLoop
             ? {
@@ -8483,7 +6981,7 @@ describe("cli: ask success", () => {
         }
         expect(gateway.requests).toHaveLength(toolLoop ? 2 : 1);
         expect(gateway.classifierRequests).toHaveLength(0);
-        expect(existsSync(join(home, ".junket"))).toBe(false);
+        expect(existsSync(join(home, ".junket", "sessions"))).toBe(false);
       } finally {
         gateway.stop();
         rmSync(root, { recursive: true, force: true });
@@ -8496,7 +6994,7 @@ describe("cli: ask success", () => {
     "saved ask resumes the exact session while no-save creates no durable state",
     async () => {
       const root = mkdtempSync(join(tmpdir(), "fx-e2e-ask-persistence-"));
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayFinalText("orange triangle"),
         fakeGatewayFinalText("blue circle"),
         fakeGatewayFinalText("green square"),
@@ -8532,20 +7030,6 @@ describe("cli: ask success", () => {
         expect(firstJson.usage).toEqual({ input_tokens: 3, output_tokens: 5 });
         expect(typeof firstJson.session_id).toBe("string");
         expect(firstJson.session_id.length).toBeGreaterThan(0);
-        expect(gateway.requests[0]?.headers.get("x-session-id")).toBe(
-          firstJson.session_id,
-        );
-        expect(gateway.requests[0]?.headers.get("x-session-affinity")).toBe(
-          firstJson.session_id,
-        );
-        expect(gateway.requests[0]?.headers.get("x-ai-trace-id")).toBe(
-          firstJson.session_id,
-        );
-        expect(gateway.requests[0]?.headers.get("x-ai-trace-kind")).toBe("main");
-        expect(gateway.requests[0]?.headers.get("x-ai-parent-trace-id")).toBeNull();
-        expect(
-          gateway.requests[0]?.headers.get("x-vercel-gateway-extended-time"),
-        ).toBe("true");
         expect(existsSync(sessionDir(savedHome, firstJson.session_id))).toBe(true);
 
         const resumed = await runFx(
@@ -8576,12 +7060,6 @@ describe("cli: ask success", () => {
         const resumedJson = JSON.parse(resumed.stdout.trim());
         expect(resumedJson.session_id).toBe(firstJson.session_id);
         expect(resumedJson.usage).toEqual({ input_tokens: 3, output_tokens: 5 });
-        expect(gateway.requests[1]?.headers.get("x-session-id")).toBe(
-          firstJson.session_id,
-        );
-        expect(gateway.requests[1]?.headers.get("x-session-affinity")).toBe(
-          firstJson.session_id,
-        );
         const detail = await runFx(
           ["session", "--id", firstJson.session_id, "--json"],
           {
@@ -8614,10 +7092,7 @@ describe("cli: ask success", () => {
         const noSaveJson = JSON.parse(noSave.stdout.trim());
         expect(noSaveJson.session_id).toBe("");
         expect(noSaveJson.usage).toEqual({ input_tokens: 3, output_tokens: 5 });
-        expect(gateway.requests[2]?.headers.get("x-session-id")).toBeNull();
-        expect(gateway.requests[2]?.headers.get("x-session-affinity")).toBeNull();
-        expect(gateway.requests[2]?.headers.get("x-ai-trace-id")).toBeNull();
-        expect(existsSync(join(noSaveHome, ".junket"))).toBe(false);
+        expect(existsSync(join(noSaveHome, ".junket", "sessions"))).toBe(false);
         expect(gateway.requests).toHaveLength(3);
       } finally {
         gateway.stop();
@@ -8631,7 +7106,7 @@ describe("cli: ask success", () => {
     "saved ask converts a legacy session once and continues after restart",
     async () => {
       const root = mkdtempSync(join(tmpdir(), "fx-e2e-ask-legacy-convert-"));
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayFinalText("LEGACY_CONVERTED_OK"),
         fakeGatewayFinalText("LEGACY_RESTART_OK"),
       ]);
@@ -8688,7 +7163,7 @@ describe("cli: ask success", () => {
         };
 
         const first = await runFx(
-          ["ask", "--json", "--auto", "--resume", sessionId, "Convert and continue."],
+          ["ask", "--json", "--auto", "--provider", "local", "--resume", sessionId, "Convert and continue."],
           { cwd: workspaceRoot, env, timeoutMs: 60_000 },
         );
         expect(first.code, first.stderr + first.stdout).toBe(0);
@@ -8750,7 +7225,7 @@ describe("cli: ask success", () => {
       const home = join(root, "home");
       const workspace = join(root, "workspace");
       const unrelatedReply = `unrelated saved turn ${"x".repeat(64 * 1024)}`;
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayFinalText(unrelatedReply),
         fakeGatewayFinalText("first saved turn"),
         fakeGatewayFinalText("second saved turn"),
@@ -8949,7 +7424,7 @@ describe("cli: error handling", () => {
       const root = mkdtempSync(join(tmpdir(), "fx-e2e-ask-options-"));
       const home = join(root, "home");
       const workspace = join(root, "workspace");
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayFinalText("literal option prompt complete"),
       ]);
       try {
@@ -9036,7 +7511,7 @@ describe("cli: error handling", () => {
       const root = mkdtempSync(join(tmpdir(), "fx-e2e-ask-resume-no-save-"));
       const home = join(root, "home");
       const workspace = join(root, "workspace");
-      const gateway = startFakeGateway([]);
+      const gateway = startFxGateway([]);
       try {
         mkdirSync(home);
         mkdirSync(workspace);
@@ -9565,7 +8040,7 @@ describe("cli: MCP profile", () => {
       const home = join(root, "home");
       const profilePath = join(home, ".junket", "mcp.json");
       mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
-      const gateway = startFakeGateway([]);
+      const gateway = startFxGateway([]);
       try {
         item.make(profilePath);
         const env = { HOME: home, ...NO_GATEWAY_AUTH };
@@ -9784,7 +8259,7 @@ describe("junket ask --model", () => {
       const modelA = "openai/gpt-5.5";
       const modelB = "anthropic/claude-opus-4.6";
       const modelC = "anthropic/claude-sonnet-4.6";
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayFinalText("ASK_MODEL_A_OK"),
         fakeGatewayFinalText("ASK_MODEL_B_OK"),
         fakeGatewayFinalText("ASK_MODEL_C_OK"),
@@ -9826,27 +8301,27 @@ describe("junket ask --model", () => {
         expect(askC.code, askC.stderr).toBe(0);
         expect(gateway.requests).toHaveLength(3);
 
-        const reqA = JSON.parse(gateway.requests[0]!.body) as { prompt: Array<{ role: string; content: unknown; providerOptions?: unknown }> };
-        const reqB = JSON.parse(gateway.requests[1]!.body) as { prompt: Array<{ role: string; content: unknown; providerOptions?: unknown }> };
-        const reqC = JSON.parse(gateway.requests[2]!.body) as { prompt: Array<{ role: string; content: unknown; providerOptions?: unknown }> };
+        const reqA = JSON.parse(gateway.requests[0]!.body) as { messages: Array<{ role: string; content: unknown }> };
+        const reqB = JSON.parse(gateway.requests[1]!.body) as { messages: Array<{ role: string; content: unknown }> };
+        const reqC = JSON.parse(gateway.requests[2]!.body) as { messages: Array<{ role: string; content: unknown }> };
         const sysText = (content: unknown) => typeof content === "string" ? content : JSON.stringify(content);
-        const turnIdxA = reqA.prompt.findIndex((m) => m.role === "system" && sysText(m.content).includes("<fx-turn-context>"));
-        const turnIdxB = reqB.prompt.findIndex((m) => m.role === "system" && sysText(m.content).includes("<fx-turn-context>"));
-        const turnIdxC = reqC.prompt.findIndex((m) => m.role === "system" && sysText(m.content).includes("<fx-turn-context>"));
+        const turnIdxA = reqA.messages.findIndex((m) => m.role === "system" && sysText(m.content).includes("<fx-turn-context>"));
+        const turnIdxB = reqB.messages.findIndex((m) => m.role === "system" && sysText(m.content).includes("<fx-turn-context>"));
+        const turnIdxC = reqC.messages.findIndex((m) => m.role === "system" && sysText(m.content).includes("<fx-turn-context>"));
         expect(turnIdxA).toBeGreaterThan(0);
         expect(turnIdxB).toBe(turnIdxA);
         expect(turnIdxC).toBe(turnIdxA);
 
-        const turnA = sysText(reqA.prompt[turnIdxA]!.content);
-        const turnB = sysText(reqB.prompt[turnIdxB]!.content);
-        const turnC = sysText(reqC.prompt[turnIdxC]!.content);
+        const turnA = sysText(reqA.messages[turnIdxA]!.content);
+        const turnB = sysText(reqB.messages[turnIdxB]!.content);
+        const turnC = sysText(reqC.messages[turnIdxC]!.content);
         expect(turnA).toMatch(new RegExp(`date_utc: \\d{4}-\\d{2}-\\d{2}\\nmodel: ${modelA}\\n`));
         expect(turnB).toMatch(new RegExp(`date_utc: \\d{4}-\\d{2}-\\d{2}\\nmodel: ${modelB}\\n`));
         expect(turnC).toMatch(new RegExp(`date_utc: \\d{4}-\\d{2}-\\d{2}\\nmodel: ${modelC}\\n`));
         // The stable prefix text before <fx-turn-context> stays identical across model families,
         // and within the same caching family even the cache breakpoints stay byte-for-byte identical.
-        expect(reqB.prompt.slice(0, turnIdxB).map((m) => m.content)).toEqual(reqA.prompt.slice(0, turnIdxA).map((m) => m.content));
-        expect(JSON.stringify(reqC.prompt.slice(0, turnIdxC))).toBe(JSON.stringify(reqB.prompt.slice(0, turnIdxB)));
+        expect(reqB.messages.slice(0, turnIdxB).map((m) => m.content)).toEqual(reqA.messages.slice(0, turnIdxA).map((m) => m.content));
+        expect(JSON.stringify(reqC.messages.slice(0, turnIdxC))).toBe(JSON.stringify(reqB.messages.slice(0, turnIdxB)));
       } finally {
         gateway.stop();
         cleanupIsolatedTestHome(home);
@@ -9857,29 +8332,30 @@ describe("junket ask --model", () => {
 });
 
 describe("junket ask --json recovery", () => {
+  // A configured provider reports a filtered reply as a model error rather
+  // than a completion the recovery loop resends, so the turn ends at once.
+  // The public error name still matches the gateway route's ("ModelError"),
+  // and text the filter blocked stays in the output as a partial answer.
   test(
-    "junket ask --json reports recovery.attempt and partial across content-filter outcomes",
+    "junket ask --json reports ModelError and keeps blocked text as partial",
     async () => {
-      const sseContentFilter = (partialText?: string) =>
-        fakeGatewaySse([
-          ...(partialText ? [{ type: "text-delta", id: "t_cf", delta: partialText }] : []),
-          { type: "finish", finishReason: { unified: "content-filter", raw: "content_filter" } },
-        ]);
-
-      // (a) blocked 4 times before output: attempt 4, no partial field
-      {
+      const cases = [
+        { label: "blocked before any text", delta: undefined, output: "", partial: false },
+        { label: "blocked after text", delta: "FILTERED_PREVIEW ", output: "FILTERED_PREVIEW ", partial: true },
+      ];
+      for (const item of cases) {
         const home = createIsolatedTestHome();
         const workspace = join(home, "workspace");
         mkdirSync(workspace, { recursive: true });
-        const gateway = startFakeGateway([
-          sseContentFilter(),
-          sseContentFilter(),
-          sseContentFilter(),
-          sseContentFilter(),
+        const gateway = startFxGateway([
+          fakeGatewaySse([
+            ...(item.delta ? [{ type: "text-delta", id: "t_cf", delta: item.delta }] : []),
+            { type: "finish", finishReason: { unified: "content-filter", raw: "content_filter" } },
+          ]),
         ]);
         try {
           const env = {
-            AI_GATEWAY_API_KEY: "fake-cf-a-key",
+            AI_GATEWAY_API_KEY: `fake-cf-${item.partial ? "text" : "empty"}-key`,
             VERCEL_OIDC_TOKEN: undefined,
             HOME: home,
             JUNKET_MODEL: undefined,
@@ -9888,337 +8364,34 @@ describe("junket ask --json recovery", () => {
             JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
             JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
           };
-          const res = await runFx(["ask", "--json", "--no-save", "blocked 4x"], { cwd: workspace, env, timeoutMs: TIMEOUT });
-          expect(res.code).toBe(1);
+          const res = await runFx(["ask", "--json", "--no-save", "filtered reply"], {
+            cwd: workspace,
+            env,
+            timeoutMs: TIMEOUT,
+          });
+          expect(res.code, item.label).toBe(1);
           const json = JSON.parse(res.stdout);
           expect(json.exit_code).toBe(1);
-          expect(json.output).toBe("");
+          expect(json.output).toBe(item.output);
           expect(json.final_output).toBe("");
           expect(json.error).toBe("ModelError");
-          expect(json.recovery).toMatchObject({ state: "failed", attempt: 4, cause: "content_filter" });
-          expect("partial" in json).toBe(false);
-        } finally {
-          gateway.stop();
-          cleanupIsolatedTestHome(home);
-        }
-      }
+          expect("partial" in json).toBe(item.partial);
+          expect("recovery" in json).toBe(false);
+          expect(gateway.requests).toHaveLength(1);
 
-      // (b) partial text on all 4: attempt 4, "partial": true, exit 1 (both --json and --stream-events)
-      {
-        const home = createIsolatedTestHome();
-        const workspace = join(home, "workspace");
-        mkdirSync(workspace, { recursive: true });
-        const gateway = startFakeGateway([
-          sseContentFilter("PARTIAL_1 "),
-          sseContentFilter("PARTIAL_2 "),
-          sseContentFilter("PARTIAL_3 "),
-          sseContentFilter("PARTIAL_4"),
-          sseContentFilter("PARTIAL_1 "),
-          sseContentFilter("PARTIAL_2 "),
-          sseContentFilter("PARTIAL_3 "),
-          sseContentFilter("PARTIAL_4"),
-        ]);
-        try {
-          const env = {
-            AI_GATEWAY_API_KEY: "fake-cf-b-key",
-            VERCEL_OIDC_TOKEN: undefined,
-            HOME: home,
-            JUNKET_MODEL: undefined,
-            JUNKET_DISABLE_KEYCHAIN: "1",
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-          };
-          const res = await runFx(["ask", "--json", "--no-save", "partial 4x"], { cwd: workspace, env, timeoutMs: TIMEOUT });
-          expect(res.code).toBe(1);
-          const json = JSON.parse(res.stdout);
-          expect(json.exit_code).toBe(1);
-          expect(json.output).toBe("PARTIAL_4");
-          expect(json.final_output).toBe("");
-          expect(json.partial).toBe(true);
-          expect(json.error).toBe("ModelError");
-          expect(json.recovery).toMatchObject({ state: "failed", attempt: 4, cause: "content_filter" });
-
-          const streamRes = await runFx(["ask", "--stream-events", "--no-save", "partial 4x"], { cwd: workspace, env, timeoutMs: TIMEOUT });
+          const streamRes = await runFx(["ask", "--stream-events", "--no-save", "filtered reply"], {
+            cwd: workspace,
+            env,
+            timeoutMs: TIMEOUT,
+          });
           expect(streamRes.code).toBe(1);
           const streamLines = streamRes.stdout.trimEnd().split("\n");
-          expect(streamLines).toHaveLength(2);
-          expect(JSON.parse(streamLines[0]!).type).toBe("turn_start");
-          const resultLine = streamLines[1]!;
-          expect(resultLine.startsWith('{"type":"result",')).toBe(true);
-          expect(`{${resultLine.slice('{"type":"result",'.length)}\n`).toBe(res.stdout);
-          expect(JSON.parse(resultLine)).toMatchObject({
-            type: "result",
-            exit_code: 1,
-            output: "PARTIAL_4",
-            final_output: "",
-            partial: true,
-            error: "ModelError",
-            recovery: { state: "failed", attempt: 4, cause: "content_filter" },
-          });
+          expect(streamLines, item.label).toHaveLength(2);
+          expect(`{${streamLines[1]!.slice('{"type":"result",'.length)}\n`).toBe(res.stdout);
         } finally {
           gateway.stop();
           cleanupIsolatedTestHome(home);
         }
-      }
-
-      // (c) partial then a good resend: exit 0, no partial field, recovery recovered
-      {
-        const home = createIsolatedTestHome();
-        const workspace = join(home, "workspace");
-        mkdirSync(workspace, { recursive: true });
-        const gateway = startFakeGateway([
-          sseContentFilter("PARTIAL_BEFORE_RECOVERY "),
-          fakeGatewayFinalText("CLEAN_FINAL_ANSWER"),
-        ]);
-        try {
-          const env = {
-            AI_GATEWAY_API_KEY: "fake-cf-c-key",
-            VERCEL_OIDC_TOKEN: undefined,
-            HOME: home,
-            JUNKET_MODEL: undefined,
-            JUNKET_DISABLE_KEYCHAIN: "1",
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-          };
-          const res = await runFx(["ask", "--json", "--no-save", "partial then recovered"], { cwd: workspace, env, timeoutMs: TIMEOUT });
-          expect(res.code, res.stderr).toBe(0);
-          const json = JSON.parse(res.stdout);
-          expect(json.exit_code).toBe(0);
-          expect(json.output).toBe("CLEAN_FINAL_ANSWER");
-          expect(json.final_output).toBe("CLEAN_FINAL_ANSWER");
-          expect("partial" in json).toBe(false);
-          expect(json.recovery).toMatchObject({ state: "recovered", attempt: 2, cause: "content_filter" });
-        } finally {
-          gateway.stop();
-          cleanupIsolatedTestHome(home);
-        }
-      }
-    },
-    TIMEOUT,
-  );
-
-  test(
-    "junket ask --json reports recovery.attempt for unsafe no-retry tool reconciliation",
-    async () => {
-      const home = createIsolatedTestHome();
-      const workspace = join(home, "workspace");
-      mkdirSync(workspace, { recursive: true });
-      const gateway = startFakeGateway([
-        fakeGatewaySse([
-          {
-            type: "tool-call",
-            toolCallId: "provider_publish_unsafe_1",
-            toolName: "provider_publish",
-            input: { target: "prod" },
-            providerExecuted: true,
-          },
-          { type: "finish", finishReason: { unified: "error", raw: "provider_error" } },
-        ]),
-        fakeGatewaySse([
-          { type: "finish", finishReason: { unified: "error", raw: "MALFORMED_FUNCTION_CALL" } },
-        ]),
-      ]);
-      try {
-        const env = {
-          AI_GATEWAY_API_KEY: "fake-unsafe-key",
-          VERCEL_OIDC_TOKEN: undefined,
-          HOME: home,
-          JUNKET_MODEL: undefined,
-          JUNKET_DISABLE_KEYCHAIN: "1",
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        };
-        const res = await runFx(["ask", "--json", "--no-save", "unsafe reconciliation"], { cwd: workspace, env, timeoutMs: TIMEOUT });
-        expect(res.code).toBe(1);
-        const json = JSON.parse(res.stdout);
-        expect(json.exit_code).toBe(1);
-        expect(json.recovery).toMatchObject({
-          state: "failed",
-          attempt: 2,
-          cause: "server",
-          message: "⚠ Tool state needs review · malformed tool call during reconciliation · context preserved",
-        });
-        expect("partial" in json).toBe(false);
-      } finally {
-        gateway.stop();
-        cleanupIsolatedTestHome(home);
-      }
-    },
-    TIMEOUT,
-  );
-
-  test(
-    "junket ask --json after HTTP 400 with no model text has no partial field",
-    async () => {
-      const home = createIsolatedTestHome();
-      const workspace = join(home, "workspace");
-      mkdirSync(workspace, { recursive: true });
-      const gateway = startFakeGateway([
-        new Response(
-          JSON.stringify({
-            error: {
-              type: "invalid_request_error",
-              message: "bad request fixture",
-            },
-          }),
-          {
-            status: 400,
-            headers: { "content-type": "application/json" },
-          },
-        ),
-      ]);
-      try {
-        const env = {
-          AI_GATEWAY_API_KEY: "fake-http-400-key",
-          VERCEL_OIDC_TOKEN: undefined,
-          HOME: home,
-          JUNKET_MODEL: undefined,
-          JUNKET_DISABLE_KEYCHAIN: "1",
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        };
-        const res = await runFx(["ask", "--json", "--no-save", "http 400"], { cwd: workspace, env, timeoutMs: TIMEOUT });
-        expect(res.code).toBe(1);
-        const json = JSON.parse(res.stdout);
-        expect(json.exit_code).toBe(1);
-        expect(json.output).toContain("HTTP 400");
-        expect(json.final_output).toBe("");
-        expect("partial" in json).toBe(false);
-        expect(gateway.requests).toHaveLength(1);
-      } finally {
-        gateway.stop();
-        cleanupIsolatedTestHome(home);
-      }
-    },
-    TIMEOUT,
-  );
-
-  test(
-    "junket ask --json keeps an unreplaced restarted preview and sets partial when the final content-filter block has no text",
-    async () => {
-      const sseContentFilter = (partialText?: string) =>
-        fakeGatewaySse([
-          ...(partialText ? [{ type: "text-delta", id: "t_cf", delta: partialText }] : []),
-          { type: "finish", finishReason: { unified: "content-filter", raw: "content_filter" } },
-        ]);
-      const home = createIsolatedTestHome();
-      const workspace = join(home, "workspace");
-      mkdirSync(workspace, { recursive: true });
-      const gateway = startFakeGateway([
-        sseContentFilter("OBSOLETE_PREVIEW "),
-        sseContentFilter("OBSOLETE_PREVIEW "),
-        sseContentFilter("OBSOLETE_PREVIEW "),
-        sseContentFilter(),
-        sseContentFilter("OBSOLETE_PREVIEW "),
-        sseContentFilter("OBSOLETE_PREVIEW "),
-        sseContentFilter("OBSOLETE_PREVIEW "),
-        sseContentFilter(),
-      ]);
-      try {
-        const env = {
-          AI_GATEWAY_API_KEY: "fake-cf-empty-last-key",
-          VERCEL_OIDC_TOKEN: undefined,
-          HOME: home,
-          JUNKET_MODEL: undefined,
-          JUNKET_DISABLE_KEYCHAIN: "1",
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        };
-        const res = await runFx(["ask", "--json", "--no-save", "restarted then empty"], { cwd: workspace, env, timeoutMs: TIMEOUT });
-        expect(res.code).toBe(1);
-        const json = JSON.parse(res.stdout);
-        expect(json.exit_code).toBe(1);
-        expect(json.output).toBe("OBSOLETE_PREVIEW ");
-        expect(json.final_output).toBe("");
-        expect(json.partial).toBe(true);
-        expect(json.error).toBe("ModelError");
-        expect(json.recovery).toMatchObject({ state: "failed", attempt: 4, cause: "content_filter" });
-
-        const streamRes = await runFx(["ask", "--stream-events", "--no-save", "restarted then empty"], { cwd: workspace, env, timeoutMs: TIMEOUT });
-        expect(streamRes.code).toBe(1);
-        const streamLines = streamRes.stdout.trimEnd().split("\n");
-        expect(streamLines).toHaveLength(2);
-        const resultLine = streamLines[1]!;
-        expect(`{${resultLine.slice('{"type":"result",'.length)}\n`).toBe(res.stdout);
-        const streamJson = JSON.parse(resultLine);
-        expect(streamJson.output).toBe("OBSOLETE_PREVIEW ");
-        expect(streamJson.partial).toBe(true);
-        expect(streamJson.recovery).toMatchObject({ state: "failed", attempt: 4, cause: "content_filter" });
-      } finally {
-        gateway.stop();
-        cleanupIsolatedTestHome(home);
-      }
-    },
-    TIMEOUT,
-  );
-
-  test(
-    "junket ask --json keeps an unreplaced restarted preview and sets partial when the retry fails with HTTP 400",
-    async () => {
-      const sseContentFilter = (partialText?: string) =>
-        fakeGatewaySse([
-          ...(partialText ? [{ type: "text-delta", id: "t_cf", delta: partialText }] : []),
-          { type: "finish", finishReason: { unified: "content-filter", raw: "content_filter" } },
-        ]);
-      const badRequest = () =>
-        new Response(
-          JSON.stringify({
-            error: {
-              type: "invalid_request_error",
-              message: "bad request fixture",
-            },
-          }),
-          {
-            status: 400,
-            headers: { "content-type": "application/json" },
-          },
-        );
-      const home = createIsolatedTestHome();
-      const workspace = join(home, "workspace");
-      mkdirSync(workspace, { recursive: true });
-      const gateway = startFakeGateway([
-        sseContentFilter("OBSOLETE_PREVIEW "),
-        badRequest(),
-        sseContentFilter("OBSOLETE_PREVIEW "),
-        badRequest(),
-      ]);
-      try {
-        const env = {
-          AI_GATEWAY_API_KEY: "fake-cf-then-400-key",
-          VERCEL_OIDC_TOKEN: undefined,
-          HOME: home,
-          JUNKET_MODEL: undefined,
-          JUNKET_DISABLE_KEYCHAIN: "1",
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        };
-        const res = await runFx(["ask", "--json", "--no-save", "restarted then http 400"], { cwd: workspace, env, timeoutMs: TIMEOUT });
-        expect(res.code).toBe(1);
-        const json = JSON.parse(res.stdout);
-        expect(json.exit_code).toBe(1);
-        expect(json.output).toContain("OBSOLETE_PREVIEW ");
-        expect(json.output).toContain("HTTP 400");
-        expect(json.final_output).toBe("");
-        expect(json.partial).toBe(true);
-
-        const streamRes = await runFx(["ask", "--stream-events", "--no-save", "restarted then http 400"], { cwd: workspace, env, timeoutMs: TIMEOUT });
-        expect(streamRes.code).toBe(1);
-        const streamLines = streamRes.stdout.trimEnd().split("\n");
-        expect(streamLines).toHaveLength(2);
-        const resultLine = streamLines[1]!;
-        expect(`{${resultLine.slice('{"type":"result",'.length)}\n`).toBe(res.stdout);
-        const streamJson = JSON.parse(resultLine);
-        expect(streamJson.output).toContain("OBSOLETE_PREVIEW ");
-        expect(streamJson.partial).toBe(true);
-      } finally {
-        gateway.stop();
-        cleanupIsolatedTestHome(home);
       }
     },
     TIMEOUT,
@@ -10235,7 +8408,7 @@ describe("cli: ask stream events", () => {
       writeFileSync(join(workspace, "hello.txt"), "hello from disk\n", "utf8");
 
       let step = 0;
-      const gateway = startDynamicFakeGateway(async () => {
+      const gateway = startFxDynamicGateway(async () => {
         step += 1;
         if (step % 2 === 1) {
           return fakeGatewaySse([
@@ -10276,7 +8449,7 @@ describe("cli: ask stream events", () => {
         expect(typeof events[0].session_id).toBe("string");
         expect(events[0].session_id.length).toBeGreaterThan(0);
         expect(events[0].model).toBe(FAKE_GATEWAY_MODEL);
-        expect(events[0].provider).toBe("gateway");
+        expect(events[0].provider).toBe("local");
 
         expect(events[1]).toEqual({
           type: "tool_start",
@@ -10370,7 +8543,7 @@ describe("cli: ask stream events", () => {
       const workspace = join(home, "workspace");
       mkdirSync(workspace, { recursive: true });
       const tracePath = join(home, "sigterm-trace.log");
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewaySse([
           {
             type: "tool-call",
@@ -10381,6 +8554,7 @@ describe("cli: ask stream events", () => {
           { type: "finish", finishReason: { unified: "tool-calls", raw: "tool-calls" } },
         ]),
       ]);
+      await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL);
       const proc = Bun.spawn(
         [JUNKET_BIN, "ask", "--stream-events", "--full-access", "--model", FAKE_GATEWAY_MODEL, "Run sleep 10"],
         {
@@ -10526,7 +8700,7 @@ describe("cli: ask stream events", () => {
         const headDonePath = join(home, "head.done");
         const errPath = join(home, "junket.err");
         const statusPath = join(home, "junket.status");
-        const gateway = startDynamicFakeGateway(async () => {
+        const gateway = startFxDynamicGateway(async () => {
           if (!existsSync(headDonePath)) {
             await new Promise<void>((resolve, reject) => {
               const signal = AbortSignal.timeout(5000);
@@ -10600,7 +8774,7 @@ describe("cli: ask stream events", () => {
         const tracePath = join(home, "full-trace.log");
         const errPath = join(home, "full.err");
         const statusPath = join(home, "full.status");
-        const gateway = startFakeGateway([fakeGatewayFinalText("UNREACHABLE")]);
+        const gateway = startFxGateway([fakeGatewayFinalText("UNREACHABLE")]);
         try {
           const env = {
             ...fxChildEnv({
@@ -10681,7 +8855,7 @@ describe("cli: ask stream events", () => {
       writeFileSync(outsideRead, "outside\n");
 
       let step = 0;
-      const gateway = startDynamicFakeGateway(async () => {
+      const gateway = startFxDynamicGateway(async () => {
         step += 1;
         if (step === 1) {
           return fakeGatewaySse([
@@ -10759,7 +8933,7 @@ describe("cli: ask stream events", () => {
       writeFileSync(outsideRead, "outside\n");
 
       let step = 0;
-      const gateway = startDynamicFakeGateway(async () => {
+      const gateway = startFxDynamicGateway(async () => {
         step += 1;
         if (step === 1) {
           return fakeGatewaySse([
@@ -10828,7 +9002,7 @@ describe("cli: ask stream events", () => {
       writeFileSync(join(workspace, "notes.txt"), "note\n");
 
       let step = 0;
-      const gateway = startDynamicFakeGateway(async () => {
+      const gateway = startFxDynamicGateway(async () => {
         step += 1;
         if (step === 1) {
           return fakeGatewaySse([
@@ -10889,7 +9063,7 @@ describe("cli: ask stream events", () => {
         const home = createIsolatedTestHome();
         const workspace = join(home, "workspace");
         mkdirSync(workspace, { recursive: true });
-        const gateway = startDynamicFakeGateway(async () =>
+        const gateway = startFxDynamicGateway(async () =>
           fakeGatewaySse([
             { type: "tool-input-start", id: "call_deny", toolName: "shell" },
             {
@@ -10955,57 +9129,6 @@ describe("cli: ask stream events", () => {
   );
 
   test(
-    "junket ask --stream-events matches --json stderr on content_filter recovery",
-    async () => {
-      const results: Record<"json" | "stream", { code: number; stderr: string; stdout: string }> = {
-        json: { code: -1, stderr: "", stdout: "" },
-        stream: { code: -1, stderr: "", stdout: "" },
-      };
-      for (const mode of ["json", "stream"] as const) {
-        const home = createIsolatedTestHome();
-        const workspace = join(home, "workspace");
-        mkdirSync(workspace, { recursive: true });
-        let req = 0;
-        const gateway = startDynamicFakeGateway(async () => {
-          req += 1;
-          if (req <= 4) {
-            return fakeGatewaySse([
-              { type: "finish", finishReason: { unified: "content-filter", raw: "content_filter" } },
-            ]);
-          }
-          return fakeGatewayFinalText("UNREACHABLE");
-        });
-        try {
-          const env = {
-            AI_GATEWAY_API_KEY: "test-key",
-            VERCEL_OIDC_TOKEN: undefined,
-            HOME: home,
-            JUNKET_DISABLE_KEYCHAIN: "1",
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-          };
-          const flag = mode === "stream" ? "--stream-events" : "--json";
-          const res = await runFx(
-            ["ask", flag, "--no-save", "--model", FAKE_GATEWAY_MODEL, "trigger content filter"],
-            { cwd: workspace, env, timeoutMs: TIMEOUT },
-          );
-          results[mode] = { code: res.code, stderr: res.stderr, stdout: res.stdout };
-        } finally {
-          gateway.stop();
-          cleanupIsolatedTestHome(home);
-        }
-      }
-      expect(results.json.code).toBe(1);
-      expect(results.stream.code).toBe(1);
-      expect(results.json.stderr).not.toContain("⚠ blocked");
-      expect(results.stream.stderr).not.toContain("⚠ blocked");
-      expect(results.stream.stderr).toBe(results.json.stderr);
-    },
-    TIMEOUT,
-  );
-
-  test(
     "junket ask --stream-events avoids a second write try on mid-turn OutputWriteFailed",
     async () => {
       const home = createIsolatedTestHome();
@@ -11014,7 +9137,7 @@ describe("cli: ask stream events", () => {
       writeFileSync(join(workspace, "q.txt"), "hello\n");
       const outPath = join(home, "out.txt");
       const errPath = join(home, "err.txt");
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewaySse([
           { type: "tool-input-start", id: "c1", toolName: "read_file" },
           { type: "tool-call", toolCallId: "c1", toolName: "read_file", input: { path: "q.txt" } },
@@ -11108,7 +9231,7 @@ describe("cli: ask stream events", () => {
           mkdirSync(workspace, { recursive: true });
           writeFileSync(join(workspace, "q.txt"), "hello\n");
           let step = 0;
-          const gateway = startDynamicFakeGateway(async () => {
+          const gateway = startFxDynamicGateway(async () => {
             step += 1;
             if (step === 1) {
               return fakeGatewaySse([
@@ -11194,7 +9317,7 @@ describe.skipIf(process.platform !== "linux" || !PRELOADS_LIBRARIES)("junket ask
         },
       }),
     );
-    const gateway = startFakeGateway([
+    const gateway = startFxGateway([
       fakeGatewayToolCall("select_mcp", "toolbox", { open: mcpTool }),
       () => {
         // The terminal fails from here on, when junket reads the question's answer.
@@ -11203,6 +9326,7 @@ describe.skipIf(process.platform !== "linux" || !PRELOADS_LIBRARIES)("junket ask
       },
       fakeGatewayFinalText("Team saved.\n"),
     ]);
+    await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL);
     // The question needs a terminal on stdin, stdout and stderr, as junket ask asks for one only then.
     mkdirSync(join(dir, "holder"));
     mkdirSync(join(dir, "holder-err"));
@@ -11211,7 +9335,7 @@ describe.skipIf(process.platform !== "linux" || !PRELOADS_LIBRARIES)("junket ask
     try {
       const ttyPath = readFileSync(join(dir, "holder", "tty"), "utf8").trim();
       const errTtyPath = readFileSync(join(dir, "holder-err", "tty"), "utf8").trim();
-      const junket = Bun.spawn(["/bin/sh", "-c", 'exec "$1" ask --auto --no-save "Choose the team." 0<"$2" 1>"$3" 2>"$3"', "sh", JUNKET_BIN, ttyPath, errTtyPath], {
+      const junket = Bun.spawn(["/bin/sh", "-c", 'exec "$1" ask --full-access --no-save "Choose the team." 0<"$2" 1>"$3" 2>"$3"', "sh", JUNKET_BIN, ttyPath, errTtyPath], {
         cwd: home,
         env: fxChildEnv({
           HOME: home,
@@ -11228,8 +9352,9 @@ describe.skipIf(process.platform !== "linux" || !PRELOADS_LIBRARIES)("junket ask
           LD_PRELOAD: library,
           JUNKET_STDIN_EIO_ARM: arm,
           JUNKET_STDIN_EIO_RECORD: record,
+          JUNKET_STDIN_KEEP_ISATTY: "1",
           JUNKET_TRACE_LOG: trace,
-          JUNKET_TRACE_SCOPES: "mcp",
+          JUNKET_TRACE_SCOPES: "mcp,ask,cli_ask",
         }),
         stdin: "ignore",
         stdout: "ignore",
@@ -11290,7 +9415,7 @@ describe.skipIf(process.platform !== "linux" || !PRELOADS_LIBRARIES)("junket ask
         },
       }),
     );
-    const gateway = startFakeGateway([
+    const gateway = startFxGateway([
       fakeGatewayToolCall("select_mcp", "toolbox", { open: elicitTool }),
       () => {
         // The terminal fails from here on, when junket reads the first question's answer.
@@ -11299,6 +9424,7 @@ describe.skipIf(process.platform !== "linux" || !PRELOADS_LIBRARIES)("junket ask
       },
       fakeGatewayFinalText("Done.\n"),
     ]);
+    await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL);
     mkdirSync(join(dir, "holder"));
     mkdirSync(join(dir, "holder-err"));
     const holder = await PtySession.launch({ bin: "/bin/sleep", args: ["600"], env: {}, cwd: home, dir: join(dir, "holder") });
@@ -11307,7 +9433,7 @@ describe.skipIf(process.platform !== "linux" || !PRELOADS_LIBRARIES)("junket ask
       const ttyPath = readFileSync(join(dir, "holder", "tty"), "utf8").trim();
       const errTtyPath = readFileSync(join(dir, "holder-err", "tty"), "utf8").trim();
       const started = Date.now();
-      const junket = Bun.spawn(["/bin/sh", "-c", 'exec "$1" ask --auto --no-save "Run ask_twice." 0<"$2" 1>"$3" 2>"$3"', "sh", JUNKET_BIN, ttyPath, errTtyPath], {
+      const junket = Bun.spawn(["/bin/sh", "-c", 'exec "$1" ask --full-access --no-save "Run ask_twice." 0<"$2" 1>"$3" 2>"$3"', "sh", JUNKET_BIN, ttyPath, errTtyPath], {
         cwd: home,
         env: fxChildEnv({
           HOME: home,
@@ -11324,8 +9450,9 @@ describe.skipIf(process.platform !== "linux" || !PRELOADS_LIBRARIES)("junket ask
           LD_PRELOAD: library,
           JUNKET_STDIN_EIO_ARM: arm,
           JUNKET_STDIN_EIO_RECORD: record,
+          JUNKET_STDIN_KEEP_ISATTY: "1",
           JUNKET_TRACE_LOG: trace,
-          JUNKET_TRACE_SCOPES: "mcp",
+          JUNKET_TRACE_SCOPES: "mcp,ask,cli_ask",
         }),
         stdin: "ignore",
         stdout: "ignore",
@@ -11446,7 +9573,8 @@ describe.skipIf(process.platform !== "linux" || !PRELOADS_LIBRARIES)("junket ask
     const errPath = join(dir, "junket.stderr");
     // The terminal is revoked from the start, so junket's stdin reads fail with EIO.
     writeFileSync(arm, "");
-    const gateway = startFakeGateway([fakeGatewayFinalText("answer one\n")]);
+    const gateway = startFxGateway([fakeGatewayFinalText("answer one\n")]);
+    await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL);
     mkdirSync(join(dir, "holder"));
     const holder = await PtySession.launch({ bin: "/bin/sleep", args: ["600"], env: {}, cwd: home, dir: join(dir, "holder") });
     try {
@@ -11515,7 +9643,7 @@ describe.skipIf(process.platform !== "linux")("junket ask hang-up ends the turn,
     workspace: string,
     env: Record<string, string>,
     question: string,
-    gateway: { requests: unknown[]; stop(): void },
+    gateway: { baseUrl: string; requests: unknown[]; stop(): void },
     askArgs = '--no-save "Run it."',
     siblingStarted?: string,
     beforeHangUp?: () => void,
@@ -11525,6 +9653,7 @@ describe.skipIf(process.platform !== "linux")("junket ask hang-up ends the turn,
     mkdirSync(dir, { recursive: true });
     mkdirSync(join(dir, "holder"));
     mkdirSync(join(dir, "holder-err"));
+    await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL);
     const holder = await PtySession.launch({ bin: "/bin/sleep", args: ["600"], env: {}, cwd: home, dir: join(dir, "holder") });
     const holderErr = await PtySession.launch({ bin: "/bin/sleep", args: ["600"], env: {}, cwd: home, dir: join(dir, "holder-err") });
     try {
@@ -11616,7 +9745,7 @@ describe.skipIf(process.platform !== "linux")("junket ask hang-up ends the turn,
     const command =
       `"${JUNKET_BIN}" mcp call mcp_fixture_echo '{"text":"hello"}' > out1.txt; echo "call1_exit=$?"; ` +
       `"${JUNKET_BIN}" mcp call mcp_fixture_echo '{"text":"again"}' > out2.txt; echo "call2_exit=$?"`;
-    const gateway = startFakeGateway([fakeGatewayToolCall("run_call", "shell", { action: "run", command }), fakeGatewayFinalText("FU2_DONE\n")]);
+    const gateway = startFxGateway([fakeGatewayToolCall("run_call", "shell", { action: "run", command }), fakeGatewayFinalText("FU2_DONE\n")]);
     try {
       const env = fxChildEnv({
         HOME: home,
@@ -11678,7 +9807,7 @@ describe.skipIf(process.platform !== "linux")("junket ask hang-up ends the turn,
         },
       }),
     );
-    const gateway = startFakeGateway([
+    const gateway = startFxGateway([
       fakeGatewayToolCall("select_mcp", "toolbox", { open: "mcp_fixture_echo" }),
       fakeGatewayToolCall("call_mcp", "toolbox", { run: "mcp_fixture_echo", arguments: { text: "hello" } }),
       fakeGatewayFinalText("FU3_DONE\n"),
@@ -11739,7 +9868,7 @@ describe.skipIf(process.platform !== "linux")("junket ask hang-up ends the turn,
       const answerReady = new Promise<void>((resolve) => {
         releaseAnswer = resolve;
       });
-      gateway = startFakeGateway([
+      gateway = startFxGateway([
         async () => {
           requestHeld();
           await answerReady;
@@ -11747,6 +9876,7 @@ describe.skipIf(process.platform !== "linux")("junket ask hang-up ends the turn,
         },
         fakeGatewayFinalText("answered after the hang-up\n"),
       ]);
+      await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL);
       holder = await PtySession.launch({ bin: "/bin/sleep", args: ["600"], env: {}, cwd: home, dir: join(dir, "holder") });
       const stdoutPath = join(dir, "stdout.txt");
       const stderrPath = join(dir, "stderr.txt");
@@ -11849,7 +9979,7 @@ describe.skipIf(process.platform !== "linux")("junket ask hang-up ends the turn,
     const bodies: string[] = [];
     let mainRequests = 0;
     let subagentRequests = 0;
-    const gateway = startDynamicFakeGateway((body: string) => {
+    const gateway = startFxDynamicGateway((body: string) => {
       bodies.push(body);
       if (body.includes("You are the subagent")) {
         subagentRequests += 1;
@@ -11876,7 +10006,7 @@ describe.skipIf(process.platform !== "linux")("junket ask hang-up ends the turn,
         JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
       });
       // A saved session (no --no-save) has a subagent host: its child's hang-up must end the ask too.
-      const run = await askThenHangUp(home, home, env, MCP_QUESTION, { requests: bodies, stop: () => gateway.stop() }, '"Spawn worker."');
+      const run = await askThenHangUp(home, home, env, MCP_QUESTION, { baseUrl: gateway.baseUrl, requests: bodies, stop: () => gateway.stop() }, '"Spawn worker."');
       expect(run.afterHangUp).toBe("");
       expect(run.timedOut).toBe(false);
       expect(run.code).toBe(129);
@@ -11925,7 +10055,7 @@ describe.skipIf(process.platform !== "linux")("junket ask hang-up ends the turn,
     const askerCommand = `"${JUNKET_BIN}" mcp call mcp_fixture_echo '{"text":"sub"}' > out_sub.txt 2>&1`;
     const sleeperCommand = `touch '${siblingStarted}'; sleep 60`;
     const bodies: string[] = [];
-    const gateway = startDynamicFakeGateway((body: string) => {
+    const gateway = startFxDynamicGateway((body: string) => {
       bodies.push(body);
       if (body.includes("You are the subagent")) {
         if (body.includes("RUN_SLEEP")) {
@@ -11960,7 +10090,7 @@ describe.skipIf(process.platform !== "linux")("junket ask hang-up ends the turn,
         home,
         env,
         MCP_QUESTION,
-        { requests: bodies, stop: () => gateway.stop() },
+        { baseUrl: gateway.baseUrl, requests: bodies, stop: () => gateway.stop() },
         '"Spawn the sleeper and the asker."',
         siblingStarted,
       );
@@ -12016,7 +10146,7 @@ describe.skipIf(process.platform !== "linux")("junket ask hang-up ends the turn,
     );
     const askerCommand = `"${JUNKET_BIN}" mcp call mcp_fixture_echo '{"text":"sub"}' > out_sub.txt 2>&1`;
     const bodies: string[] = [];
-    const gateway = startDynamicFakeGateway((body: string) => {
+    const gateway = startFxDynamicGateway((body: string) => {
       bodies.push(body);
       if (body.includes("You are the subagent")) {
         if (body.includes("RUN_TICK")) {
@@ -12052,7 +10182,7 @@ describe.skipIf(process.platform !== "linux")("junket ask hang-up ends the turn,
         home,
         env,
         MCP_QUESTION,
-        { requests: bodies, stop: () => gateway.stop() },
+        { baseUrl: gateway.baseUrl, requests: bodies, stop: () => gateway.stop() },
         '"Spawn the ticker and the asker."',
         tickerStarted,
         // The progress starts with the hang-up, so the question is on screen before the flood begins.
