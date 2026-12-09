@@ -741,33 +741,18 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
   serialTest(
     "Escape keeps the model picker dismissed until the model trigger restarts",
     async () => {
-      const root = mkdtempSync(join(tmpdir(), "fx-model-picker-dismissal-"));
-      const gateway = startFakeGateway([], {
-        models: [{
-          id: "xai/grok-build-0.1",
-          type: "language",
-          released: 1,
-          tags: ["tool-use"],
-        }],
-      });
+      const fixture = createConfiguredProviderFixture();
+      fixture.settings.providers.local.model_metadata["xai/grok-build-0.1"] = {
+        context_window: 262144,
+        max_output_tokens: 8192,
+        supports_tool_use: true,
+      };
+      fixture.save();
+      const stderrPath = join(fixture.home, "stderr.log");
       try {
-        const home = join(root, "home");
-        const workspace = join(root, "workspace");
-        const stderrPath = join(root, "stderr.log");
-        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
-        mkdirSync(workspace);
-        writeFileSync(
-          join(home, ".junket", "settings.json"),
-          JSON.stringify({ model: "openai/gpt-5" }) + "\n",
-        );
-
         session = await TmuxSession.create({
-          cwd: realpathSync(workspace),
-          env: {
-            ...NO_AUTH,
-            HOME: home,
-            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-          },
+          cwd: fixture.workspace,
+          env: fixture.env,
           stderrPath,
         });
         await session.waitForText("Run /help", TIMEOUT);
@@ -800,9 +785,11 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         await session.waitForSessionEnd(TIMEOUT);
         session = null;
         expect(readFileSync(stderrPath, "utf8")).toBe("");
+        expect(fixture.requests).toHaveLength(0);
       } finally {
-        gateway.stop();
-        rmSync(root, { recursive: true, force: true });
+        await session?.kill();
+        session = null;
+        fixture.close();
       }
     },
     30_000,
@@ -978,36 +965,24 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
   test(
     "settings reasoning effort changes without mutating the selected model",
     async () => {
-      const root = mkdtempSync(join(tmpdir(), "fx-settings-effort-"));
-      const gateway = startFakeGateway([], {
-        models: [{
-          id: "zai/glm-5.2",
-          type: "language",
-          released: 1,
-          tags: ["reasoning", "tool-use"],
-          reasoning_options: [{ type: "effort", values: ["low", "medium"] }],
-        }],
-      });
+      const fixture = createConfiguredProviderFixture();
+      fixture.settings.providers.local.model_metadata["zai/glm-5.2"] = {
+        context_window: 262144,
+        max_output_tokens: 8192,
+        supports_tool_use: true,
+        reasoning_efforts: {
+          low: { reasoning_effort: "low" },
+          medium: { reasoning_effort: "medium" },
+        },
+      };
+      fixture.settings.models.local = "zai/glm-5.2";
+      (fixture.settings as any).effort = "low";
+      fixture.save();
+      const stderrPath = join(fixture.home, "stderr.log");
       try {
-        const home = join(root, "home");
-        const workspace = join(root, "workspace");
-        const stderrPath = join(root, "stderr.log");
-        const settingsPath = join(home, ".junket", "settings.json");
-        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
-        mkdirSync(workspace);
-        writeFileSync(
-          settingsPath,
-          JSON.stringify({ model: "zai/glm-5.2", effort: "low" }) + "\n",
-          { mode: 0o600 },
-        );
-
         session = await TmuxSession.create({
-          cwd: realpathSync(workspace),
-          env: {
-            ...NO_AUTH,
-            HOME: home,
-            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-          },
+          cwd: fixture.workspace,
+          env: fixture.env,
           stderrPath,
         });
         await session.waitForText("Run /help", TIMEOUT);
@@ -1018,16 +993,14 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         expect(effortSetting).toContain("low");
         await session.sendKeys("Right");
 
-        let stored = JSON.parse(readFileSync(settingsPath, "utf8"));
+        let stored = JSON.parse(readFileSync(fixture.settingsPath, "utf8"));
         const persistenceDeadline = Date.now() + TIMEOUT;
         while (stored.effort !== "medium" && Date.now() < persistenceDeadline) {
           await Bun.sleep(25);
-          stored = JSON.parse(readFileSync(settingsPath, "utf8"));
+          stored = JSON.parse(readFileSync(fixture.settingsPath, "utf8"));
         }
-        expect(stored).toMatchObject({
-          model: "zai/glm-5.2",
-          effort: "medium",
-        });
+        expect(stored.models.local).toBe("zai/glm-5.2");
+        expect(stored.effort).toBe("medium");
         expect(session.paneStatus()).toEqual({ dead: false, status: null });
         expect(await session.capturePane()).toContain("medium");
 
@@ -1038,13 +1011,13 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         session = null;
 
         expect(readFileSync(stderrPath, "utf8")).toBe("");
-        expect(gateway.requests).toHaveLength(0);
+        expect(fixture.requests).toHaveLength(0);
       } finally {
-        gateway.stop();
-        rmSync(root, { recursive: true, force: true });
+        await session?.kill();
+        session = null;
+        fixture.close();
       }
     },
-    60_000,
   );
 
   test(
@@ -1344,33 +1317,23 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
   test(
     "Fable 5 xhigh picker selection persists without fast mode",
     async () => {
-      const root = mkdtempSync(join(tmpdir(), "fx-fable-capabilities-"));
-      const gateway = startFakeGateway([], {
-        models: [{
-          id: "anthropic/claude-fable-5",
-          type: "language",
-          released: 1,
-            tags: ["reasoning", "tool-use"],
-            reasoning_options: [{ type: "effort", values: ["high", "xhigh"] }],
-            context_window: 1_000_000,
-          max_tokens: 128_000,
-        }],
-      });
+      const fixture = createConfiguredProviderFixture();
+      fixture.settings.providers.local.model_metadata["anthropic/claude-fable-5"] = {
+        context_window: 1_000_000,
+        max_output_tokens: 128_000,
+        supports_tool_use: true,
+        reasoning_efforts: {
+          high: { reasoning_effort: "high" },
+          xhigh: { reasoning_effort: "xhigh" },
+        },
+      };
+      fixture.settings.models.local = "anthropic/claude-fable-5";
+      fixture.save();
+      const stderrPath = join(fixture.home, "stderr.log");
       try {
-        const home = join(root, "home");
-        const workspace = join(root, "workspace");
-        const stderrPath = join(root, "stderr.log");
-        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
-        mkdirSync(workspace);
-        const workspaceRoot = realpathSync(workspace);
-
         session = await TmuxSession.create({
-          cwd: workspaceRoot,
-          env: {
-            ...NO_AUTH,
-            HOME: home,
-            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-          },
+          cwd: fixture.workspace,
+          env: fixture.env,
           stderrPath,
         });
         await session.waitForText("Run /help", TIMEOUT);
@@ -1387,58 +1350,45 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         await session.waitForSessionEnd(TIMEOUT);
         session = null;
 
-        const stored = JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8"));
-        expect(stored).toMatchObject({
-          models: { gateway: "anthropic/claude-fable-5" },
-          effort: "xhigh",
-        });
+        const stored = JSON.parse(readFileSync(fixture.settingsPath, "utf8"));
+        expect(stored.models.local).toBe("anthropic/claude-fable-5");
+        expect(stored.effort).toBe("xhigh");
         expect(stored.fast_mode).toBe(false);
         expect(stored.fast_mode_model_bound).toBe(true);
         expect(readFileSync(stderrPath, "utf8")).toBe("");
       } finally {
-        gateway.stop();
-        rmSync(root, { recursive: true, force: true });
+        await session?.kill();
+        session = null;
+        fixture.close();
       }
     },
-    60_000,
   );
 
   test(
     "model picker selection persists when a matching skill exists",
     async () => {
-      const root = mkdtempSync(join(tmpdir(), "fx-model-picker-skill-"));
-      const gateway = startFakeGateway([], {
-        models: [{
-          id: "xai/grok-build-0.1",
-          type: "language",
-          released: 1,
-          tags: ["tool-use"],
-        }],
-      });
+      const fixture = createConfiguredProviderFixture();
+      fixture.settings.providers.local.model_metadata["xai/grok-build-0.1"] = {
+        context_window: 262144,
+        max_output_tokens: 8192,
+        supports_tool_use: true,
+      };
+      fixture.save();
+      const skillRoot = join(fixture.home, ".junket", "skills", "model-helper");
+      mkdirSync(skillRoot, { recursive: true, mode: 0o700 });
+      writeFileSync(
+        join(skillRoot, "SKILL.md"),
+        "---\nname: model-helper\ndescription: model helper skill\n---\n\nModel helper body\n",
+      );
+      const stderrPath = join(fixture.home, "stderr.log");
       try {
-        const home = join(root, "home");
-        const workspace = join(root, "workspace");
-        const stderrPath = join(root, "stderr.log");
-        const skillRoot = join(home, ".junket", "skills", "model-helper");
-        mkdirSync(skillRoot, { recursive: true, mode: 0o700 });
-        mkdirSync(workspace);
-        writeFileSync(
-          join(skillRoot, "SKILL.md"),
-          "---\nname: model-helper\ndescription: model helper skill\n---\n\nModel helper body\n",
-        );
-        const workspaceRoot = realpathSync(workspace);
-
         session = await TmuxSession.create({
-          cwd: workspaceRoot,
-          env: {
-            ...NO_AUTH,
-            HOME: home,
-            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-          },
+          cwd: fixture.workspace,
+          env: fixture.env,
           stderrPath,
         });
         await session.waitForComposer(TIMEOUT);
-        await session.sendLiteral("/model");
+        await session.sendLiteral("/model grok");
         await session.sendKeys("Tab");
         const pickerPane = await session.waitForText("xai/grok-build-0.1", TIMEOUT);
         expect(pickerPane).toContain("xai/grok-build-0.1");
@@ -1452,8 +1402,8 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         );
         expect(await session.capturePane()).not.toContain("saved to global settings");
 
-        const stored = JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8"));
-        expect(stored.models.gateway).toBe("xai/grok-build-0.1");
+        const stored = JSON.parse(readFileSync(fixture.settingsPath, "utf8"));
+        expect(stored.models.local).toBe("xai/grok-build-0.1");
         expect(stored).not.toHaveProperty("effort");
         expect(stored.fast_mode).toBe(false);
         expect(stored.fast_mode_model_bound).toBe(true);
@@ -1461,7 +1411,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const scrollback = await session.captureFullScrollbackEscapes();
         expect(scrollback).toContain("grok-build-0.1");
         expect(scrollback).toContain("* Switched to xai/grok-build-0.1");
-        expect(gateway.requests).toHaveLength(0);
+        expect(fixture.requests).toHaveLength(0);
 
         await session.sendText("/quit");
         await session.waitForSessionEnd(TIMEOUT);
@@ -1469,8 +1419,9 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
 
         expect(readFileSync(stderrPath, "utf8")).toBe("");
       } finally {
-        gateway.stop();
-        rmSync(root, { recursive: true, force: true });
+        await session?.kill();
+        session = null;
+        fixture.close();
       }
     },
     60_000,
