@@ -424,7 +424,7 @@ fn loadedCatalogStatusText(state: model_cache_runtime.ModelMenuCatalogState) ?[]
         const reason = state.public_only_reason orelse return "Using the public model catalog.";
         return switch (reason) {
             .no_credential => "Using the public model catalog; set AI_GATEWAY_API_KEY for private models.",
-            .fx_login_team_required => "Saved session has no team; run /logout gateway, then set AI_GATEWAY_API_KEY.",
+            .fx_login_team_required => "Saved session has no team; run /provider and select AI_GATEWAY_API_KEY.",
             .fx_login_refresh_required => "Vercel sign-in must refresh before team-private models can load.",
             .credential_refresh_required => "The selected sign-in must refresh before authenticated models can load.",
             .credential_refresh_failed => "Vercel sign-in refresh failed; using the public model catalog.",
@@ -811,7 +811,7 @@ test "model menu status follows provenance and retryable failure precedence" {
         expected: []const u8,
     }{
         .{ .state = .{ .public_only_reason = .no_credential, .private_models_hidden = true }, .expected = "Using the public model catalog; set AI_GATEWAY_API_KEY for private models." },
-        .{ .state = .{ .public_only_reason = .fx_login_team_required, .private_models_hidden = true }, .expected = "Saved session has no team; run /logout gateway, then set AI_GATEWAY_API_KEY." },
+        .{ .state = .{ .public_only_reason = .fx_login_team_required, .private_models_hidden = true }, .expected = "Saved session has no team; run /provider and select AI_GATEWAY_API_KEY." },
         .{ .state = .{ .public_only_reason = .fx_login_refresh_required, .private_models_hidden = true }, .expected = "Vercel sign-in must refresh before team-private models can load." },
         .{ .state = .{ .public_only_reason = .credential_refresh_failed, .private_models_hidden = true }, .expected = "Vercel sign-in refresh failed; using the public model catalog." },
         .{ .state = .{ .public_only_reason = .authenticated_credential_rejected, .private_models_hidden = true }, .expected = "Your Gateway credential was rejected; using the public model catalog." },

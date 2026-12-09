@@ -4340,8 +4340,7 @@ tmuxTest("/status preserves a missing selected login through explicit key recove
   expect(await session.captureFullScrollbackEscapes()).toContain("The saved Vercel AI Gateway session could not be loaded.");
   await closeStatusPanel(session, TIMEOUT);
   expect(missing.fields["Auth help"]).toStartWith("The saved Vercel AI Gateway session could not be loaded.");
-  expect(missing.fields["Auth help"]).toContain("run /logout gateway to clear the saved selection");
-  expect(missing.fields["Auth help"]).toContain("Set AI_GATEWAY_API_KEY");
+  expect(missing.fields["Auth help"]).toContain("Run /logout gateway to clear the saved selection, then set AI_GATEWAY_API_KEY");
   expect(gateway.requests).toHaveLength(0);
   expect(readFileSync(settingsPath, "utf8")).toBe(settings);
 
