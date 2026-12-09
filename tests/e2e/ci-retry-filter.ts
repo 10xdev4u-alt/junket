@@ -168,15 +168,49 @@ export function buildRetryFilter(
   };
 }
 
+function attribute(attributes: string, name: string): string | null {
+  const match = new RegExp(`\\b${name}="([^"]*)"`).exec(attributes);
+  return match ? match[1]! : null;
+}
+
+export interface JunitCase {
+  /// The test's identity. Names can repeat, so the file and line are part of it.
+  key: string;
+  failed: boolean;
+  skipped: boolean;
+}
+
+/// The cases a Bun JUnit report lists. Bun writes every case, passing, skipped,
+/// or not, which is what the console report no longer does.
+export function parseJunitCases(xml: string): JunitCase[] {
+  const cases: JunitCase[] = [];
+  const caseTag = /<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g;
+  for (const match of xml.matchAll(caseTag)) {
+    const attributes = match[1] ?? "";
+    const name = attribute(attributes, "name");
+    if (name === null) continue;
+    const file = attribute(attributes, "file") ?? "";
+    const line = attribute(attributes, "line") ?? "";
+    const body = match[2] ?? "";
+    cases.push({
+      key: `${name}\u0000${file}\u0000${line}`,
+      failed: /<(?:failure|error)\b/.test(body),
+      skipped: /<skipped\b/.test(body),
+    });
+  }
+  return cases;
+}
+
 export function targetedRetryMatchedAll(
   attemptText: string,
   retryText: string,
+  attemptJunit?: string,
+  retryJunit?: string,
 ): boolean {
   const attempt = parseBunTestLog(attemptText);
   const retry = parseBunTestLog(retryText);
   const needed = countByName(attempt.failedNames);
-  const attemptPassed = countByName(attempt.passedNames);
-  const retryPassed = countByName(retry.passedNames);
+  const neededTotal = [...needed.values()].reduce((sum, count) => sum + count, 0);
 
   if (
     needed.size === 0 ||
@@ -184,18 +218,27 @@ export function targetedRetryMatchedAll(
     retry.failCount !== 0 ||
     retry.passCount === null ||
     retry.ranCount === null ||
-    retry.passCount !== retry.ranCount ||
-    retry.passedNames.length !== retry.passCount
+    retry.ranCount !== neededTotal ||
+    retry.passCount !== retry.ranCount
   ) {
     return false;
   }
 
-  for (const [name, count] of needed) {
-    const required = count + (attemptPassed.get(name) ?? 0);
-    if ((retryPassed.get(name) ?? 0) < required) {
-      return false;
-    }
+  // With a JUnit report, prove that each failing case passed. Bun 1.3 prints no
+  // `(pass)` line, and two cases can share a name while only one runs, so the
+  // counts alone cannot tell a real retry from a same-name pass.
+  if (attemptJunit !== undefined && retryJunit !== undefined) {
+    const failedKeys = parseJunitCases(attemptJunit)
+      .filter((testCase) => testCase.failed)
+      .map((testCase) => testCase.key);
+    const passedKeys = new Set(
+      parseJunitCases(retryJunit)
+        .filter((testCase) => !testCase.failed && !testCase.skipped)
+        .map((testCase) => testCase.key),
+    );
+    return failedKeys.length > 0 && failedKeys.every((key) => passedKeys.has(key));
   }
+
   return true;
 }
 
@@ -219,10 +262,13 @@ if (import.meta.main) {
     }
     process.exit(0);
   }
-  if (command === "matched-all" && args.length === 3 && firstPath && secondArg) {
+  if (command === "matched-all" && (args.length === 3 || args.length === 5) && firstPath && secondArg) {
+    const junitPair = args.length === 5 ? [args[3]!, args[4]!] as const : undefined;
     const ok = targetedRetryMatchedAll(
       readFileSync(firstPath, "utf8"),
       readFileSync(secondArg, "utf8"),
+      junitPair ? readFileSync(junitPair[0], "utf8") : undefined,
+      junitPair ? readFileSync(junitPair[1], "utf8") : undefined,
     );
     process.exit(ok ? 0 : 1);
   }
@@ -231,7 +277,7 @@ if (import.meta.main) {
     process.exit(matchedZero ? 0 : 1);
   }
   process.stderr.write(
-    "usage: bun ci-retry-filter.ts <filter <attempt-log> <max-retries> | matched-all <attempt-log> <retry-log> | matched-zero <retry-log>>\n",
+    "usage: bun ci-retry-filter.ts <filter <attempt-log> <max-retries> | matched-all <attempt-log> <retry-log> [<attempt-junit> <retry-junit>] | matched-zero <retry-log>>\n",
   );
   process.exit(2);
 }

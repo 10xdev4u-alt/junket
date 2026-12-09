@@ -1171,7 +1171,7 @@ describe(" outer ", () => {
     });
   });
 
-  test("uses targeted retry on large files where Bun prints a trailing failed-tests recap", () => {
+  test("uses targeted retry on a large file", () => {
     withFixtureDir((dir, runScript) => {
       const logPath = join(dir, "runs.log");
       const markerPath = join(dir, "recap-flaky");
@@ -1200,7 +1200,7 @@ test("single flaky in large file", () => {
       const res = runScript(["recap.test.ts"]);
       const out = res.stdout.toString("utf8") + res.stderr.toString("utf8");
       expect(res.exitCode).toBe(0);
-      expect(out).toContain("1 tests failed:");
+      expect(out).toContain("(fail) single flaky in large file");
       expect(out).toContain("Retrying 1 failed E2E test(s) after resetting tmux: recap.test.ts");
       expect(out).toContain("::warning title=E2E passed only on retry::recap.test.ts");
       const runs = readFileSync(logPath, "utf8").trim().split("\n");
@@ -1245,7 +1245,7 @@ for (let i = 1; i <= 15; i += 1) {
     });
   });
 
-  test("keeps targeted retry when a timed-out test precedes another failure in the recap", () => {
+  test("keeps targeted retry when a timed-out test precedes another failure", () => {
     withFixtureDir((dir, runScript) => {
       const logPath = join(dir, "runs.log");
       const markerA = join(dir, "timeout-once");
@@ -1284,7 +1284,8 @@ test("expect second", () => {
       const res = runScript(["recap-timeout.test.ts"]);
       const out = res.stdout.toString("utf8") + res.stderr.toString("utf8");
       expect(res.exitCode).toBe(0);
-      expect(out).toContain("2 tests failed:");
+      expect(out).toContain("(fail) timeout first");
+      expect(out).toContain("(fail) expect second");
       expect(out).toContain("Retrying 2 failed E2E test(s) after resetting tmux: recap-timeout.test.ts");
       expect(out).toContain("::warning title=E2E passed only on retry::recap-timeout.test.ts");
       const runs = readFileSync(logPath, "utf8").trim().split("\n");
