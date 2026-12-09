@@ -22,7 +22,7 @@ export const STATUS_PANEL_LABELS = [
   "Session",
   "Model",
   "Provider",
-  "Endpoint",
+  "Endpoint (configured)",
   "Connected",
   "Auth",
   "Auth help",
@@ -207,7 +207,11 @@ export function infoPanel(grid: string[], title: PanelTitle, width = Math.max(..
   const first = (grid[top + 1] ?? "").trim() === "" ? top + 2 : top + 1;
   for (let row = first; row < grid.length; row++) {
     const text = grid[row]!.trimEnd();
-    const named = known.find((candidate) => new RegExp(`^ {2}${candidate} {2,}\\S`).test(text));
+    const named = known.find(
+      (candidate) =>
+        text.startsWith(`  ${candidate}`) &&
+        /^ {2,}\S/.test(text.slice(2 + candidate.length)),
+    );
     let value: string;
     if (!label && !named && /^ {3,}\S/.test(text)) {
       // Scrolled: the line continues a row whose label is above the panel.
