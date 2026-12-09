@@ -36,7 +36,8 @@ jobs:
       - name: Measure
         run: |
           set -euo pipefail
-          scripts/baseline.sh baseline-out | tee baseline.md
+          # Invoked through bash so the mode bit cannot make this job fail.
+          bash scripts/baseline.sh baseline-out | tee baseline.md
           cat baseline.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the measurement
