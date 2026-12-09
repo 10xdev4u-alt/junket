@@ -10,6 +10,14 @@ name: E2E
 
 on:
   pull_request:
+    # Prose cannot change a frame the binary draws, so a doc-only change skips
+    # the build and the suite. This is the same rule ci.yml uses: a file under
+    # docs/, or a root-level markdown file, is prose. When this job becomes a
+    # required check (#83), it must move behind a gate that reports even when
+    # the suite is skipped, the way `Build and test` does in ci.yml.
+    paths-ignore:
+      - "docs/**"
+      - "*.md"
   push:
     branches: [main]
   workflow_dispatch:
