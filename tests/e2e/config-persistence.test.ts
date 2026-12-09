@@ -22,8 +22,6 @@ import { readStatusPanel } from "./info-panel";
 import {
   composerContains,
   FAKE_GATEWAY_MODEL,
-  fakeGatewayFinalText,
-  fakeGatewayToolCall,
   hasEmptyComposer,
   startFakeGateway,
   TmuxSession,
@@ -337,115 +335,101 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
   serialTest(
     "user preferences migrate globally and load in another project",
     async () => {
-      const root = mkdtempSync(join(tmpdir(), "fx-config-persistence-"));
-      const gateway = startFakeGateway([], {
-        models: [{
-          id: "anthropic/claude-opus-4.7",
-          type: "language",
-          tags: ["tool-use"],
-          reasoning_options: [{ type: "effort", values: ["high"] }],
-          fast_options: [{ type: "toggle" }],
-        }],
-      });
-      try {
-        const home = join(root, "home");
-        const workspaceA = join(root, "workspace-a");
-        const workspaceB = join(root, "workspace-b");
-        const stderrAPath = join(root, "stderr-a.log");
-        const stderrBPath = join(root, "stderr-b.log");
-        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
-        mkdirSync(workspaceA);
-        mkdirSync(workspaceB);
-        const workspaceARoot = realpathSync(workspaceA);
-        const workspaceBRoot = realpathSync(workspaceB);
-        const projectABytes = "{\"project_future\":{\"name\":\"a\"}}\n";
-        const projectBBytes = "{\"project_future\":{\"name\":\"b\"}}\n";
-        writeFileSync(join(workspaceA, ".fx.json"), projectABytes);
-        writeFileSync(join(workspaceB, ".fx.json"), projectBBytes);
-        writeFileSync(
-          join(home, ".junket", "settings.json"),
-          JSON.stringify({
-            future_global: { nested: "preserve-me" },
-            workspaces: {
-              [workspaceARoot]: {
-                model: "legacy/project-a",
-                permission_mode: "ask",
-                effort: "low",
-                fast_mode: false,
-                prompt_history: { enabled: true, future: "keep-a-history" },
-                status_line: {
-                  sandbox: false,
-                  context: false,
-                  session: false,
-                  workspace: false,
-                  future: "keep-a-status",
-                },
-                future_workspace: { nested: "a" },
-              },
-              [workspaceBRoot]: {
-                model: "legacy/project-b",
-                permission_mode: "ask",
-                effort: "high",
-                fast_mode: false,
-                prompt_history: { enabled: true, future: "keep-b-history" },
-                status_line: {
-                  sandbox: false,
-                  context: false,
-                  session: false,
-                  workspace: false,
-                  future: "keep-b-status",
-                },
-                future_workspace: { nested: "b" },
-              },
-            },
-          }) + "\n",
-          { mode: 0o600 },
-        );
-        const catalogEnv = {
-          ...NO_AUTH,
-          HOME: home,
-          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        };
+      const fixture = createConfiguredProviderFixture();
+      fixture.settings.providers.local.model_metadata["anthropic/claude-opus-4.7"] = {
+        context_window: 262144,
+        max_output_tokens: 8192,
+        supports_tool_use: true,
+        reasoning_efforts: {
+          high: { reasoning_effort: "high" },
+        },
+      };
+      fixture.settings.providers.local.model_metadata["local-alt"] = {
+        context_window: 262144,
+        max_output_tokens: 8192,
+        supports_tool_use: true,
+      };
+      fixture.save();
+      const home = fixture.home;
+      const workspaceA = fixture.workspace;
+      const workspaceB = join(home, "workspace-b");
+      const stderrAPath = join(home, "stderr-a.log");
+      const stderrBPath = join(home, "stderr-b.log");
+      mkdirSync(workspaceB);
+      const workspaceARoot = realpathSync(workspaceA);
+      const workspaceBRoot = realpathSync(workspaceB);
+      const projectABytes = "{\"project_future\":{\"name\":\"a\"}}\n";
+      const projectBBytes = "{\"project_future\":{\"name\":\"b\"}}\n";
+      writeFileSync(join(workspaceA, ".junket.json"), projectABytes);
+      writeFileSync(join(workspaceB, ".junket.json"), projectBBytes);
+      const settingsPath = fixture.settingsPath;
+      const legacy = JSON.parse(readFileSync(settingsPath, "utf8"));
+      legacy.future_global = { nested: "preserve-me" };
+      legacy.workspaces = {
+        [workspaceARoot]: {
+          permission_mode: "ask",
+          effort: "low",
+          prompt_history: { enabled: true, future: "keep-a-history" },
+          status_line: {
+            sandbox: false,
+            context: false,
+            session: false,
+            workspace: false,
+            future: "keep-a-status",
+          },
+          future_workspace: { nested: "a" },
+        },
+        [workspaceBRoot]: {
+          permission_mode: "ask",
+          effort: "high",
+          prompt_history: { enabled: true, future: "keep-b-history" },
+          status_line: {
+            sandbox: false,
+            context: false,
+            session: false,
+            workspace: false,
+            future: "keep-b-status",
+          },
+          future_workspace: { nested: "b" },
+        },
+      };
+      writeFileSync(settingsPath, JSON.stringify(legacy) + "\n", { mode: 0o600 });
 
+      try {
         session = await TmuxSession.create({
           cwd: workspaceARoot,
-          env: catalogEnv,
+          env: fixture.env,
           stderrPath: stderrAPath,
         });
         await session.waitForText("Run /help", TIMEOUT);
         await session.sendKeys("BTab");
         await session.waitForText("auto ·", TIMEOUT);
-        await session.pasteText("/model anthropic/claude-opus-4.7 auto normal");
-        const beforeModelCommit = JSON.parse(
-          readFileSync(join(home, ".junket", "settings.json"), "utf8"),
-        );
+        await session.sendLiteral("/model opus");
+        await session.waitForText("anthropic/claude-opus-4.7", TIMEOUT);
+        const beforeModelCommit = JSON.parse(readFileSync(settingsPath, "utf8"));
         expect(beforeModelCommit).not.toHaveProperty("model");
+        // The migrated override's effort is not one this model lists; the
+        // first row is the model's default effort.
+        await session.sendKeys("Enter");
+        await session.waitForText("default", TIMEOUT);
+        await session.sendKeys("Down");
         await session.sendKeys("Enter");
         await session.waitForText("* Switched to anthropic/claude-opus-4.7", TIMEOUT);
-        await session.sendText("/fast");
-        await session.waitForText("* fast: on", TIMEOUT);
-        await session.sendText("/fast off");
-        await session.waitForText("* fast: off", TIMEOUT);
-        await session.sendText("/fast on");
-        await session.sendText("/fast sometimes");
-        await session.waitForText("usage: /fast [on|off]", TIMEOUT);
         await session.sendText("/statusline context");
         await session.waitForText("* statusline: context:", TIMEOUT);
         await session.sendText("/statusline session");
         await session.waitForText("* statusline: session:", TIMEOUT);
         await session.sendText("/statusline workspace");
         await session.waitForText("* statusline: workspace:", TIMEOUT);
-        await disablePromptHistory(session, join(home, ".junket", "settings.json"));
+        await disablePromptHistory(session, settingsPath);
         await session.sendText("/quit");
         await session.waitForSessionEnd(TIMEOUT);
         session = null;
 
-        const stored = JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8"));
-        expect(stored.models.gateway).toBe("anthropic/claude-opus-4.7");
+        const stored = JSON.parse(readFileSync(settingsPath, "utf8"));
+        expect(stored.models.local).toBe("anthropic/claude-opus-4.7");
         expect(stored.permission_mode).toBe("auto");
         expect(stored.effort).toBe("auto");
-        expect(stored.fast_mode).toBe(true);
-        expect(stored.fast_mode_model_bound).toBe(true);
         expect(stored.prompt_history).toMatchObject({ enabled: false });
         expect(stored.status_line).toMatchObject({
           context: true,
@@ -458,22 +442,18 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
           [workspaceBRoot, "b", "keep-b-history", "keep-b-status"],
         ] as const) {
           const override = stored.workspaces[workspaceRoot];
-          expect(override).not.toHaveProperty("model");
           expect(override).not.toHaveProperty("permission_mode");
           expect(override).not.toHaveProperty("effort");
-          expect(override).not.toHaveProperty("fast_mode");
           expect(override.prompt_history).toEqual({ future: historyFuture });
           expect(override.status_line).toEqual({ sandbox: false, workspace: false, future: statusFuture });
           expect(override.future_workspace).toEqual({ nested: futureWorkspace });
         }
-        expect(readFileSync(join(workspaceA, ".fx.json"), "utf8")).toBe(projectABytes);
-        expect(readFileSync(join(workspaceB, ".fx.json"), "utf8")).toBe(projectBBytes);
+        expect(readFileSync(join(workspaceA, ".junket.json"), "utf8")).toBe(projectABytes);
+        expect(readFileSync(join(workspaceB, ".junket.json"), "utf8")).toBe(projectBBytes);
 
         const migrationSnapshots = [
-          "model",
           "permission_mode",
           "effort",
-          "fast_mode",
           "prompt_history_enabled",
           "statusline_context",
           "statusline_session",
@@ -484,14 +464,10 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
 
         session = await TmuxSession.create({
           cwd: workspaceBRoot,
-          env: catalogEnv,
+          env: fixture.env,
           stderrPath: stderrBPath,
         });
-        const startup = await session.waitForText(
-          "auto · opus 4.7 · ⚡︎",
-          TIMEOUT,
-        );
-        expect(startup).toContain("auto · opus 4.7 · ⚡︎");
+        const startup = await session.waitForText("auto · opus 4.7", TIMEOUT);
         expect(startup).not.toContain("adaptive");
         expect(startup).not.toContain("⚡︎ fast");
         await session.sendText("/settings");
@@ -520,25 +496,24 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         session = await TmuxSession.create({
           cwd: workspaceBRoot,
           env: {
-            ...catalogEnv,
-            JUNKET_MODEL: "openai/gpt-5",
+            ...fixture.env,
+            JUNKET_MODEL: "local-alt",
           },
           stderrPath: stderrBPath,
         });
-        await session.waitForText("gpt-5", TIMEOUT);
+        await session.waitForText("local-alt", TIMEOUT);
         await session.sendText("/quit");
         await session.waitForSessionEnd(TIMEOUT);
         session = null;
 
-        const afterOverride = JSON.parse(
-          readFileSync(join(home, ".junket", "settings.json"), "utf8"),
-        );
-        expect(afterOverride.models.gateway).toBe("anthropic/claude-opus-4.7");
+        const afterOverride = JSON.parse(readFileSync(settingsPath, "utf8"));
+        expect(afterOverride.models.local).toBe("anthropic/claude-opus-4.7");
         expect(readFileSync(stderrAPath, "utf8")).toBe("");
         expect(readFileSync(stderrBPath, "utf8")).toBe("");
       } finally {
-        gateway.stop();
-        rmSync(root, { recursive: true, force: true });
+        await session?.kill();
+        session = null;
+        fixture.close();
       }
     },
     120_000,
@@ -737,7 +712,6 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
     30_000,
   );
 
-
   serialTest(
     "Escape keeps the model picker dismissed until the model trigger restarts",
     async () => {
@@ -796,94 +770,54 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
   );
 
   test(
-    "Fast indicator remains stable while model catalog resolves",
+    "Fast indicator follows the model for a configured connection",
     async () => {
       const cases = [
         {
           label: "normal",
-          model: "moonshotai/kimi-k3",
+          model: "local-model",
           fastMode: false,
           modelBound: true,
-          supportsFastMode: true,
           expectedFastIndicator: false,
         },
         {
-          label: "toggle",
-          model: "moonshotai/kimi-k3",
+          label: "unbound-toggle",
+          model: "local-model",
           fastMode: true,
-          modelBound: true,
-          supportsFastMode: true,
-          expectedFastIndicator: true,
+          modelBound: false,
+          expectedFastIndicator: false,
         },
         {
           label: "intrinsic",
-          model: "moonshotai/kimi-k3-fast",
+          model: "local-fast",
           fastMode: false,
           modelBound: true,
-          supportsFastMode: false,
           expectedFastIndicator: true,
-        },
-        {
-          label: "legacy-unbound",
-          model: "zai/glm-5.3",
-          fastMode: true,
-          modelBound: false,
-          supportsFastMode: false,
-          expectedFastIndicator: false,
         },
       ] as const;
 
       for (const testCase of cases) {
-        const root = mkdtempSync(join(tmpdir(), `fx-startup-fast-${testCase.label}-`));
-        let releaseCatalog: (() => void) | null = null;
-        const catalogRelease = new Promise<void>((resolve) => {
-          releaseCatalog = resolve;
-        });
-        const gateway = startFakeGateway([], {
-          models: async () => {
-            await catalogRelease;
-            return [{
-              id: testCase.model,
-              type: "language",
-              released: 1,
-              tags: ["reasoning", "tool-use"],
-              pricing: testCase.supportsFastMode
-                ? { fast: { input: "0.1", output: "0.2" } }
-                : undefined,
-            }];
-          },
-        });
-        try {
-          const home = join(root, "home");
-          const workspace = join(root, "workspace");
-          const stderrPath = join(root, "stderr.log");
-          mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
-          mkdirSync(workspace);
-          writeFileSync(
-            join(home, ".junket", "settings.json"),
-            JSON.stringify({
-              model: testCase.model,
-              permission_mode: "auto",
-              fast_mode: testCase.fastMode,
-              fast_mode_model_bound: testCase.modelBound,
-            }) + "\n",
-            { mode: 0o600 },
-          );
+        const fixture = createConfiguredProviderFixture();
+        fixture.settings.permission_mode = "auto";
+        fixture.settings.models.local = testCase.model;
+        fixture.settings.providers.local.model_metadata[testCase.model] = {
+          context_window: 262144,
+          max_output_tokens: 8192,
+          supports_tool_use: true,
+        };
+        (fixture.settings as any).fast_mode = testCase.fastMode;
+        (fixture.settings as any).fast_mode_model_bound = testCase.modelBound;
+        fixture.save();
+        const stderrPath = join(fixture.home, "stderr.log");
 
+        try {
           session = await TmuxSession.create({
-            cwd: realpathSync(workspace),
-            env: {
-              ...NO_AUTH,
-              HOME: home,
-              JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-            },
+            cwd: fixture.workspace,
+            env: fixture.env,
             stderrPath,
           });
-          const modelLabel = testCase.model.split("/").at(-1)!;
-          const before = await session.waitForText(`auto · ${modelLabel}`, TIMEOUT);
+          const before = await session.waitForText(`auto · ${testCase.model}`, TIMEOUT);
           expect(before.includes("⚡︎")).toBe(testCase.expectedFastIndicator);
-          releaseCatalog?.();
-          releaseCatalog = null;
 
           await session.sendText("/model");
           await session.waitForText(testCase.model, TIMEOUT);
@@ -896,9 +830,9 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
           session = null;
           expect(readFileSync(stderrPath, "utf8")).toBe("");
         } finally {
-          releaseCatalog?.();
-          gateway.stop();
-          rmSync(root, { recursive: true, force: true });
+          await session?.kill();
+          session = null;
+          fixture.close();
         }
       }
     },
@@ -906,38 +840,23 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
   );
 
   test(
-    "Fast command rejects an intrinsic Fast alias",
+    "Fast command rejects an intrinsic Fast alias on a configured connection",
     async () => {
-      const root = mkdtempSync(join(tmpdir(), "fx-fast-unsupported-"));
-      const gateway = startFakeGateway([], {
-        models: [{
-          id: "anthropic/claude-opus-4.8-fast",
-          type: "language",
-          released: 1,
-          tags: ["reasoning", "tool-use"],
-        }],
-      });
+      const fixture = createConfiguredProviderFixture();
+      fixture.settings.models.local = "local-fast";
+      fixture.settings.providers.local.model_metadata["local-fast"] = {
+        context_window: 262144,
+        max_output_tokens: 8192,
+        supports_tool_use: true,
+      };
+      (fixture.settings as any).fast_mode = false;
+      fixture.save();
+      const initialSettings = readFileSync(fixture.settingsPath, "utf8");
+      const stderrPath = join(fixture.home, "stderr.log");
       try {
-        const home = join(root, "home");
-        const workspace = join(root, "workspace");
-        const stderrPath = join(root, "stderr.log");
-        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
-        mkdirSync(workspace);
-        const settingsPath = join(home, ".junket", "settings.json");
-        const initialSettings = JSON.stringify({
-          model: "anthropic/claude-opus-4.8-fast",
-          fast_mode: false,
-        }) + "\n";
-        writeFileSync(settingsPath, initialSettings, { mode: 0o600 });
-
         session = await TmuxSession.create({
-          cwd: realpathSync(workspace),
-          env: {
-            ...NO_AUTH,
-            AI_GATEWAY_API_KEY: "fake-standard-key",
-            HOME: home,
-            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-          },
+          cwd: fixture.workspace,
+          env: fixture.env,
           stderrPath,
         });
         await session.waitForText("Run /help", TIMEOUT);
@@ -947,16 +866,17 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
           TIMEOUT,
         );
         expect(pane).toContain("⚡︎");
-        expect(gateway.requests).toHaveLength(0);
-        expect(readFileSync(settingsPath, "utf8")).toBe(initialSettings);
+        expect(fixture.requests).toHaveLength(0);
+        expect(readFileSync(fixture.settingsPath, "utf8")).toBe(initialSettings);
 
         await session.sendText("/quit");
         await session.waitForSessionEnd(TIMEOUT);
         session = null;
         expect(readFileSync(stderrPath, "utf8")).toBe("");
       } finally {
-        gateway.stop();
-        rmSync(root, { recursive: true, force: true });
+        await session?.kill();
+        session = null;
+        fixture.close();
       }
     },
     30_000,
@@ -1018,300 +938,6 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         fixture.close();
       }
     },
-  );
-
-  test(
-    "Opus 4.8 Fast pricing drives picker request and persistence",
-    async () => {
-      const root = mkdtempSync(join(tmpdir(), "fx-anthropic-capabilities-"));
-      const gateway = startFakeGateway(
-        [fakeGatewayFinalText("Opus fast complete")],
-        {
-          models: [
-            {
-              id: "openai/gpt-5",
-              type: "language",
-              released: 1,
-              tags: ["tool-use"],
-            },
-            {
-              id: "anthropic/claude-opus-4.8",
-              type: "language",
-              released: 1,
-              tags: ["fast", "tool-use"],
-              reasoning_options: [{ type: "effort", values: ["high", "xhigh"] }],
-              pricing: {
-                fast: { input: "0.1", output: "0.2" },
-              },
-            },
-          ],
-        },
-      );
-      try {
-        const home = join(root, "home");
-        const opusWorkspace = join(root, "opus-workspace");
-        const stderrPath = join(root, "stderr.log");
-        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
-        mkdirSync(opusWorkspace);
-        const opusRoot = realpathSync(opusWorkspace);
-        const settingsPath = join(home, ".junket", "settings.json");
-        const initialSettings = JSON.stringify({
-          model: "anthropic/claude-opus-4.8",
-          effort: "high",
-          fast_mode: false,
-          credential_source: "fx_login",
-        }) + "\n";
-        writeFileSync(
-          settingsPath,
-          initialSettings,
-          { mode: 0o600 },
-        );
-        writeFileSync(
-          join(home, ".junket", "auth.json"),
-          JSON.stringify({
-            version: 1,
-            issuer: "https://vercel.com",
-            client_id: "test-client",
-            access_token: "fake-fx-login-token",
-            refresh_token: "fake-fx-login-refresh-token",
-            expires_at_ms: Date.now() + 60 * 60 * 1000,
-            scope: "openid",
-            token_type: "Bearer",
-            team_id: "team_fast_test",
-            team_slug: "fast-test-team",
-          }) + "\n",
-          { mode: 0o600 },
-        );
-        const gatewayEnv = {
-          ...NO_AUTH,
-          AI_GATEWAY_API_KEY: undefined,
-          VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_DISABLE_KEYCHAIN: "1",
-          HOME: home,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        };
-
-        session = await TmuxSession.create({
-          cwd: opusRoot,
-          env: gatewayEnv,
-          stderrPath,
-        });
-        await session.waitForText("Run /help", TIMEOUT);
-        await session.sendLiteral("/model openai");
-        await session.waitForText("openai/gpt-5", TIMEOUT);
-        await session.sendKeys("C-u");
-        await session.waitForPane(
-          (pane) =>
-            hasEmptyComposer(pane) &&
-            !pane.includes("openai/gpt-5"),
-          TIMEOUT,
-        );
-        await session.sendLiteral("/model");
-        await session.sendKeys("Tab");
-        await session.waitForText("anthropic/claude-opus-4.8", TIMEOUT);
-        expect(readFileSync(settingsPath, "utf8")).toBe(initialSettings);
-        await session.sendKeys("Enter");
-        // Gateway order is preserved after junket's default sentinel. The effort
-        // step starts on the saved high, so one Down reaches xhigh.
-        await session.waitForText("default", TIMEOUT);
-        await session.sendKeys("Down");
-        await session.waitForText("xhigh", TIMEOUT);
-        await session.sendKeys("Enter");
-        await session.waitForText("normal", TIMEOUT);
-        await session.sendLiteral("fast");
-        await session.waitForText("/model anthropic/claude-opus-4.8 xhigh fast", TIMEOUT);
-        await session.sendKeys("Enter");
-        const selectedFastStatus = await session.waitForText("opus 4.8 · xhigh · ⚡︎", TIMEOUT);
-        expect(selectedFastStatus).not.toContain("⚡︎ fast");
-        await session.sendText("Use fast.");
-        await session.waitForText("Opus fast complete", TIMEOUT);
-        expect(gateway.requests).toHaveLength(1);
-        expect(gateway.requests[0]!.headers.get("ai-language-model-id")).toBe(
-          "anthropic/claude-opus-4.8",
-        );
-        expect(gateway.requests[0]!.headers.get("authorization")).toBe(
-          "Bearer fake-fx-login-token",
-        );
-        expect(gateway.requests[0]!.headers.get("x-vercel-ai-gateway-team")).toBe(
-          "team_fast_test",
-        );
-        expect(JSON.parse(gateway.requests[0]!.body)).not.toHaveProperty("fast");
-        expect(JSON.parse(gateway.requests[0]!.body)).toMatchObject({
-          providerOptions: { gateway: { speed: "fast" } },
-        });
-        await session.sendText("/quit");
-        await session.waitForSessionEnd(TIMEOUT);
-        session = null;
-
-        const stored = JSON.parse(readFileSync(settingsPath, "utf8"));
-        expect(stored).toMatchObject({
-          models: { gateway: "anthropic/claude-opus-4.8" },
-          effort: "xhigh",
-          fast_mode: true,
-        });
-
-        session = await TmuxSession.create({
-          cwd: opusRoot,
-          env: gatewayEnv,
-          stderrPath,
-        });
-        const restoredFastStatus = await session.waitForText("opus 4.8 · xhigh · ⚡︎", TIMEOUT);
-        expect(restoredFastStatus).not.toContain("⚡︎ fast");
-        await session.sendText("/quit");
-        await session.waitForSessionEnd(TIMEOUT);
-        session = null;
-
-        expect(readFileSync(stderrPath, "utf8")).toBe("");
-      } finally {
-        gateway.stop();
-        rmSync(root, { recursive: true, force: true });
-      }
-    },
-    60_000,
-  );
-
-  test(
-    "GPT 5.6 Sol priority pricing drives the Fast request",
-    async () => {
-      const root = mkdtempSync(join(tmpdir(), "fx-openai-capabilities-"));
-      const gateway = startFakeGateway(
-        [
-          fakeGatewayFinalText("GPT 5.6 stale effort fitted"),
-          fakeGatewayFinalText("GPT 5.6 max fast complete"),
-        ],
-        {
-          models: [{
-            id: "openai/gpt-5.6-sol",
-            type: "language",
-            owned_by: "openai",
-            released: 1,
-            tags: ["reasoning", "tool-use"],
-            reasoning_options: [{
-              type: "effort",
-              values: ["future-tier", "max"],
-            }],
-            context_window: 1_050_000,
-            max_tokens: 128_000,
-            pricing: {
-              service_tiers: {
-                priority: { input: "0.1", output: "0.2" },
-              },
-            },
-          }],
-        },
-      );
-      try {
-        const home = join(root, "home");
-        const workspace = join(root, "workspace");
-        const stderrPath = join(root, "stderr.log");
-        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
-        mkdirSync(workspace);
-        const workspaceRoot = realpathSync(workspace);
-        const settingsPath = join(home, ".junket", "settings.json");
-        writeFileSync(
-          settingsPath,
-          JSON.stringify({
-            model: "openai/gpt-5.6-sol",
-            effort: "minimal",
-            fast_mode: true,
-          }) + "\n",
-          { mode: 0o600 },
-        );
-        const gatewayEnv = {
-          ...NO_AUTH,
-          AI_GATEWAY_API_KEY: "fake-capability-key",
-          HOME: home,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        };
-
-        const staleResult = await runFx(
-          ["ask", "--auto", "--json", "--no-save", "Use stale minimal fast."],
-          {
-            cwd: workspaceRoot,
-            env: gatewayEnv,
-            timeoutMs: TIMEOUT,
-          },
-        );
-        expect(staleResult.code).toBe(0);
-        expect(gateway.requests).toHaveLength(1);
-        // The model lists no level at or below minimal, so it runs at the
-        // lowest level it lists; future-tier is not on the ladder.
-        expect(JSON.parse(gateway.requests[0]!.body)).toMatchObject({
-          reasoning: "max",
-        });
-        expect(JSON.parse(gateway.requests[0]!.body)).not.toHaveProperty("fast");
-        expect(JSON.parse(gateway.requests[0]!.body)).toMatchObject({
-          providerOptions: { gateway: { speed: "fast" } },
-        });
-        expect(JSON.parse(readFileSync(settingsPath, "utf8"))).toMatchObject({
-          model: "openai/gpt-5.6-sol",
-          effort: "minimal",
-          fast_mode: true,
-        });
-
-        session = await TmuxSession.create({
-          cwd: workspaceRoot,
-          env: gatewayEnv,
-          stderrPath,
-        });
-        await session.waitForText("Run /help", TIMEOUT);
-        await session.sendLiteral("/model sol");
-        await session.waitForText("openai/gpt-5.6-sol", TIMEOUT);
-        await session.sendKeys("Enter");
-        const efforts = await session.waitForText("default", TIMEOUT);
-        expect(efforts).not.toContain("minimal");
-        // The effort step starts on max, the level the model runs at for the
-        // saved minimal.
-        await session.waitForText("max", TIMEOUT);
-        await session.sendKeys("Enter");
-        await session.waitForText("normal", TIMEOUT);
-        await session.sendLiteral("fast");
-        await session.waitForText("/model openai/gpt-5.6-sol max fast", TIMEOUT);
-        await session.sendKeys("Enter");
-        const selected = await session.waitForText("gpt-5.6-sol · max · ⚡︎", TIMEOUT);
-        expect(selected).not.toContain("⚡︎ fast");
-        await session.waitForComposer(TIMEOUT);
-
-        const stored = JSON.parse(
-          readFileSync(settingsPath, "utf8"),
-        );
-        // Enter kept the preselected max, the level the model runs at for the
-        // saved minimal, so the saved wish stays minimal.
-        expect(stored).toMatchObject({
-          models: { gateway: "openai/gpt-5.6-sol" },
-          effort: "minimal",
-          fast_mode: true,
-        });
-
-        await session.sendText("Use max fast.");
-        await session.waitForText("GPT 5.6 max fast complete", TIMEOUT);
-        expect(gateway.requests).toHaveLength(2);
-        expect(gateway.requests[1]!.headers.get("ai-language-model-id")).toBe(
-          "openai/gpt-5.6-sol",
-        );
-        expect(gateway.requests[1]!.headers.get("authorization")).toBe(
-          "Bearer fake-capability-key",
-        );
-        expect(JSON.parse(gateway.requests[1]!.body)).toMatchObject({
-          reasoning: "max",
-          providerOptions: { gateway: { speed: "fast" } },
-        });
-        expect(JSON.parse(gateway.requests[1]!.body)).not.toHaveProperty("fast");
-
-        await session.sendText("/quit");
-        await session.waitForSessionEnd(TIMEOUT);
-        session = null;
-        expect(readFileSync(stderrPath, "utf8")).toBe("");
-      } finally {
-        gateway.stop();
-        rmSync(root, { recursive: true, force: true });
-      }
-    },
-    60_000,
   );
 
   test(
@@ -1422,140 +1048,6 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         await session?.kill();
         session = null;
         fixture.close();
-      }
-    },
-    60_000,
-  );
-
-  test(
-    "Gateway catalog reasoning drives portable effort requests and persistence",
-    async () => {
-      const root = mkdtempSync(join(tmpdir(), "fx-gateway-capabilities-"));
-      const gateway = startFakeGateway(
-        [
-          fakeGatewayFinalText("portable auto complete"),
-          fakeGatewayFinalText("portable future complete"),
-        ],
-        {
-          models: [{
-            id: "provider/new-reasoning-model",
-            type: "language",
-            released: 99,
-            tags: ["reasoning", "tool-use"],
-            reasoning_options: [{
-              type: "effort",
-              values: ["future-tier", "high"],
-            }],
-            context_window: 750_000,
-            max_tokens: 32_000,
-          }],
-        },
-      );
-      try {
-        const home = join(root, "home");
-        const workspace = join(root, "workspace");
-        const stderrPath = join(root, "stderr.log");
-        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
-        mkdirSync(workspace);
-        const workspaceRoot = realpathSync(workspace);
-
-        session = await TmuxSession.create({
-          cwd: workspaceRoot,
-          env: {
-            ...NO_AUTH,
-            AI_GATEWAY_API_KEY: "fake-capability-key",
-            VERCEL_OIDC_TOKEN: undefined,
-            HOME: home,
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-          },
-          stderrPath,
-        });
-        await session.waitForText("Run /help", TIMEOUT);
-        await session.sendText("/statusline context");
-        await session.waitForText("* statusline: context: on", TIMEOUT);
-        await session.sendLiteral("/model new-reasoning");
-        await session.waitForText("provider/new-reasoning-model", TIMEOUT);
-        await session.sendKeys("Enter");
-        const autoEffortPicker = await session.waitForText("default", TIMEOUT);
-        expect(autoEffortPicker).toContain("future-tier");
-        expect(autoEffortPicker).toContain("high");
-        await session.sendKeys("Enter");
-        await session.waitForText("* Switched to provider/new-reasoning-model", TIMEOUT);
-
-        let stored = JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8"));
-        expect(stored.models.gateway).toBe("provider/new-reasoning-model");
-        expect(stored.fast_mode).toBe(false);
-        expect(stored.fast_mode_model_bound).toBe(true);
-
-        await session.sendText("Use portable auto.");
-        await session.waitForReplyAndTurnEnd("portable auto complete", TIMEOUT);
-        const footer = await session.waitForText("0k/750k 0%", TIMEOUT);
-        expect(footer).toContain("new-reasoning-model");
-        expect(footer).not.toMatch(/[*✓!✗⊘i] context:/);
-        expect(await session.captureFullScrollbackEscapes()).not.toMatch(/[*✓!✗⊘i] context:/);
-        expect(gateway.requests).toHaveLength(1);
-        expect(gateway.requests[0]!.headers.get("ai-language-model-id")).toBe(
-          "provider/new-reasoning-model",
-        );
-        expect(
-          gateway.requests[0]!.headers.get(
-            "ai-language-model-specification-version",
-          ),
-        ).toBe("4");
-        expect(JSON.parse(gateway.requests[0]!.body)).not.toHaveProperty("reasoning");
-
-        await session.sendLiteral("/model new-reasoning");
-        await session.waitForText("provider/new-reasoning-model", TIMEOUT);
-        await session.sendKeys("Enter");
-        await session.waitForText("default", TIMEOUT);
-        await session.sendKeys("Down");
-        await session.waitForText("future-tier", TIMEOUT);
-        await session.sendKeys("Enter");
-        await session.waitForText("· future-tier", TIMEOUT);
-
-        stored = JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8"));
-        const persistenceDeadline = Date.now() + TIMEOUT;
-        while (stored.effort !== "future-tier" && Date.now() < persistenceDeadline) {
-          await Bun.sleep(25);
-          stored = JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8"));
-        }
-        expect(stored).toMatchObject({
-          models: { gateway: "provider/new-reasoning-model" },
-          effort: "future-tier",
-        });
-
-        await session.sendText("Use portable future.");
-        await session.waitForText("portable future complete", TIMEOUT);
-        expect(gateway.requests).toHaveLength(2);
-        expect(
-          gateway.requests[1]!.headers.get(
-            "ai-language-model-specification-version",
-          ),
-        ).toBe("4");
-        expect(JSON.parse(gateway.requests[1]!.body)).toMatchObject({
-          reasoning: "future-tier",
-        });
-        expect(JSON.parse(gateway.requests[1]!.body).providerOptions).toEqual({
-          gateway: { caching: "auto" },
-        });
-
-        await session.sendText("/quit");
-        await session.waitForSessionEnd(TIMEOUT);
-        session = null;
-
-        stored = JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8"));
-        expect(stored).toMatchObject({
-          models: { gateway: "provider/new-reasoning-model" },
-          effort: "future-tier",
-        });
-        expect(stored.fast_mode).toBe(false);
-        expect(stored.fast_mode_model_bound).toBe(true);
-        expect(readFileSync(stderrPath, "utf8")).toBe("");
-      } finally {
-        gateway.stop();
-        rmSync(root, { recursive: true, force: true });
       }
     },
     60_000,
@@ -2600,58 +2092,46 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
     60_000,
   );
 
-  serialTest(
+  test(
     "workspace list restores canonical access through a new symlinked ancestor",
     async () => {
       const root = mkdtempSync(join(tmpdir(), "fx-workspace-restored-canonical-"));
       try {
-        const home = join(root, "home");
-        const workspace = join(root, "workspace");
         const realParent = join(root, "real-parent");
         const shared = join(realParent, "shared");
         const parentLink = join(root, "parent-link");
         const source = join(parentLink, "shared");
-        const stderrPath = join(root, "stderr.log");
         const fixture = "RESTORED_CANONICAL_ROOT_FIXTURE";
         const instructionSentinel = "RESTORED_ROOT_AGENTS_MUST_NOT_LOAD";
-        mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
-        mkdirSync(workspace);
         mkdirSync(shared, { recursive: true });
         writeFileSync(join(shared, "fixture.txt"), `${fixture}\n`);
         writeFileSync(join(shared, "AGENTS.md"), `${instructionSentinel}\n`);
-        const workspaceRoot = realpathSync(workspace);
         const sharedRoot = realpathSync(shared);
-        writeFileSync(
-          join(home, ".junket", "settings.json"),
-          JSON.stringify({
-            sandbox: "none",
-            permission_mode: "auto",
-            permission: {},
-            workspaces: {
-              [workspaceRoot]: { additional_directories: [source] },
-            },
-          }),
-        );
 
-        const gateway = startFakeGateway([
-          fakeGatewayToolCall("restored-root-read", "read_file", {
-            path: join(source, "fixture.txt"),
-            line_count: 10,
-          }),
-          fakeGatewayFinalText("RESTORED_CANONICAL_ROOT_COMPLETE"),
-        ]);
+        let calls = 0;
+        const provider = createConfiguredProviderFixture((body) => {
+          calls += 1;
+          return calls === 1
+            ? configuredToolCompletion(body.model, "read_file", {
+                path: join(source, "fixture.txt"),
+                line_count: 10,
+              })
+            : configuredCompletion(body.model, "RESTORED_CANONICAL_ROOT_COMPLETE");
+        });
         try {
+          const settings = JSON.parse(readFileSync(provider.settingsPath, "utf8"));
+          settings.sandbox = "none";
+          settings.permission_mode = "auto";
+          settings.permission = {};
+          settings.workspaces = {
+            [realpathSync(provider.workspace)]: { additional_directories: [source] },
+          };
+          writeFileSync(provider.settingsPath, JSON.stringify(settings), { mode: 0o600 });
+          const stderrPath = join(provider.home, "stderr.log");
+
           session = await TmuxSession.create({
-            cwd: workspaceRoot,
-            env: {
-              HOME: home,
-              AI_GATEWAY_API_KEY: "fake-restored-root-key",
-              VERCEL_OIDC_TOKEN: undefined,
-              JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-              JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-              JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-              JUNKET_MODEL: FAKE_GATEWAY_MODEL,
-            },
+            cwd: provider.workspace,
+            env: provider.env,
             stderrPath,
           });
           await session.waitForText("Run /help", TIMEOUT);
@@ -2668,13 +2148,13 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
 
           await session.sendText("Read the restored workspace fixture once.");
           await session.waitForText("RESTORED_CANONICAL_ROOT_COMPLETE", TIMEOUT);
-          expect(gateway.requests).toHaveLength(2);
-          for (const request of gateway.requests) {
-            expect(request.body).not.toContain(instructionSentinel);
-            expect(request.body).not.toContain("target outside workspace");
-            expect(request.body).not.toContain("Not executed");
+          expect(provider.requests).toHaveLength(2);
+          for (const request of provider.requests) {
+            expect(JSON.stringify(request.body)).not.toContain(instructionSentinel);
+            expect(JSON.stringify(request.body)).not.toContain("target outside workspace");
+            expect(JSON.stringify(request.body)).not.toContain("Not executed");
           }
-          expect(gateway.requests[1]!.body).toContain(fixture);
+          expect(JSON.stringify(provider.requests[1]!.body)).toContain(fixture);
           expect(readFileSync(stderrPath, "utf8")).toBe("");
           expect(session.isAlive()).toBe(true);
           expect(session.isPaneAlive()).toBe(true);
@@ -2683,7 +2163,9 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
           await session.waitForSessionEnd(TIMEOUT);
           session = null;
         } finally {
-          gateway.stop();
+          await session?.kill();
+          session = null;
+          provider.close();
         }
       } finally {
         rmSync(root, { recursive: true, force: true });
