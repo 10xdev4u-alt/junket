@@ -381,6 +381,11 @@ All four are deleted, and the signing input is gone from
 `scripts/detect-macos-need.sh`. The `APPLE_*` secret names are not documented
 for release because nothing reads them.
 
+The rest of the macOS lane followed: `tests/e2e/macos-platform-tests.json`,
+`tests/e2e/macos-shard-weights.json`, `scripts/detect-macos-need.sh`, and
+`scripts/tests/test_detect_macos_need.py` are deleted too, because no workflow
+reads them (#85).
+
 *Why:* a signing script without a release lane is not a capability; it is a
 second, untested way to publish. If Junket later adds a macOS artifact, the
 lane and its proof should arrive together, rather than restoring a script no CI

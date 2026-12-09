@@ -73,7 +73,7 @@ Every change to junket keeps these rules. They win over `AGENTS.md`. Cite the ID
 - **R7.2** A change to behavior a TLA+ model in `tests/tla/` describes updates the model. A new state machine with two actors, retries, or crash recovery lands with a model. Plant a bug; the full checker must catch it.
 - **R7.3** Gate tests use no live network, no credentials, and no real model. Wait on a signal, never on a sleep.
 - **R7.4** Never skip, delete, or loosen a test to pass. A flaky test is a bug in junket.
-- **R7.5** Code with a platform branch is tested on each platform. (`tests/e2e/macos-platform-tests.json`)
+- **R7.5** Code with a platform branch is tested on each platform it ships. Junket ships Linux x86_64 only (D-22), so a macOS branch is kept only where it changes a Linux path.
 - **R7.6** Work is ready only when Declaring Work Ready in `AGENTS.md` holds.
 
 ## 8. Changes
