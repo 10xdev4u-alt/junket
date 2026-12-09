@@ -1171,7 +1171,7 @@ describe(" outer ", () => {
     });
   });
 
-  test("uses targeted retry on large files where Bun prints a trailing failed-tests recap", () => {
+  test("uses targeted retry on a large file", () => {
     withFixtureDir((dir, runScript) => {
       const logPath = join(dir, "runs.log");
       const markerPath = join(dir, "recap-flaky");
@@ -1200,7 +1200,7 @@ test("single flaky in large file", () => {
       const res = runScript(["recap.test.ts"]);
       const out = res.stdout.toString("utf8") + res.stderr.toString("utf8");
       expect(res.exitCode).toBe(0);
-      expect(out).toContain("1 tests failed:");
+      expect(out).toContain("(fail) single flaky in large file");
       expect(out).toContain("Retrying 1 failed E2E test(s) after resetting tmux: recap.test.ts");
       expect(out).toContain("::warning title=E2E passed only on retry::recap.test.ts");
       const runs = readFileSync(logPath, "utf8").trim().split("\n");
@@ -1245,7 +1245,7 @@ for (let i = 1; i <= 15; i += 1) {
     });
   });
 
-  test("keeps targeted retry when a timed-out test precedes another failure in the recap", () => {
+  test("keeps targeted retry when a timed-out test precedes another failure", () => {
     withFixtureDir((dir, runScript) => {
       const logPath = join(dir, "runs.log");
       const markerA = join(dir, "timeout-once");
@@ -1284,7 +1284,8 @@ test("expect second", () => {
       const res = runScript(["recap-timeout.test.ts"]);
       const out = res.stdout.toString("utf8") + res.stderr.toString("utf8");
       expect(res.exitCode).toBe(0);
-      expect(out).toContain("2 tests failed:");
+      expect(out).toContain("(fail) timeout first");
+      expect(out).toContain("(fail) expect second");
       expect(out).toContain("Retrying 2 failed E2E test(s) after resetting tmux: recap-timeout.test.ts");
       expect(out).toContain("::warning title=E2E passed only on retry::recap-timeout.test.ts");
       const runs = readFileSync(logPath, "utf8").trim().split("\n");
@@ -1502,6 +1503,40 @@ describe("", () => {
       const out = res.stdout.toString("utf8") + res.stderr.toString("utf8");
       expect(res.exitCode).not.toBe(0);
       expect(out).toContain("falling back to whole-file retry: same-name-mask.test.ts");
+      expect(out).not.toContain("::warning title=E2E passed only on retry::");
+      const runs = readFileSync(logPath, "utf8").trim().split("\n");
+      expect(runs.filter((r) => r === "empty-desc-inner-fail")).toHaveLength(2);
+    });
+  });
+
+  test("falls back when a same-name passing test shares its registration line with the failing test", () => {
+    withFixtureDir((dir, runScript) => {
+      const logPath = join(dir, "runs.log");
+      writeFileSync(
+        join(dir, "shared-line-mask.test.ts"),
+        `import { describe, test, expect } from "bun:test";
+import { appendFileSync } from "node:fs";
+const log = ${JSON.stringify(logPath)};
+const register = (body: () => void) => {
+  test("inner", body);
+};
+register(() => {
+  appendFileSync(log, "top-inner-pass\\n");
+  expect(1).toBe(1);
+});
+describe("", () => {
+  register(() => {
+    appendFileSync(log, "empty-desc-inner-fail\\n");
+    expect(1).toBe(2);
+  });
+});
+`,
+      );
+
+      const res = runScript(["shared-line-mask.test.ts"]);
+      const out = res.stdout.toString("utf8") + res.stderr.toString("utf8");
+      expect(res.exitCode).not.toBe(0);
+      expect(out).toContain("falling back to whole-file retry: shared-line-mask.test.ts");
       expect(out).not.toContain("::warning title=E2E passed only on retry::");
       const runs = readFileSync(logPath, "utf8").trim().split("\n");
       expect(runs.filter((r) => r === "empty-desc-inner-fail")).toHaveLength(2);

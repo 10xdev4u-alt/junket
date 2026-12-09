@@ -46,10 +46,12 @@ readonly RETRY_HELPER="./ci-retry-filter.ts"
 # JUNKET_E2E_PART is set only for a part, so a whole file's environment has
 # nothing more than it had before parts existed.
 run_unit() {
+  local junit="$1"
+  shift
   if [ -n "$part" ]; then
-    JUNKET_E2E_PART="$part" TMUX_TMPDIR="$tmux_dir" bun test --max-concurrency 1 "$@" "./$test_file"
+    JUNKET_E2E_PART="$part" TMUX_TMPDIR="$tmux_dir" bun test --max-concurrency 1 --reporter=junit --reporter-outfile="$junit" "$@" "./$test_file"
   else
-    env -u JUNKET_E2E_PART TMUX_TMPDIR="$tmux_dir" bun test --max-concurrency 1 "$@" "./$test_file"
+    env -u JUNKET_E2E_PART TMUX_TMPDIR="$tmux_dir" bun test --max-concurrency 1 --reporter=junit --reporter-outfile="$junit" "$@" "./$test_file"
   fi
 }
 
@@ -72,7 +74,7 @@ warn_retry() {
 
 retry_whole_unit() {
   reset_tmux
-  if run_unit; then
+  if run_unit "$retry_junit"; then
     warn_retry
   else
     status=1
@@ -92,10 +94,12 @@ for unit in "$@"; do
   tmux_dir="$tmux_root-$index"
   log_file="$tmux_dir/attempt1.log"
   retry_log="$tmux_dir/retry.log"
+  attempt_junit="$log_file.junit"
+  retry_junit="$retry_log.junit"
   mkdir -p "$tmux_dir"
-  rm -f "$log_file" "$retry_log"
+  rm -f "$log_file" "$retry_log" "$attempt_junit" "$retry_junit"
 
-  run_unit 2>&1 | tee "$log_file"
+  run_unit "$attempt_junit" 2>&1 | tee "$log_file"
   run_status=$?
 
   if [ "$run_status" -ne 0 ]; then
@@ -111,10 +115,10 @@ for unit in "$@"; do
 
     if [ -n "$retry_filter" ] && [ "$retry_filter" != "$retry_spec" ]; then
       printf 'Retrying %s failed E2E test(s) after resetting tmux: %s\n' "$failed_count" "$unit"
-      run_unit -t "$retry_filter" 2>&1 | tee "$retry_log"
+      run_unit "$retry_junit" -t "$retry_filter" 2>&1 | tee "$retry_log"
       retry_status=$?
       if [ "$retry_status" -eq 0 ]; then
-        if bun "$RETRY_HELPER" matched-all "$log_file" "$retry_log"; then
+        if bun "$RETRY_HELPER" matched-all "$log_file" "$retry_log" "$attempt_junit" "$retry_junit"; then
           warn_retry
         else
           printf 'Targeted E2E retry did not run all %s failed test(s); falling back to whole-file retry: %s\n' "$failed_count" "$unit"
@@ -132,7 +136,7 @@ for unit in "$@"; do
     fi
   fi
 
-  rm -f "$log_file" "$retry_log"
+  rm -f "$log_file" "$retry_log" "$attempt_junit" "$retry_junit"
   reset_tmux
   index=$((index + 1))
 done
