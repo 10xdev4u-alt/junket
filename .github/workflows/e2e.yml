@@ -87,6 +87,7 @@ jobs:
       # fails on `main`; #87 ports it, one file per pull request.
       matrix:
         file:
+          - ci-shards.test.ts
           - tui-render-replay.test.ts
     steps:
       - uses: actions/checkout@v4

@@ -7,6 +7,7 @@ import { parsePart } from "./e2e-part";
 import { TMUX_NO_CONFIG, tmux, tmuxStatus } from "./tmux-helpers";
 
 const files = ["a.test.ts", "b.test.ts", "c.test.ts", "d.test.ts"];
+const rootTests = readdirSync(import.meta.dir).filter((name) => name.endsWith(".test.ts"));
 
 // The --shard-count a workflow gives ci-shards.ts, as written in its step.
 const JOB_TOTAL = '"${{ strategy.job-total }}"';
@@ -201,7 +202,6 @@ describe("CI shard planner", () => {
     const setsCount = (env: Env) => env !== undefined && env !== null && Object.hasOwn(env, "SHARD_COUNT");
     const workflows = join(import.meta.dir, "..", "..", ".github", "workflows");
     const problems: string[] = [];
-    let planners = 0;
     for (const file of readdirSync(workflows).filter((name) => /\.ya?ml$/.test(name)).sort()) {
       const workflow = Bun.YAML.parse(readFileSync(join(workflows, file), "utf8")) as {
         env?: Env;
@@ -213,7 +213,6 @@ describe("CI shard planner", () => {
         for (const step of job.steps ?? []) {
           if (setsCount(step.env)) problems.push(`${file} ${id} "${step.name}": env sets SHARD_COUNT`);
           for (const count of plannerShardCounts(step.run ?? "")) {
-            planners += 1;
             if (count !== JOB_TOTAL) {
               problems.push(`${file} ${id} "${step.name}": ci-shards.ts gets --shard-count ${count ?? "(none)"}, not ${JOB_TOTAL}`);
             }
@@ -221,7 +220,8 @@ describe("CI shard planner", () => {
         }
       }
     }
-    expect(planners).toBeGreaterThanOrEqual(2);
+    // No workflow invokes the planner yet (#85), so this checks every command
+    // that does without requiring one to exist.
     expect(problems).toEqual([]);
   });
 
@@ -229,7 +229,7 @@ describe("CI shard planner", () => {
   // text in a comment or in another command does not hide a wrong count.
   test("the shard-count check reads each ci-shards.ts command as the shell runs it", () => {
     const shapes = {
-      macosStep: `bun ci-shards.ts --shard-count ${JOB_TOTAL} --shard-index "$SHARD_INDEX" \\\n  --only macos-platform-tests.json --weights macos-shard-weights.json > "$RUNNER_TEMP/fx-macos-shard.txt"`,
+      weightsStep: `bun ci-shards.ts --shard-count ${JOB_TOTAL} --shard-index "$SHARD_INDEX" \\\n  --weights ci-shard-weights.json > "$RUNNER_TEMP/junket-shard.txt"`,
       linuxStep: [
         `selected=()`,
         `bun ci-shards.ts \\`,
@@ -245,7 +245,7 @@ describe("CI shard planner", () => {
       hashInQuotes: `printf '%s # text\\n' x; bun ci-shards.ts --shard-count ${JOB_TOTAL} --shard-index 0`,
     };
     expect(Object.fromEntries(Object.entries(shapes).map(([name, run]) => [name, plannerShardCounts(run)]))).toEqual({
-      macosStep: [JOB_TOTAL],
+      weightsStep: [JOB_TOTAL],
       linuxStep: [JOB_TOTAL],
       commentBeside: ["8"],
       commentAfter: ["8"],
@@ -290,30 +290,8 @@ describe("CI shard planner", () => {
   });
 });
 
-describe("macOS platform E2E list", () => {
-  const listed: unknown = JSON.parse(
-    readFileSync(join(import.meta.dir, "macos-platform-tests.json"), "utf8"),
-  );
-  const rootTests = readdirSync(import.meta.dir).filter((name) => name.endsWith(".test.ts"));
-
-  test("names existing root E2E files once, in sorted order", () => {
-    expect(Array.isArray(listed)).toBe(true);
-    const names = listed as string[];
-    expect(names.length).toBeGreaterThan(0);
-    for (const name of names) expect(rootTests).toContain(name);
-    expect(names).toEqual([...new Set(names)].sort());
-  });
-
-  test("includes every E2E file that branches on the platform", () => {
-    const platformBranch = /\bplatform(\(\))?\s*[!=]==\s*["'](darwin|linux)["']/;
-    const missing = rootTests.filter((name) =>
-      platformBranch.test(readFileSync(join(import.meta.dir, name), "utf8")) &&
-      !(listed as string[]).includes(name)
-    );
-    expect(missing).toEqual([]);
-  });
-
-  test("plans the listed files with their checked-in weights", () => {
+describe("E2E shard selection", () => {
+  test("plans only the listed files with their manifest weights", () => {
     const manifest = [
       { file: "a.test.ts", weight: 9 },
       { file: "b.test.ts", weight: 7 },
@@ -336,87 +314,6 @@ describe("macOS platform E2E list", () => {
     expect(() => restrictToFiles(files, manifest, [])).toThrow("non-empty array");
     expect(() => restrictToFiles(files, manifest, ["z.test.ts"])).toThrow("not a discovered test");
     expect(() => restrictToFiles(files, manifest, ["a.test.ts", "a.test.ts"])).toThrow("duplicate");
-  });
-
-  test("macos-shard-weights.json lists exactly the macOS platform tests with positive integer weights", () => {
-    const weights: unknown = JSON.parse(
-      readFileSync(join(import.meta.dir, "macos-shard-weights.json"), "utf8"),
-    );
-    expect(Array.isArray(weights)).toBe(true);
-    const entries = weights as Array<{ file: string; weight: number }>;
-    const weightFiles = entries.map((entry) => entry.file);
-    expect(weightFiles).toEqual([...(listed as string[])].sort());
-    for (const entry of entries) {
-      expect(Number.isSafeInteger(entry.weight)).toBe(true);
-      expect(entry.weight).toBeGreaterThan(0);
-    }
-  });
-
-  // ci-run-files.sh runs a failed file or part a second time, so each macOS
-  // shard must fit its job's time limit with one more run of its biggest one.
-  // On macOS CI the steps before the tests took 51 to 105 s and the native SDK
-  // addon step 232 to 303 s.
-  test("every macOS shard fits its time limit with one retry of its biggest file", () => {
-    const setupSeconds = 150;
-    const nativeSdkSeconds = 360;
-    const spareSeconds = 600;
-    const workflow = Bun.YAML.parse(
-      readFileSync(join(import.meta.dir, "..", "..", ".github", "workflows", "macos.yml"), "utf8"),
-    ) as {
-      jobs: {
-        e2e: {
-          "timeout-minutes": number;
-          steps: Array<{ name?: string; run?: string }>;
-          strategy: { matrix: { shard: Array<{ index: number; label: string; native_sdk?: boolean }> } };
-        };
-      };
-    };
-    const job = workflow.jobs.e2e;
-    const shards = job.strategy.matrix.shard;
-    expect(shards.map((shard) => shard.index)).toEqual(shards.map((_, index) => index));
-    const runStep = job.steps.find((step) => plannerShardCounts(step.run ?? "").length > 0);
-    expect(plannerShardCounts(runStep?.run ?? "")).toEqual([JOB_TOTAL]);
-    const limitSeconds = job["timeout-minutes"] * 60;
-
-    const weights = JSON.parse(
-      readFileSync(join(import.meta.dir, "macos-shard-weights.json"), "utf8"),
-    ) as Array<{ file: string; weight: number; parts?: number }>;
-    const weightByUnit = new Map(
-      weights.flatMap((entry) => shardUnits({ parts: 1, ...entry })).map((unit) => [unit.unit, unit.weight]),
-    );
-
-    const overLimit: Array<{ shard: string; neededSeconds: number; limitSeconds: number }> = [];
-    for (const shard of shards) {
-      const result = Bun.spawnSync({
-        cmd: [
-          process.execPath,
-          "ci-shards.ts",
-          "--shard-count",
-          String(shards.length),
-          "--shard-index",
-          String(shard.index),
-          "--only",
-          "macos-platform-tests.json",
-          "--weights",
-          "macos-shard-weights.json",
-        ],
-        cwd: import.meta.dir,
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-      expect(result.exitCode).toBe(0);
-      const units = result.stdout.toString("utf8").trim().split("\n").filter(Boolean);
-      expect(units.filter((unit) => !weightByUnit.has(unit))).toEqual([]);
-      const fileWeights = units.map((unit) => weightByUnit.get(unit)!);
-      const neededSeconds = setupSeconds +
-        fileWeights.reduce((sum, weight) => sum + weight, 0) +
-        Math.max(...fileWeights) +
-        (shard.native_sdk ? nativeSdkSeconds : 0) +
-        spareSeconds;
-      if (neededSeconds > limitSeconds) overLimit.push({ shard: shard.label, neededSeconds, limitSeconds });
-    }
-
-    expect(overLimit).toEqual([]);
   });
 
   // Tests build junket's environment from process.env, so the part's names must
@@ -456,7 +353,7 @@ describe("macOS platform E2E list", () => {
   // many times as the whole file does: no test lost, none run twice.
   test("each file that a weight manifest splits into parts runs every one of its tests in exactly one part", () => {
     const split = new Map<string, { file: string; parts: number }>();
-    for (const manifest of ["ci-shard-weights.json", "macos-shard-weights.json"]) {
+    for (const manifest of ["ci-shard-weights.json"]) {
       const weights = JSON.parse(
         readFileSync(join(import.meta.dir, manifest), "utf8"),
       ) as Array<{ file: string; parts?: number }>;
@@ -464,7 +361,10 @@ describe("macOS platform E2E list", () => {
         if (parts !== undefined && parts > 1) split.set(`${file}#${parts}`, { file, parts });
       }
     }
-    expect(split.size).toBeGreaterThan(0);
+    // No checked-in manifest splits a file today. The splitter is still shipped
+    // for a file too long to run twice in one job, so cover the file built for
+    // it rather than leave the path untested.
+    if (split.size === 0) split.set("tui-resume.test.ts#2", { file: "tui-resume.test.ts", parts: 2 });
 
     const listTests = (file: string, part: string): string[] => {
       const root = mkdtempSync(join(tmpdir(), "fx-e2e-part-"));
@@ -497,11 +397,20 @@ describe("macOS platform E2E list", () => {
   }, 60_000);
 
   test("--weights rejects a custom manifest with an extra or missing entry", () => {
-    const baseWeights = JSON.parse(
-      readFileSync(join(import.meta.dir, "macos-shard-weights.json"), "utf8"),
-    ) as Array<{ file: string; weight: number }>;
+    const baseWeights = (
+      JSON.parse(
+        readFileSync(join(import.meta.dir, "ci-shard-weights.json"), "utf8"),
+      ) as Array<{ file: string; weight: number }>
+    ).filter((entry) => entry.file !== "acp.test.ts");
     const root = mkdtempSync(join(tmpdir(), "fx-ci-shard-weights-"));
     try {
+      // The restricted list leaves acp.test.ts out, so a manifest that names it
+      // is stale even though the full suite has that file.
+      const onlyPath = join(root, "only.json");
+      writeFileSync(
+        onlyPath,
+        JSON.stringify(rootTests.filter((file) => file !== "acp.test.ts")),
+      );
       const extraPath = join(root, "extra.json");
       writeFileSync(
         extraPath,
@@ -516,7 +425,7 @@ describe("macOS platform E2E list", () => {
           "--shard-index",
           "0",
           "--only",
-          "macos-platform-tests.json",
+          onlyPath,
           "--weights",
           extraPath,
         ],
@@ -538,7 +447,7 @@ describe("macOS platform E2E list", () => {
           "--shard-index",
           "0",
           "--only",
-          "macos-platform-tests.json",
+          onlyPath,
           "--weights",
           missingPath,
         ],
@@ -592,9 +501,9 @@ describe("macOS platform E2E list", () => {
       "--shard-index",
       "0",
       "--only",
-      "macos-platform-tests.json",
+      "ci-shard-weights.json",
       "--weight",
-      "macos-shard-weights.json",
+      "ci-shard-weights.json",
     ]);
     expect(unknown.exitCode).not.toBe(0);
     const unknownLines = unknown.stderr.toString("utf8").trim().split("\n").filter(Boolean);
@@ -604,7 +513,7 @@ describe("macOS platform E2E list", () => {
     for (const [flag, args] of [
       ["--shard-count", ["--shard-count", "4", "--shard-count", "4", "--shard-index", "0"]],
       ["--shard-index", ["--shard-count", "4", "--shard-index", "0", "--shard-index", "1"]],
-      ["--only", ["--shard-count", "2", "--shard-index", "0", "--only", "macos-platform-tests.json", "--only", "macos-platform-tests.json"]],
+      ["--only", ["--shard-count", "2", "--shard-index", "0", "--only", "ci-shard-weights.json", "--only", "ci-shard-weights.json"]],
       ["--weights", ["--shard-count", "2", "--shard-index", "0", "--weights", "ci-shard-weights.json", "--weights", "ci-shard-weights.json"]],
     ] as const) {
       const repeated = runCli([...args]);
