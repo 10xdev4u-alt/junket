@@ -728,7 +728,13 @@ async function asChatCompletions(response: Response, model: string): Promise<Res
       }
     }
   }
-  return new Response(frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join("") + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
+  // Keep the fixture's status: a test that scripts an SSE body with a 503 must
+  // still reach the client as a failure, not as a successful stream.
+  return new Response(frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join("") + "data: [DONE]\n\n", {
+    status: response.status,
+    statusText: response.statusText,
+    headers: { "content-type": "text/event-stream" },
+  });
 }
 
 function serveFakeGateway(
@@ -757,10 +763,11 @@ function serveFakeGateway(
   const handle = async (req: Request): Promise<Response> => {
     const path = new URL(req.url).pathname;
     if (options.chatCompletions && req.method === "GET" && path === "/__junket-test-models") {
-      const models = typeof options.models === "function"
-        ? await options.models(req)
-        : options.models;
-      return Response.json(models ?? []);
+      // The CLI test wrapper reads this once while writing the connection's
+      // model metadata. Only a static catalog is answered here: calling a
+      // stateful `models` callback would consume a scripted response before
+      // the run, and a `Response` would serialize as `{}` rather than a list.
+      return Response.json(Array.isArray(options.models) ? options.models : []);
     }
     if (path === "/coding-agent/v1/models" || (options.chatCompletions && req.method === "GET" && path === "/v1/models")) {
       modelRequests.push({ headers: new Headers(req.headers), url: req.url });
@@ -813,11 +820,19 @@ function serveFakeGateway(
     if (req.method !== "POST") return new Response("not found", { status: 404 });
     const body = await req.text();
     const headers = new Headers(req.headers);
+    // `/v1/chat/completions` must answer in Chat Completions frames, including
+    // the title, permission, and confirmation replies that return early below.
+    let requested = FAKE_GATEWAY_MODEL;
+    try { requested = JSON.parse(body).model ?? requested; } catch {}
+    const chatShape = (response: Response): Response | Promise<Response> =>
+      options.chatCompletions && path === "/v1/chat/completions"
+        ? asChatCompletions(response, requested)
+        : response;
     if (body.includes("\"permission_decision\"")) {
       const confirmation = confirmations.replay(body);
       if (confirmation) {
         confirmationRequests.push({ body, headers });
-        return confirmation;
+        return chatShape(confirmation);
       }
       classifierRequests.push({ body, headers });
       const next = classifierResponses.shift();
@@ -826,22 +841,18 @@ function serveFakeGateway(
         : options.classifierDecision === "caution"
           ? fakeGatewayHeldDecision()(body)
           : fakeGatewayPermissionDecision("clear");
-      return confirmations.record(body, response);
+      return chatShape(confirmations.record(body, response));
     }
     if (body.includes(TITLE_GENERATION_MARKER)) {
       titleRequests.push({ body, headers });
       const next = titleResponses.shift();
-      if (next) return typeof next === "function" ? await next(body, headers) : next;
-      return fakeGatewayTitleDefault();
+      if (next) return chatShape(typeof next === "function" ? await next(body, headers) : next);
+      return chatShape(fakeGatewayTitleDefault());
     }
     requests.push({ body, headers });
     const port = server.requestIP(req)?.port;
     if (port !== undefined) completionPorts.add(port);
-    const response = await nextCompletion(body);
-    if (!(options.chatCompletions && path === "/v1/chat/completions")) return response;
-    let requested = FAKE_GATEWAY_MODEL;
-    try { requested = JSON.parse(body).model ?? requested; } catch {}
-    return asChatCompletions(response, requested);
+    return chatShape(await nextCompletion(body));
   };
   const server = Bun.serve({
     port: 0,

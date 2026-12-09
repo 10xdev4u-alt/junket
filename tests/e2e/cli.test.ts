@@ -902,8 +902,8 @@ describe("cli: output errors", () => {
         mkdirSync(home);
         mkdirSync(workspace);
         const gateway = startFxGateway([fakeGatewayFinalText("ANSWER_KEPT_IN_SESSION")]);
-        await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL);
         try {
+          await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL);
           // `>&-` closes stdout, so the answer can't be written. The fake
           // gateway answers from this process, so junket runs asynchronously.
           const proc = Bun.spawn(["sh", "-c", 'exec "$0" "$@" >&-', JUNKET_BIN, "ask", ...flags, "--auto", "Say the answer."], {
@@ -1009,8 +1009,8 @@ describe("cli: closed output pipe", () => {
         mkdirSync(home);
         mkdirSync(workspace);
         const gateway = startFxGateway([fakeGatewayFinalText("ANSWER_SAVED_AFTER_READER_LEFT")]);
-        await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL);
         try {
+          await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL);
           const result = await runWithReaderGone(["ask", ...flags, "--auto", "Say the answer."], {
             PATH: process.env.PATH,
             HOME: home,
@@ -1285,8 +1285,8 @@ describe("cli: closed terminal", () => {
         await turn2Gate;
         return fakeGatewayFinalText("Second chunk after terminal closed.");
       });
-      await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL);
       try {
+        await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL);
         const result = await runInPty({
           mode: "ask_stream",
           argv: ["ask", "--auto", "Read note.txt and reply."],
@@ -3597,7 +3597,6 @@ describe("cli: resumed token calibration", () => {
         JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
         JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
       });
-      await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL);
       const ask = async (args: string[], prompt: string) => {
         const proc = Bun.spawn([JUNKET_BIN, "ask", "--json", "--auto", ...args, prompt], {
           cwd: workspace,
@@ -3611,6 +3610,7 @@ describe("cli: resumed token calibration", () => {
         return JSON.parse(stdout) as { session_id: string };
       };
       try {
+        await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL);
         const first = await ask([], "CALIBRATION_FIRST Write the long reply.");
         const beforeResume = gateway.requestCount();
         await ask(["--resume", first.session_id], "CALIBRATION_SECOND Continue.");
@@ -3703,14 +3703,16 @@ describe("cli: resumed token calibration", () => {
     async () => {
       const home = createIsolatedTestHome();
       let phase: "long" | "kept" | "refuse" | "after" = "long";
-      const gateway = startFxDynamicGateway((_body) => {
-        if (phase === "long") return answer(longReply);
-        if (phase === "kept") return answer("KEPT_TURN_REPLY", 60_000);
-        if (phase === "refuse") return refused();
-        return answer("AFTER_REPLY", 500);
-      }, calibrationModels);
-      const ask = await tracedAsk(home, gateway);
+      let gateway: ReturnType<typeof startFxDynamicGateway> | undefined;
+      let ask: Awaited<ReturnType<typeof tracedAsk>>;
       try {
+        gateway = startFxDynamicGateway((_body) => {
+          if (phase === "long") return answer(longReply);
+          if (phase === "kept") return answer("KEPT_TURN_REPLY", 60_000);
+          if (phase === "refuse") return refused();
+          return answer("AFTER_REPLY", 500);
+        }, calibrationModels);
+        ask = await tracedAsk(home, gateway);
         const first = await ask(80, [], "CALIBRATION_LONG Write the long reply.");
         expect(first.code, first.stderr).toBe(0);
         const sessionId = (JSON.parse(first.stdout) as { session_id: string }).session_id;
@@ -3733,14 +3735,14 @@ describe("cli: resumed token calibration", () => {
         // calibrate the request after it.
         expect(firstPriorInputTokens(resumed.trace), resumed.trace).toBe("null");
       } finally {
-        gateway.stop();
+        gateway?.stop();
         cleanupIsolatedTestHome(home);
       }
     },
     60_000,
   );
 
-  type TracedRun = Awaited<ReturnType<ReturnType<typeof tracedAsk>>>;
+  type TracedRun = Awaited<ReturnType<typeof tracedAsk>>;
 
   // A turn that reads a note, measured high enough that its next request
   // compacts the long turn and keeps this one whole, without asking a model
@@ -3804,15 +3806,17 @@ describe("cli: resumed token calibration", () => {
       const home = createIsolatedTestHome();
       let phase: "long" | "turn" | "next" | "resume" = "long";
       let turnRequests = 0;
-      const gateway = startFxDynamicGateway((_body) => {
-        if (phase === "long") return answer(longReply);
-        if (phase === "next") return answer("NEXT_TURN_REPLY", 888);
-        if (phase === "resume") return answer("RESUMED_REPLY", 500);
-        turnRequests += 1;
-        return turnRequests === 1 ? readNote(170_000) : answer("AFTER_COMPACTION_REPLY", 777);
-      }, calibrationModels);
-      const ask = await tracedAsk(home, gateway);
+      let gateway: ReturnType<typeof startFxDynamicGateway> | undefined;
+      let ask: Awaited<ReturnType<typeof tracedAsk>>;
       try {
+        gateway = startFxDynamicGateway((_body) => {
+          if (phase === "long") return answer(longReply);
+          if (phase === "next") return answer("NEXT_TURN_REPLY", 888);
+          if (phase === "resume") return answer("RESUMED_REPLY", 500);
+          turnRequests += 1;
+          return turnRequests === 1 ? readNote(170_000) : answer("AFTER_COMPACTION_REPLY", 777);
+        }, calibrationModels);
+        ask = await tracedAsk(home, gateway);
         const first = await ask(80, [], "CALIBRATION_LONG Write the long reply.");
         expect(first.code, first.stderr).toBe(0);
         const sessionId = (JSON.parse(first.stdout) as { session_id: string }).session_id;
@@ -3830,7 +3834,7 @@ describe("cli: resumed token calibration", () => {
         // The newest turn came after the compaction, which did not keep it.
         expect(firstPriorInputTokens(resumed.trace), resumed.trace).toBe("888");
       } finally {
-        gateway.stop();
+        gateway?.stop();
         cleanupIsolatedTestHome(home);
       }
     },
@@ -3842,14 +3846,16 @@ describe("cli: resumed token calibration", () => {
     async () => {
       const home = createIsolatedTestHome();
       let phase: "long" | "kept" | "refuse" | "after" = "long";
-      const gateway = startFxDynamicGateway((_body) => {
-        if (phase === "long") return answer(longReply);
-        if (phase === "kept") return answer("KEPT_TURN_REPLY", 60_000);
-        if (phase === "refuse") return refused();
-        return answer("AFTER_REPLY", 500);
-      }, calibrationModels);
-      const ask = await tracedAsk(home, gateway);
+      let gateway: ReturnType<typeof startFxDynamicGateway> | undefined;
+      let ask: Awaited<ReturnType<typeof tracedAsk>>;
       try {
+        gateway = startFxDynamicGateway((_body) => {
+          if (phase === "long") return answer(longReply);
+          if (phase === "kept") return answer("KEPT_TURN_REPLY", 60_000);
+          if (phase === "refuse") return refused();
+          return answer("AFTER_REPLY", 500);
+        }, calibrationModels);
+        ask = await tracedAsk(home, gateway);
         const first = await ask(80, [], "CALIBRATION_LONG Write the long reply.");
         expect(first.code, first.stderr).toBe(0);
         const sessionId = (JSON.parse(first.stdout) as { session_id: string }).session_id;
@@ -3868,7 +3874,7 @@ describe("cli: resumed token calibration", () => {
         // The kept turn was measured before the compaction.
         expect(firstPriorInputTokens(resumed.trace), resumed.trace).toBe("null");
       } finally {
-        gateway.stop();
+        gateway?.stop();
         cleanupIsolatedTestHome(home);
       }
     },
@@ -4568,13 +4574,16 @@ describe("cli: stored key file backend", () => {
 });
 
 describe("cli: Keychain authentication", () => {
+  // Model asks no longer reach the host-only gateway route (D-20), so the
+  // Keychain credential is checked where it is still read: `junket status`
+  // reports it, and neither command creates a profile for it.
   test.skipIf(platform() !== "darwin")(
-    "junket ask reads an existing Keychain credential without onboarding",
+    "junket status reads an existing Keychain credential without onboarding",
     async () => {
       const runId = `${process.pid}-${Date.now()}`;
-      const account = `fx-e2e-ask-${runId}`;
-      const fakeKey = `vca_fake_ask_key_${runId}`;
-      const root = mkdtempSync(join(tmpdir(), "fx-e2e-ask-keychain-"));
+      const account = `fx-e2e-status-${runId}`;
+      const fakeKey = `vca_fake_status_key_${runId}`;
+      const root = mkdtempSync(join(tmpdir(), "fx-e2e-status-keychain-"));
       const home = join(root, "home");
       const workspace = join(root, "workspace");
       mkdirSync(join(home, "Library"), { recursive: true });
@@ -4584,9 +4593,6 @@ describe("cli: Keychain authentication", () => {
         "dir",
       );
       mkdirSync(workspace);
-      const gateway = startFxGateway([
-        fakeGatewayFinalText("Keychain ask complete"),
-      ]);
 
       try {
         const store = spawnSync(
@@ -4627,42 +4633,25 @@ describe("cli: Keychain authentication", () => {
         expect(lookup.status, lookup.stderr).toBe(0);
         expect(lookup.stdout.trim()).toBe(fakeKey);
 
-        const result = await runFx(
-          [
-            "ask",
-            "--json",
-            "--auto",
-            "--no-save",
-            "Say exactly: Keychain ask complete",
-          ],
-          {
-            cwd: realpathSync(workspace),
-            env: {
-              ...NO_GATEWAY_AUTH,
-              HOME: realpathSync(home),
-              USER: account,
-              JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-              JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-              JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-              JUNKET_MODEL: FAKE_GATEWAY_MODEL,
-            },
-            timeoutMs: TIMEOUT,
+        const result = await runFx(["status", "--json"], {
+          cwd: realpathSync(workspace),
+          env: {
+            ...NO_GATEWAY_AUTH,
+            HOME: realpathSync(home),
+            USER: account,
           },
-        );
+          timeoutMs: TIMEOUT,
+        });
 
         expect(result.code).toBe(0);
         expect(result.stderr).toBe("");
-        expect(JSON.parse(result.stdout).output.trim()).toBe(
-          "Keychain ask complete",
+        // The key resolves from the host Keychain, not from the missing profile.
+        expect(JSON.parse(result.stdout).auth).toBe(
+          "stored API key (macOS Keychain)",
         );
         expect(result.stdout).not.toContain(fakeKey);
         expect(existsSync(join(home, ".junket"))).toBe(false);
-        expect(gateway.requests).toHaveLength(1);
-        expect(gateway.requests[0]!.headers.get("authorization")).toBe(
-          `Bearer ${fakeKey}`,
-        );
       } finally {
-        gateway.stop();
         spawnSync(
           "/usr/bin/security",
           [
@@ -4736,26 +4725,23 @@ describe("cli: read-only no-create matrix", () => {
 
 describe("cli: missing durable home", () => {
   test(
-    "read-only commands tolerate a nonexistent HOME and saved ask bootstraps it",
+    "read-only commands tolerate a nonexistent HOME",
     async () => {
       const root = mkdtempSync(join(tmpdir(), "fx-e2e-missing-home-path-"));
-      const home = join(root, "missing-home");
-      const workspace = join(root, "workspace");
-      const gateway = startFxGateway([
-        fakeGatewayFinalText("missing home persisted"),
-      ]);
       try {
+        const home = join(root, "missing-home");
+        const workspace = join(root, "workspace");
         mkdirSync(workspace);
         const cwd = realpathSync(workspace);
-        const baseEnv = {
+        const env = {
+          ...NO_GATEWAY_AUTH,
           HOME: home,
-          VERCEL_OIDC_TOKEN: undefined,
           JUNKET_DISABLE_KEYCHAIN: "1",
         };
 
         const status = await runFx(["status", "--json"], {
           cwd,
-          env: { ...baseEnv, AI_GATEWAY_API_KEY: undefined },
+          env,
           timeoutMs: TIMEOUT,
         });
         expect(status.code).toBe(0);
@@ -4765,7 +4751,7 @@ describe("cli: missing durable home", () => {
 
         const listed = await runFx(["sessions", "--json"], {
           cwd,
-          env: { ...baseEnv, AI_GATEWAY_API_KEY: undefined },
+          env,
           timeoutMs: TIMEOUT,
         });
         expect(listed.code).toBe(0);
@@ -4775,24 +4761,45 @@ describe("cli: missing durable home", () => {
           sessions: [],
         });
         expect(existsSync(home)).toBe(false);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+    TIMEOUT,
+  );
 
+  // A connection can only come from a profile, so the save is tested against
+  // an explicit profile that exists but has no session store yet.
+  test(
+    "a saved ask creates its session store under an existing profile",
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), "fx-e2e-existing-home-"));
+      const home = join(root, "home");
+      const workspace = join(root, "workspace");
+      mkdirSync(join(home, ".junket"), { recursive: true });
+      mkdirSync(workspace);
+      const gateway = startFxGateway([
+        fakeGatewayFinalText("profile persisted"),
+      ]);
+      try {
         const asked = await runFx(
-          ["ask", "--json", "--auto", "Persist under the new home."],
+          ["ask", "--json", "--auto", "Persist under the profile."],
           {
-            cwd,
+            cwd: realpathSync(workspace),
             env: {
-              ...baseEnv,
-              AI_GATEWAY_API_KEY: "missing-home-key",
+              ...NO_GATEWAY_AUTH,
+              HOME: realpathSync(home),
+              JUNKET_DISABLE_KEYCHAIN: "1",
+              JUNKET_MODEL: FAKE_GATEWAY_MODEL,
               JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
               JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-              JUNKET_MODEL: FAKE_GATEWAY_MODEL,
             },
             timeoutMs: TIMEOUT,
           },
         );
         expect(asked.code).toBe(0);
         expect(JSON.parse(asked.stdout).output.trim()).toBe(
-          "missing home persisted",
+          "profile persisted",
         );
         expect(existsSync(join(home, ".junket", "sessions"))).toBe(true);
         expect(gateway.requests).toHaveLength(1);
@@ -8347,12 +8354,14 @@ describe("junket ask --json recovery", () => {
         const home = createIsolatedTestHome();
         const workspace = join(home, "workspace");
         mkdirSync(workspace, { recursive: true });
-        const gateway = startFxGateway([
+        // Each ask is a fresh process, so give each one a fresh filtered reply
+        // rather than letting the JSON ask consume the only queued response.
+        const gateway = startFxDynamicGateway(async () =>
           fakeGatewaySse([
             ...(item.delta ? [{ type: "text-delta", id: "t_cf", delta: item.delta }] : []),
             { type: "finish", finishReason: { unified: "content-filter", raw: "content_filter" } },
           ]),
-        ]);
+        );
         try {
           const env = {
             AI_GATEWAY_API_KEY: `fake-cf-${item.partial ? "text" : "empty"}-key`,
@@ -8377,14 +8386,15 @@ describe("junket ask --json recovery", () => {
           expect(json.error).toBe("ModelError");
           expect("partial" in json).toBe(item.partial);
           expect("recovery" in json).toBe(false);
-          expect(gateway.requests).toHaveLength(1);
+          expect(gateway.requestCount(), item.label).toBe(1);
 
           const streamRes = await runFx(["ask", "--stream-events", "--no-save", "filtered reply"], {
             cwd: workspace,
             env,
             timeoutMs: TIMEOUT,
           });
-          expect(streamRes.code).toBe(1);
+          expect(streamRes.code, item.label).toBe(1);
+          expect(gateway.requestCount(), item.label).toBe(2);
           const streamLines = streamRes.stdout.trimEnd().split("\n");
           expect(streamLines, item.label).toHaveLength(2);
           expect(`{${streamLines[1]!.slice('{"type":"result",'.length)}\n`).toBe(res.stdout);
@@ -9008,10 +9018,13 @@ describe("cli: ask stream events", () => {
           return fakeGatewaySse([
             { type: "tool-input-start", id: "read_malformed", toolName: "read_file" },
             {
+              // The Chat Completions adapter cannot keep a provider finish
+              // reason, so the call itself is what must be unreadable: broken
+              // argument JSON makes junket reject it as a malformed call.
               type: "tool-call",
               toolCallId: "read_malformed",
               toolName: "read_file",
-              input: { path: "notes.txt" },
+              input: "{]malformed arguments",
             },
             { type: "finish", finishReason: { unified: "error", raw: "MALFORMED_FUNCTION_CALL" } },
           ]);
@@ -9043,7 +9056,11 @@ describe("cli: ask stream events", () => {
           } else if (ev.type === "tool_end") {
             expect(open.has(ev.call_id)).toBe(true);
             open.delete(ev.call_id);
-            if (ev.call_id === "read_malformed") sawMalformedEnd = true;
+            if (ev.call_id === "read_malformed") {
+              sawMalformedEnd = true;
+              // The call never runs: junket reports it as failed, then retries.
+              expect(ev).toMatchObject({ type: "tool_end", name: "read_file", status: "failed" });
+            }
           }
         }
         expect(sawMalformedEnd).toBe(true);
