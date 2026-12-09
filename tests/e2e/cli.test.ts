@@ -3742,7 +3742,10 @@ describe("cli: resumed token calibration", () => {
     60_000,
   );
 
-  type TracedRun = Awaited<ReturnType<typeof tracedAsk>>;
+  // One run of the runner `tracedAsk` returns; `compactInsideTurn` hands the
+  // awaited results to `check`, not the runner itself.
+  type TracedAsk = Awaited<ReturnType<typeof tracedAsk>>;
+  type TracedRun = Awaited<ReturnType<TracedAsk>>;
 
   // A turn that reads a note, measured high enough that its next request
   // compacts the long turn and keeps this one whole, without asking a model
