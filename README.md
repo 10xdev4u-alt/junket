@@ -14,8 +14,8 @@ the fork point and the upstream copyright.
 The release carries a Linux x86_64 binary and one checksum file:
 
 ```sh
-gh release download v0.1.0 --repo 10xdev4u-alt/junket -p 'junket-*'
-sha256sum -c junket-0.1.0-x86_64-linux.sha256
+gh release download v0.2.0 --repo 10xdev4u-alt/junket -p 'junket-*'
+sha256sum -c junket-0.2.0-x86_64-linux.sha256
 chmod +x junket
 ./junket --version
 ```
@@ -58,15 +58,15 @@ with none, onboarding runs; with several, Junket asks instead of guessing
 (D-18). The `gateway` provider name survives only as the host-managed route
 that saved credentials can name; a person cannot parse or select it (D-20).
 
-## Status: v0.1.0, honest
+## Status: v0.2.0, honest
 
 What is not done, and where it is tracked:
 
 | Area | Today | Tracked |
 |---|---|---|
 | Metered provider | command auth can carry a rotating `base_url` with the token, but no real metered endpoint has exercised it | #2, #12, #4 |
-| Vercel surfaces | login still calls `api.vercel.com`; the strip removes it | #3, #57 |
-| End-to-end suite | writes and fixtures still describe the old product; it does not run in CI | #40 |
+| Vercel surfaces | removed: no sign-in, team picker, usage dashboard, or remote runner; a saved session can still renew through its own issuer (D-25) | done (#3, #15, #57) |
+| End-to-end suite | drives the real binary with Bun and tmux; it is not wired into CI | #83 |
 | GUI | deferred; the render surface is the seam | #5 |
 
 ## Privacy
@@ -74,10 +74,9 @@ What is not done, and where it is tracked:
 There is no telemetry: no analytics SDK, no usage ping, no crash upload, no
 "anonymous" counters. That is a code property, not a promise in a policy: the
 only outbound calls are the model request and the features a person starts
-themselves — sign-in, an MCP server, a skill install, a sandbox run, or a
-GitHub publish. The inherited Vercel calls are listed above and are being
-removed; `docs/research/V1-network-calls.md` is the destination table this
-project measures against.
+themselves — a provider sign-in, an MCP server, a skill install, a configured
+sandbox run, or a GitHub publish. `docs/research/V1-network-calls.md` is the
+destination table this project measures against.
 
 ## Develop
 
