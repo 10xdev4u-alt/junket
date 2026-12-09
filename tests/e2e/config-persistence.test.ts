@@ -304,7 +304,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
       expect(fixture.requests).toHaveLength(6);
       const status = await readStatusPanel(session, TIMEOUT);
       expect(status.fields.Provider).toBe("local");
-      expect(status.fields.Endpoint).toBe(fixture.settings.providers.local.base_url);
+      expect(status.fields["Endpoint (configured)"]).toBe(fixture.settings.providers.local.base_url);
       await session.waitForComposer(TIMEOUT);
       await session.sendText("/compact");
       const until = Date.now() + TIMEOUT;
@@ -1761,7 +1761,8 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         env: { ...NO_AUTH, HOME: home, JUNKET_DISABLE_KEYCHAIN: "1" },
       });
       expect(inertDoctor.code).toBe(1);
-      expect(failedDoctorChecks(inertDoctor.stdout)).toEqual(["auth"]);
+      // No connection and no model, so startup cannot pick a provider either.
+      expect(failedDoctorChecks(inertDoctor.stdout)).toEqual(["auth", "startup"]);
       expect(inertDoctor.stdout).not.toContain("legacy_workspace_preferences");
 
       session = await TmuxSession.create({
@@ -1784,7 +1785,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         env: { ...NO_AUTH, HOME: home, JUNKET_DISABLE_KEYCHAIN: "1" },
       });
       expect(oversizedDoctor.code).toBe(1);
-      expect(failedDoctorChecks(oversizedDoctor.stdout)).toEqual(["config", "auth"]);
+      expect(failedDoctorChecks(oversizedDoctor.stdout)).toEqual(["config", "auth", "startup"]);
       expect(oversizedDoctor.stdout).toContain("settings_too_large");
       expect(readFileSync(settingsPath, "utf8")).toBe(oversized);
 
