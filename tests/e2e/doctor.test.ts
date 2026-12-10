@@ -1,3 +1,4 @@
+// e2e-matrix
 // junket doctor through the built binary: each check against a local stand-in
 // that works, fails, or hangs on purpose.
 import { afterEach, describe, expect, test } from "bun:test";
@@ -43,6 +44,24 @@ function writeGrokLogin(home: string, accountId = "acct_grok_e2e"): void {
     expires_at_ms: Date.now() + 60 * 60 * 1000,
     account_id: accountId,
   });
+}
+
+/**
+ * A home whose startup resolves a model without any network: one configured
+ * connection. D-20 made the built-in gateway route host-only, so `AI_GATEWAY_API_KEY`
+ * alone leaves doctor's model check with no model to check, and the gateway has
+ * no catalog left to ask (builtins/providers.zig `native.gateway` is empty).
+ * Doctor checks the local side of a configured connection only; no request
+ * leaves the test.
+ */
+function writeConfiguredConnection(home: string): void {
+  writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({
+    provider: "doctor-local",
+    providers: {
+      "doctor-local": { protocol: "openai-chat-completions", base_url: "http://127.0.0.1:9/v1", auth: { type: "none" }, model_metadata: {} },
+    },
+    models: { "doctor-local": MODEL },
+  }) + "\n", { mode: 0o600 });
 }
 
 const cleanups: Array<() => void> = [];
@@ -156,14 +175,6 @@ function running(marker: string): string {
   return spawnSync("/usr/bin/pgrep", ["-f", marker]).stdout.toString().trim();
 }
 
-/** An junket login with no team, which loads only the public model list. */
-function writeTeamlessFxLogin(home: string) {
-  writeFileSync(join(home, ".junket", "auth.json"), JSON.stringify({
-    version: 1, issuer: "https://vercel.com", client_id: "test-client", access_token: "doctor-teamless-token",
-    refresh_token: "doctor-refresh", expires_at_ms: Date.now() + 3_600_000, scope: "openid", token_type: "Bearer",
-  }) + "\n", { mode: 0o600 });
-}
-
 function writeScript(path: string, body: string) {
   writeFileSync(path, `#!/bin/sh\n${body}\n`);
   chmodSync(path, 0o755);
@@ -176,32 +187,6 @@ function gitRepo(r: Root, url: string | null = "https://github.com/example/repo.
 }
 
 describe("junket doctor provider", () => {
-  test("a refused key fails even when the public model list loads", async () => {
-    const r = makeRoot();
-    const g = gateway((req) => req.headers.get("authorization") ? new Response("unauthorized", { status: 401 }) : models([MODEL]));
-    const result = await doctor(r, env(r, { ...g, AI_GATEWAY_API_KEY: "doctor-refused-key" }));
-    expect(result.stdout).toMatch(/^  ✗ auth +/m);
-    expect(result.stdout).toContain("junket login");
-    expect(result.stdout).not.toContain("doctor-refused-key");
-    expect(result.code).toBe(1);
-  }, TIMEOUT);
-
-  test("a gateway error, a rate limit, and an unreadable answer each say what happened", async () => {
-    const cases: Array<[() => Response, number, RegExp, string]> = [
-      [() => new Response("boom", { status: 500 }), 1, /^  ✗ provider +AI Gateway answered the check with an error$/m, "run junket doctor again later"],
-      [() => new Response("slow down", { status: 429 }), 0, /^  ! provider +AI Gateway rate-limited the check/m, "run junket doctor again in a minute"],
-      [() => new Response("not json", { status: 200, headers: { "content-type": "application/json" } }), 1, /^  ✗ provider +AI Gateway sent a model list junket cannot read$/m, "run junket doctor again later"],
-    ];
-    for (const [answer, code, line, fix] of cases) {
-      const r = makeRoot();
-      const result = await doctor(r, env(r, { ...gateway(answer), AI_GATEWAY_API_KEY: "doctor-key" }));
-      expect(result.code).toBe(code);
-      expect(result.stdout).toMatch(line);
-      expect(result.stdout).toContain(`${FIX}${fix}`);
-      expect(result.stdout).toMatch(/^  ! auth +.*the provider did not confirm it$/m);
-    }
-  }, 60_000);
-
   test("ChatGPT and Grok logins are checked against their own model lists", async () => {
     const codexModel = (slug: string) => ({ slug, visibility: "list", supported_in_api: true, priority: 1, supported_reasoning_levels: [{ effort: "low" }], additional_speed_tiers: [], input_modalities: ["text"], context_window: 272000 });
     const grokModel = (id: string) => ({ id, model: id, api_backend: "responses", context_window: 1000000, supports_reasoning_effort: false, reasoning_efforts: [] });
@@ -226,62 +211,6 @@ describe("junket doctor provider", () => {
       }
     }
   }, 60_000);
-
-  test("a model the provider does not list fails", async () => {
-    const r = makeRoot();
-    const result = await doctor(r, env(r, { ...acceptingGateway(), AI_GATEWAY_API_KEY: "doctor-key", JUNKET_MODEL: "nope/missing" }));
-    expect(result.stdout).toMatch(/^  ✓ auth +/m);
-    expect(result.stdout).toMatch(/^  ✗ model +.*nope\/missing/m);
-    expect(result.stdout).toContain("junket models");
-    expect(result.code).toBe(1);
-  }, TIMEOUT);
-
-  test("a gateway that never answers fails inside the time limit", async () => {
-    const r = makeRoot();
-    const g = gateway(() => new Promise<Response>(() => {}));
-    const result = await doctor(r, env(r, { ...g, AI_GATEWAY_API_KEY: "doctor-key", JUNKET_TEST_DOCTOR_DEADLINE_MS: "1000" }));
-    expect(result.ms).toBeLessThan(4_000);
-    expect(result.stdout).toMatch(/^  ✗ provider +could not reach AI Gateway in 1 s$/m);
-    expect(result.code).toBe(1);
-  }, TIMEOUT);
-
-  test("an answer just inside the deadline counts and one just past it does not", async () => {
-    const early = makeRoot();
-    const fast = gateway(async () => {
-      await Bun.sleep(200);
-      return models([MODEL]);
-    });
-    const inside = await doctor(early, env(early, { ...fast, AI_GATEWAY_API_KEY: "doctor-key", JUNKET_TEST_DOCTOR_DEADLINE_MS: "1500" }));
-    expect(inside.stdout).toMatch(/^  ✓ auth +/m);
-    expect(inside.stdout).toMatch(/^  ✓ model +/m);
-
-    const late = makeRoot();
-    const slow = gateway(async () => {
-      await Bun.sleep(2_500);
-      return models([MODEL]);
-    });
-    const past = await doctor(late, env(late, { ...slow, AI_GATEWAY_API_KEY: "doctor-key", JUNKET_TEST_DOCTOR_DEADLINE_MS: "1000" }));
-    expect(past.stdout).toMatch(/^  ✗ provider +.*could not reach/m);
-    expect(past.stdout).not.toMatch(/^  ✓ auth +/m);
-  }, TIMEOUT);
-
-  test("a public list does not confirm the credential, and a team-less junket login is told to use an API key", async () => {
-    const r = makeRoot();
-    writeTeamlessFxLogin(r.home);
-    let authorized = 0;
-    let anonymous = 0;
-    const g = gateway((req) => {
-      if (req.headers.get("authorization")) authorized += 1;
-      else anonymous += 1;
-      return models([MODEL]);
-    });
-    const result = await doctor(r, env(r, g));
-    expect(authorized).toBe(0);
-    expect(anonymous).toBe(1);
-    expect(result.stdout).not.toContain("accepted the credential");
-    expect(result.stdout).toMatch(/^  ! auth +AI Gateway sent only its public model list, so the credential is not confirmed\n {15}fix: set AI_GATEWAY_API_KEY$/m);
-    expect(result.stdout).not.toContain("doctor-teamless-token");
-  }, TIMEOUT);
 
   test("a configured provider is not asked, so nothing claims it accepted the credential", async () => {
     const f = createConfiguredProviderFixture();
@@ -315,6 +244,7 @@ describe("junket doctor provider", () => {
 describe("junket doctor exit code and output", () => {
   test("warnings alone exit 0", async () => {
     const r = makeRoot();
+    writeConfiguredConnection(r.home);
     const result = await doctor(r, env(r, { ...acceptingGateway(), AI_GATEWAY_API_KEY: "doctor-key" }));
     expect(result.stdout).not.toMatch(/^  ✗ /m);
     expect(result.stdout).toMatch(/^  ! /m);
@@ -336,13 +266,14 @@ describe("junket doctor exit code and output", () => {
   test("the text report shows what doctor ran with, each check under its group, and the totals, with no color in a pipe", async () => {
     const r = makeRoot();
     gitRepo(r);
+    writeConfiguredConnection(r.home);
     writeScript(join(r.bin, "gh"), "exit 4");
     const result = await doctor(r, env(r, { ...acceptingGateway(), AI_GATEWAY_API_KEY: "doctor-key" }));
     const out = result.stdout;
     expect(out).toMatch(/^junket doctor  junket \S+\n\n/);
     expect(out).toContain(`  Workspace    ${realpathSync(r.workspace)}\n`);
-    expect(out).toContain(`  Model        ${MODEL}\n`);
-    expect(out).toContain("  Auth         AI_GATEWAY_API_KEY\n");
+    expect(out).toContain(`  Model        ${MODEL} via doctor-local\n`);
+    expect(out).toContain("  Auth         configured provider\n");
     expect(out).toMatch(/^  Permissions  \S+$/m);
     expect(out).toMatch(/^  Step limit   \S+$/m);
     // Groups come in a fixed order, each under its own heading.
@@ -441,6 +372,7 @@ describe("junket doctor local checks", () => {
     for (const [code, line] of cases) {
       const r = makeRoot();
       gitRepo(r);
+      writeConfiguredConnection(r.home);
       writeScript(join(r.bin, "gh"), `exit ${code}`);
       const result = await doctor(r, env(r, { ...acceptingGateway(), AI_GATEWAY_API_KEY: "doctor-key" }));
       expect(result.stdout).toContain(line);
@@ -512,10 +444,11 @@ describe("junket doctor local checks", () => {
 
   test("install shows the version and warns about another junket on PATH", async () => {
     const r = makeRoot();
+    writeConfiguredConnection(r.home);
     writeScript(join(r.bin, "junket"), "exit 0");
     const result = await doctor(r, env(r, { ...acceptingGateway(), AI_GATEWAY_API_KEY: "doctor-key" }));
     expect(result.stdout).toMatch(/^  ✓ install +junket \S+ at /m);
-    expect(result.stdout).toMatch(new RegExp(`${rowStart("warn", "install")}.*${r.bin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/fx`, "m"));
+    expect(result.stdout).toMatch(new RegExp(`${rowStart("warn", "install")}.*${r.bin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/junket`, "m"));
   }, TIMEOUT);
 
   test("a skill file that does not load shows with its path", async () => {
@@ -747,6 +680,7 @@ describe("junket doctor MCP", () => {
     const mcp: Record<string, unknown> = {};
     for (let i = 0; i < 24; i++) mcp[`queued${i}`] = { command: [process.execPath, MODERN_FIXTURE] };
     writeFileSync(join(r.home, ".junket", "mcp.json"), JSON.stringify({ mcp }));
+    writeConfiguredConnection(r.home);
     const result = await doctor(r, env(r, { ...acceptingGateway(), AI_GATEWAY_API_KEY: "doctor-key", JUNKET_TEST_DOCTOR_DEADLINE_MS: "30000" }));
     expect((result.stdout.match(/^  ✓ mcp +queued\d+ ready, 1 tool$/gm) ?? []).length).toBe(24);
     expect(result.code).toBe(0);
