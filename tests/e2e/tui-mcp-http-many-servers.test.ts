@@ -1,3 +1,4 @@
+// e2e-matrix
 // The TUI starts every configured MCP server when it opens. With many HTTP
 // servers connecting at once, a connect that a signal interrupted was
 // reported as failed although the kernel finished it: junket panicked with

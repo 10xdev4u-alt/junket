@@ -4,9 +4,11 @@ name: E2E
 # on loopback, and the terminal. The Zig unit suite in ci.yml proves the
 # modules; this workflow proves the program a person runs.
 #
-# It starts with the files that need nothing beyond loopback (#83). A file joins
-# the matrix only after it has been green here, so the job is a signal and not
-# a coin flip.
+# A file joins the matrix by carrying one line, `// e2e-matrix`, and the job
+# below asks scripts/e2e_matrix.py for the list. Registering a file is then an
+# edit to that file alone, so two ports never edit the same line of this
+# workflow and never resolve a conflict by pushing again. A file joins only
+# after it has been green here, so the job is a signal and not a coin flip.
 #
 # The `E2E` gate below is the required check, not the matrix jobs: a required
 # check that names a matrix is a check that has to be edited every time the
@@ -86,6 +88,27 @@ jobs:
           printf 'Changed files:\n%s\ncode=%s\n' "$files" "$code"
           echo "code=$code" >> "$GITHUB_OUTPUT"
 
+  # The matrix is the marked files, read before the build so the matrix job can
+  # take its list from here. The list lives in the files, not in this workflow.
+  files:
+    name: E2E matrix
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      files: ${{ steps.list.outputs.files }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: List the files that opt in
+        id: list
+        run: |
+          set -euo pipefail
+          files=$(python3 -B scripts/e2e_matrix.py)
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+          echo "$files"
+
   build:
     name: Build junket (ReleaseSafe)
     needs: changes
@@ -126,41 +149,17 @@ jobs:
 
   e2e:
     name: E2E (${{ matrix.file }})
-    needs: build
+    needs: [files, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      # A file joins this list only after it has been green here. A dispatch of
-      # the whole suite found the files that need no port: they never name the
-      # gateway provider that D-20 retired, so they already pass on `main`. The
-      # rest still fails on it; #87 ports them, one file per pull request.
+      # `files` already applied the one rule that matters: a file joins only
+      # after it has been green here. The rest of tests/e2e still fails on
+      # `main` because it names the gateway provider D-20 retired; #87 ports
+      # them one file per pull request.
       matrix:
-        file:
-          - ci-shards.test.ts
-          - cli.test.ts
-          - config-persistence.test.ts
-          - configured-providers.test.ts
-          - context-limits-live.test.ts
-          - file-tool-permissions.test.ts
-          - notifications.test.ts
-          - oauth-keychain-migration.test.ts
-          - poisoned-repository.test.ts
-          - preloaded-libraries.test.ts
-          - prompt-history.test.ts
-          - slack-install.test.ts
-          - tui-agent.test.ts
-          - tui-custom-connection-errors.test.ts
-          - tui-input-line-delete.test.ts
-          - tui-keybindings.test.ts
-          - tui-mcp-http-many-servers.test.ts
-          - tui-native-clear-recovery.test.ts
-          - tui-render-live-stress.test.ts
-          - tui-render-replay.test.ts
-          - tui-rex-session-rename.test.ts
-          - web-fetch-live.test.ts
-          - web-fetch-permission-progress.test.ts
-          - web-search-permission-progress.test.ts
+        file: ${{ fromJson(needs.files.outputs.files) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -210,24 +209,27 @@ jobs:
   gate:
     name: E2E
     if: always()
-    needs: [changes, build, e2e]
+    needs: [changes, files, build, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Require every job above
         env:
           CHANGES: ${{ needs.changes.result }}
+          FILES: ${{ needs.files.result }}
           BUILD: ${{ needs.build.result }}
           E2E: ${{ needs.e2e.result }}
           CODE: ${{ needs.changes.outputs.code }}
         run: |
-          printf 'changes: %s\nbuild: %s\ne2e: %s\ncode: %s\n' \
-            "$CHANGES" "$BUILD" "$E2E" "$CODE"
+          printf 'changes: %s\nfiles: %s\nbuild: %s\ne2e: %s\ncode: %s\n' \
+            "$CHANGES" "$FILES" "$BUILD" "$E2E" "$CODE"
           test "$CHANGES" = "success"
           if [ "$CODE" = "false" ]; then
+            test "$FILES" = "skipped"
             test "$BUILD" = "skipped"
             test "$E2E" = "skipped"
             exit 0
           fi
+          test "$FILES" = "success"
           test "$BUILD" = "success"
           test "$E2E" = "success"
