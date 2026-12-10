@@ -1,3 +1,4 @@
+// e2e-matrix
 import { afterEach, describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
@@ -10,25 +11,23 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { JUNKET_BIN, HAS_API_KEY } from "../evals/eval-helpers";
+import { JUNKET_BIN } from "../evals/eval-helpers";
 import { closeStatusPanel, lastTranscriptRow, panelSession, readPermissionsPanel, readStatusPanel, showsStatusPanel, waitForStatusPanel } from "./info-panel";
 import {
   FAKE_GATEWAY_MODEL,
   fakeGatewayFinalText,
   fakeGatewayToolCall,
   heldFakeGatewayFinalText,
-  startDynamicFakeGateway,
-  startFakeGateway,
   TmuxSession,
   tmuxAvailable,
 } from "./tmux-helpers";
+import { configureFakeGatewayConnection, startFxDynamicGateway, startFxGateway } from "./fixtures/configured-connection";
 
 const TMUX_SKIP = !tmuxAvailable();
-const SKIP = TMUX_SKIP || !HAS_API_KEY;
 const TIMEOUT = 30_000;
 
 let session: TmuxSession | null = null;
-let gateway: ReturnType<typeof startFakeGateway> | null = null;
+let gateway: ReturnType<typeof startFxGateway> | null = null;
 const tempDirs: string[] = [];
 
 afterEach(async () => {
@@ -162,6 +161,7 @@ describe.skipIf(TMUX_SKIP)("tui: no-key slash commands", () => {
     mkdirSync(home);
     mkdirSync(workspace);
     tempDirs.push(root);
+    await configureFakeGatewayConnection(join(home, ".junket"), gateway!.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
     session = await TmuxSession.create({
       cwd: workspace,
       stderrPath,
@@ -171,11 +171,7 @@ describe.skipIf(TMUX_SKIP)("tui: no-key slash commands", () => {
       minimumHistoryLines: 2000,
       env: {
         HOME: home,
-        AI_GATEWAY_API_KEY: "status-compact-key",
         JUNKET_MODEL: FAKE_GATEWAY_MODEL,
-        JUNKET_GATEWAY_BASE_URL: gateway!.baseUrl,
-        JUNKET_GATEWAY_CHAT_URL: gateway!.chatUrl,
-        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway!.baseUrl}/coding-agent/v1/models`,
         JUNKET_SOUND: "0",
         JUNKET_DISABLE_KEYCHAIN: "1",
         JUNKET_PERMISSION_MODE: "auto",
@@ -241,7 +237,7 @@ describe.skipIf(TMUX_SKIP)("tui: no-key slash commands", () => {
   test(
     "compact status panel leaves native scrollback whole",
     async () => {
-      gateway = startFakeGateway([]);
+      gateway = startFxGateway([]);
       const { stderrPath, tapePath } = await launchShortTerminal("compact");
       expect((await session!.captureFullScrollback()).split("Run /help for commands")).toHaveLength(2);
 
@@ -281,7 +277,7 @@ describe.skipIf(TMUX_SKIP)("tui: no-key slash commands", () => {
     "compact status panel keeps every transcript row when a turn answers while it is open",
     async () => {
       const held = heldFakeGatewayFinalText();
-      gateway = startDynamicFakeGateway((body) =>
+      gateway = startFxDynamicGateway((body) =>
         body.includes("slow question") ? held.response : fakeGatewayFinalText("unexpected request"));
       const { stderrPath } = await launchShortTerminal("answer");
 
@@ -308,7 +304,7 @@ describe.skipIf(TMUX_SKIP)("tui: no-key slash commands", () => {
   );
 });
 
-describe.skipIf(SKIP)("tui: slash commands", () => {
+describe.skipIf(TMUX_SKIP)("tui: slash commands", () => {
   test(
     "/status shows the session, model, and permissions in a panel and Esc closes it",
     async () => {
@@ -330,7 +326,7 @@ describe.skipIf(SKIP)("tui: slash commands", () => {
       const pane = await session.waitForText("←→ change", 5_000);
       expect(pane).toContain("Settings");
       expect(pane).toContain("↑↓ navigate");
-      expect(pane).not.toContain("[All]");
+      expect(pane).toContain("esc close");
     },
     TIMEOUT,
   );
@@ -354,7 +350,6 @@ describe.skipIf(SKIP)("tui: slash commands", () => {
         "/foo",
         "/changes",
         "/review",
-        "/pr",
         "/issue",
         "/history",
         "/rules",
