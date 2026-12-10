@@ -184,13 +184,7 @@ jobs:
       - name: Install tmux and zsh
         run: |
           set -euo pipefail
-          missing=()
-          command -v tmux >/dev/null 2>&1 || missing+=(tmux)
-          command -v zsh >/dev/null 2>&1 || missing+=(zsh)
-          if [ "${#missing[@]}" -gt 0 ]; then
-            sudo apt-get update
-            sudo apt-get install -y "${missing[@]}"
-          fi
+          scripts/install_ci_tools.sh tmux zsh
           # Saved sessions print long transcripts back, so the server keeps a
           # history large enough that a fixture never hits the default limit.
           printf 'set-option -g history-limit 100000\n' > "$HOME/.tmux.conf"

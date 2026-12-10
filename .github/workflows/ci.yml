@@ -176,8 +176,7 @@ jobs:
       # without tmux.
       - name: Install zsh and tmux
         run: |
-          command -v zsh >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq zsh; }
-          command -v tmux >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq tmux; }
+          scripts/install_ci_tools.sh zsh tmux
           echo 'skip_global_compinit=1' | sudo tee -a /etc/zsh/zshenv >/dev/null
 
       - name: Unit tests
