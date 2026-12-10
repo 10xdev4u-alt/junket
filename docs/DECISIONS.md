@@ -30,8 +30,8 @@ Five files change: `configured_provider.zig` (expose `validate_url`, one
 `research/V2-credential-patch.md`.
 
 *Verified independently:* helper JSON already tolerates unknown fields
-(`command_helper.zig:315-319`); `validate_url` strips exactly one trailing slash
-(`configured_provider.zig:933`); `command_helper` already imports
+(`command_helper.zig:46-65`); `validate_url` strips exactly one trailing slash
+(`configured_provider.zig:932`); `command_helper` already imports
 `configured_provider` (`:7`), so no import-boundary break.
 
 **Correction to V2:** `decideAuthReplay` lives at `src/core/auth/auth_transition.zig:238`,
@@ -66,10 +66,11 @@ lease-table key on every refresh. The URL lives only in the `Lease`.
 ## D-06 — 401 replay adopts both halves of the bundle
 
 Verified end to end: `refused` clears the held token and URL
-(`command_auth.zig:174`), `renews_credential_on_replay` is set
+(`command_auth.zig:178-193`), `renews_credential_on_replay` is set
 (`configured_transport.zig:205`), `decideAuthReplay` returns
 `.refresh_and_replay` (`src/core/auth/auth_transition.zig:238`), and the replay
-re-enters `send` (`orchestrator.zig:11837`, `:11850`) with `source = .configured`
+re-enters the stream call (`src/core/agent/runtime/orchestrator.zig:11699`)
+with `source = .configured`
 preserved (`chat_completions.zig:474`), so the helper re-runs and a fresh lease
 carries the new token and URL. No path reuses the old URL.
 
@@ -317,9 +318,9 @@ N-API/WASM hosts pass a bundle under the gateway route
 (`src/core/gateway/provider_set.zig:65`, `:108`), the ACP host-managed path
 asks whether a route belongs to the host (`src/acp/server.zig:722`), and
 `provider_catalog.find` returns a presentation-only entry for that route
-(`src/core/auth/provider_catalog.zig:86-108`). None of it is reachable by a
+(`src/core/auth/provider_catalog.zig:120-125`). None of it is reachable by a
 user: `entries` excludes the entry, `parse` returns null for the name
-(`src/core/auth/provider_catalog.zig:120`), and startup never selects it
+(`src/core/auth/provider_catalog.zig:74`), and startup never selects it
 (D-18).
 
 Deleting the variant would break the libfx/N-API/WASM host contract to remove
