@@ -1,3 +1,4 @@
+// e2e-matrix
 import { execFileSync } from "node:child_process";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
