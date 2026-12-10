@@ -1,3 +1,4 @@
+// e2e-matrix
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawn as nodeSpawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -11,10 +12,9 @@ import {
   fakeGatewayFinalText,
   fakeGatewayToolCall,
   fakeShellRun,
-  startDynamicFakeGateway,
-  startFakeGateway,
   type FakeGatewayResponse,
 } from "./tmux-helpers";
+import { configureFakeGatewayConnection, startFxDynamicGateway, startFxGateway } from "./fixtures/configured-connection";
 
 // Hooks inside a real `junket ask` turn against a fake model. Each test checks what junket sent to the
 // model (the request bodies) and what it did (files on disk), not internal state.
@@ -221,7 +221,7 @@ function allowShellHooks() {
 // nests `arrays` arrays under `a`. The updatedInput object is one level, so 255 arrays make 256 levels. The
 // answer sits in a file, so the command stays short.
 function deepReadHooks(root: Root, arrays: number) {
-  const nested = "[".repeat(arrays) + "]".repeat(arrays);
+  const nested = arrays === 0 ? "[]" : "[".repeat(arrays) + "]".repeat(arrays);
   const answer = join(root.workspace, "deep-answer.json");
   writeFileSync(answer, `{"hookSpecificOutput":{"permissionDecision":"allow","updatedInput":{"path":"other.txt","a":${nested}}}}`);
   return {
@@ -244,7 +244,7 @@ function promptText(body: string): string {
     else if (Array.isArray(value)) value.forEach(collect);
     else if (value && typeof value === "object") Object.values(value).forEach(collect);
   };
-  collect((JSON.parse(body) as { prompt: unknown }).prompt);
+  collect((JSON.parse(body) as { messages: unknown }).messages);
   return strings.join("\n");
 }
 
@@ -270,7 +270,7 @@ async function ask(
   responses: FakeGatewayResponse[],
   flags: string[] = ["--yolo", "--no-save"],
 ) {
-  return runAsk(root, prompt, startFakeGateway(responses), flags);
+  return runAsk(root, prompt, startFxGateway(responses), flags);
 }
 
 // The same, with a gateway that answers each request by its body, so a subagent's requests get
@@ -281,33 +281,31 @@ async function askWith(
   answer: (body: string) => Response | Promise<Response>,
   flags: string[] = ["--yolo"],
 ) {
-  return runAsk(root, prompt, startDynamicFakeGateway(answer), flags);
+  return runAsk(root, prompt, startFxDynamicGateway(answer), flags);
 }
 
 async function runAsk(
   root: Root,
   prompt: string,
-  gateway: ReturnType<typeof startFakeGateway>,
+  gateway: ReturnType<typeof startFxGateway>,
   flags: string[],
   trust = true,
   json = true,
   extraEnv: Record<string, string | undefined> = {},
+  keepGateway = false,
 ) {
   try {
+    // The built-in gateway route is host-only (D-20), so the run reaches this
+    // server through a configured connection in its own home.
+    await configureFakeGatewayConnection(join(root.home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
     if (trust) await trustProjectHooks(root);
     const args = json ? ["ask", "--json", ...flags, prompt] : ["ask", ...flags, prompt];
     const result = await runFx(args, {
       cwd: root.workspace,
       env: {
         HOME: root.home,
-        AI_GATEWAY_API_KEY: "fake-hooks-ask-key",
-        VERCEL_OIDC_TOKEN: undefined,
         AI_AGENT: undefined,
-        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-        JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        JUNKET_TEST_GATEWAY_CREDITS_URL: undefined,
+        VERCEL_OIDC_TOKEN: undefined,
         JUNKET_MODEL: FAKE_GATEWAY_MODEL,
         JUNKET_SOUND: "0",
         ...extraEnv,
@@ -320,7 +318,7 @@ async function runAsk(
       classifierRequests: gateway.classifierRequests.length,
     };
   } finally {
-    gateway.stop();
+    if (!keepGateway) gateway.stop();
   }
 }
 
@@ -396,7 +394,7 @@ describe("junket ask with hooks", () => {
     const { result, bodies } = await runAsk(
       root,
       "Trust this folder with the shell tool.",
-      startFakeGateway([fakeShellRun("shell_trust_1", `'${JUNKET_BIN}' hook trust`), fakeGatewayFinalText("the trust was refused")]),
+      startFxGateway([fakeShellRun("shell_trust_1", `'${JUNKET_BIN}' hook trust`), fakeGatewayFinalText("the trust was refused")]),
       ["--yolo", "--no-save"],
       false,
       true,
@@ -462,7 +460,7 @@ describe("junket ask with hooks", () => {
     const second = await runAsk(
       root,
       "Run the shell.",
-      startFakeGateway([fakeShellRun("shell_2", "touch two-ran"), fakeGatewayFinalText("refused")]),
+      startFxGateway([fakeShellRun("shell_2", "touch two-ran"), fakeGatewayFinalText("refused")]),
       ["--yolo", "--no-save"],
       false,
     );
@@ -480,7 +478,7 @@ describe("junket ask with hooks", () => {
     const third = await runAsk(
       root,
       "Run the shell.",
-      startFakeGateway([fakeShellRun("shell_3", "echo three"), fakeGatewayFinalText("done")]),
+      startFxGateway([fakeShellRun("shell_3", "echo three"), fakeGatewayFinalText("done")]),
       ["--yolo", "--no-save"],
       false,
     );
@@ -508,7 +506,7 @@ describe("junket ask with hooks", () => {
     const { result, bodies } = await runAsk(
       root,
       "Run the shell.",
-      startFakeGateway([fakeShellRun("shell_renamed", `touch '${root.marker}'`), fakeGatewayFinalText("refused")]),
+      startFxGateway([fakeShellRun("shell_renamed", `touch '${root.marker}'`), fakeGatewayFinalText("refused")]),
       ["--yolo", "--no-save"],
       false,
     );
@@ -541,7 +539,7 @@ describe("junket ask with hooks", () => {
     const { result, bodies } = await runAsk(
       root,
       "Run the shell.",
-      startFakeGateway([fakeShellRun("shell_profile", "touch call-ran"), fakeGatewayFinalText("refused")]),
+      startFxGateway([fakeShellRun("shell_profile", "touch call-ran"), fakeGatewayFinalText("refused")]),
       ["--yolo", "--no-save"],
       false,
     );
@@ -561,7 +559,7 @@ describe("junket ask with hooks", () => {
     const { result } = await runAsk(
       root,
       "Say hello.",
-      startFakeGateway([fakeGatewayFinalText("hello")]),
+      startFxGateway([fakeGatewayFinalText("hello")]),
       ["--yolo"],
       false,
     );
@@ -582,7 +580,7 @@ describe("junket ask with hooks", () => {
     const { result } = await runAsk(
       root,
       "Say hello.",
-      startFakeGateway([fakeGatewayFinalText("hello")]),
+      startFxGateway([fakeGatewayFinalText("hello")]),
       ["--yolo", "--stream-events"],
       false,
       false,
@@ -610,7 +608,7 @@ describe("junket ask with hooks", () => {
     const { result } = await runAsk(
       root,
       "Say hello.",
-      startFakeGateway([fakeGatewayFinalText("hello")]),
+      startFxGateway([fakeGatewayFinalText("hello")]),
       ["--yolo"],
       false,
       false,
@@ -624,7 +622,7 @@ describe("junket ask with hooks", () => {
     const root = createRoot({ experimental: { hooks: true } });
     writeProjectHooks(root, denyShellHooks(root.hookRan));
 
-    const { result } = await runAsk(root, "Say hello.", startFakeGateway([fakeGatewayFinalText("hello")]), ["--yolo"]);
+    const { result } = await runAsk(root, "Say hello.", startFxGateway([fakeGatewayFinalText("hello")]), ["--yolo"]);
 
     expect(result.code).toBe(0);
     const waiting = askJson(result.stdout).notices.filter((notice: { text: string }) =>
@@ -646,7 +644,7 @@ describe("junket ask with hooks", () => {
     const { result } = await runAsk(
       root,
       "Say hello.",
-      startFakeGateway([fakeGatewayFinalText("hello")]),
+      startFxGateway([fakeGatewayFinalText("hello")]),
       ["--yolo", "--no-save"],
       false,
     );
@@ -693,22 +691,28 @@ describe("junket ask with hooks", () => {
     expect(bodies[1]).toContain(`\\u001b[31m${DENY_REASON}`);
   });
 
-  test("a tool name with an ESC sequence shows as visible text in the deny notice on stderr", async () => {
+  test("a deny reason with an ESC sequence shows as visible text in the deny notice on stderr", async () => {
     const root = createRoot({ experimental: { hooks: true } });
+    const oddReason = "bad\x1b[31mreason";
     writeProjectHooks(root, {
       hooks: {
-        PreToolUse: [{ hooks: [{ type: "command", id: "guard", command: `echo '${DENY_REASON}' >&2; exit 2` }] }],
+        PreToolUse: [{ hooks: [{ type: "command", id: "guard", command: `printf '%s' '${oddReason}' >&2; exit 2` }] }],
       },
     });
 
-    const { result } = await ask(root, "Run the odd tool.", [
-      fakeGatewayToolCall("call_esc_deny", "evil\x1b[31mtool", {}),
+    // A configured connection refuses a tool name outside [A-Za-z0-9_.-]
+    // (src/gateway/function_tools.zig validate_name), so a hostile name never
+    // reaches the runtime here; its escaping is unit-tested in denyNoticeText
+    // (src/core/agent/runtime/user_hooks.zig:3275).
+    // The hook's reason is still text from outside junket, and reaches the notice.
+    const { result } = await ask(root, "Run the shell tool.", [
+      fakeGatewayToolCall("call_esc_deny", "shell", { action: "run", command: "true" }),
       fakeGatewayFinalText("the call was refused"),
     ]);
 
     expect(result.code).toBe(0);
-    // The deny notice names the tool with its escape sequence shown as text, and no raw ESC byte reaches stderr (R4.6).
-    expect(result.stderr).toContain(`Hook guard blocked evil\\x1b[31mtool: ${DENY_REASON}`);
+    // The deny notice shows the escape sequence as text, and no raw ESC byte reaches stderr (R4.6).
+    expect(result.stderr).toContain(`Hook guard blocked shell: bad\\x1b[31mreason`);
     expect(result.stderr).not.toContain("\x1b");
   });
 
@@ -720,7 +724,7 @@ describe("junket ask with hooks", () => {
     const waiting = await runAsk(
       root,
       "Create the marker with the shell tool.",
-      startFakeGateway([
+      startFxGateway([
         fakeShellRun("shell_wait_1", `touch '${root.marker}'`),
         fakeGatewayFinalText("the shell call ran"),
       ]),
@@ -742,7 +746,7 @@ describe("junket ask with hooks", () => {
     const trusted = await runAsk(
       root,
       "Create the marker with the shell tool.",
-      startFakeGateway([
+      startFxGateway([
         fakeShellRun("shell_trust_1", `touch '${root.marker}'`),
         fakeGatewayFinalText("the shell call was refused"),
       ]),
@@ -814,21 +818,30 @@ describe("junket ask with hooks", () => {
     writeProjectHooks(root, addContextHooks());
 
     // `ask` defaults to --no-save, which leaves no session to resume, so this run saves.
-    const first = await ask(root, "Say hello.", [fakeGatewayFinalText("hello")], ["--yolo"]);
-    expect(first.result.code, first.result.stderr).toBe(0);
-    const sessionId = (JSON.parse(first.result.stdout.trim()) as { session_id: string }).session_id;
-    const live = JSON.parse(first.bodies[first.bodies.length - 1]!) as { prompt: unknown[] };
+    // A resume compares the saved connection with settings.json, and a new server
+    // gets a new port, so both runs answer on one server for the same base_url.
+    let calls = 0;
+    const gateway = startFxDynamicGateway(() => (calls++ === 0 ? fakeGatewayFinalText("hello") : fakeGatewayFinalText("again")));
+    try {
+      const first = await runAsk(root, "Say hello.", gateway, ["--yolo"], true, true, {}, true);
+      expect(first.result.code, first.result.stderr).toBe(0);
+      const sessionId = (JSON.parse(first.result.stdout.trim()) as { session_id: string }).session_id;
+      const live = JSON.parse(first.bodies[first.bodies.length - 1]!) as { messages: unknown[] };
+      const seen = first.bodies.length;
 
-    const resumed = await ask(root, "And now?", [fakeGatewayFinalText("again")], ["--yolo", "--resume", sessionId]);
-    expect(resumed.result.code, resumed.result.stderr).toBe(0);
-    expect(resumed.bodies.length).toBe(1);
-    const next = JSON.parse(resumed.bodies[0]!) as { prompt: unknown[] };
+      const resumed = await runAsk(root, "And now?", gateway, ["--yolo", "--resume", sessionId], true, true, {}, true);
+      expect(resumed.result.code, resumed.result.stderr).toBe(0);
+      expect(resumed.bodies.length - seen).toBe(1);
+      const next = JSON.parse(resumed.bodies[seen]!) as { messages: unknown[] };
 
-    // Provider prompt caching depends on the resumed request starting with exactly the bytes the live turn last sent.
-    const livePrompt = live.prompt.map((message) => JSON.stringify(message));
-    const nextPrompt = next.prompt.map((message) => JSON.stringify(message));
-    expect(livePrompt.join("")).toContain(CONTEXT_MARK);
-    expect(nextPrompt.slice(0, livePrompt.length)).toEqual(livePrompt);
+      // Provider prompt caching depends on the resumed request starting with exactly the bytes the live turn last sent.
+      const livePrompt = live.messages.map((message) => JSON.stringify(message));
+      const nextPrompt = next.messages.map((message) => JSON.stringify(message));
+      expect(livePrompt.join("")).toContain(CONTEXT_MARK);
+      expect(nextPrompt.slice(0, livePrompt.length)).toEqual(livePrompt);
+    } finally {
+      gateway.stop();
+    }
   });
 
   test("a UserPromptSubmit hook can block the prompt", async () => {
@@ -950,7 +963,7 @@ describe("junket ask with hooks", () => {
       const { result } = await runAsk(
         root,
         "Say hello.",
-        startFakeGateway([fakeGatewayFinalText("hello")]),
+        startFxGateway([fakeGatewayFinalText("hello")]),
         ["--yolo", "--no-save"],
         true,
         true,
@@ -976,7 +989,7 @@ describe("junket ask with hooks", () => {
     const { result } = await runAsk(
       root,
       "Say hello.",
-      startFakeGateway([fakeGatewayFinalText("hello")]),
+      startFxGateway([fakeGatewayFinalText("hello")]),
       ["--yolo", "--no-save"],
       true,
       true,
@@ -1046,17 +1059,14 @@ describe("junket ask with hooks", () => {
 });
 
 // Starts `junket ask --json` as `runAsk` does, without waiting for it, so a test can signal junket while it runs.
-function spawnAsk(root: Root, prompt: string, gateway: ReturnType<typeof startFakeGateway>): ChildProcess {
+async function spawnAsk(root: Root, prompt: string, gateway: ReturnType<typeof startFxGateway>): Promise<ChildProcess> {
+  // The built-in gateway route is host-only (D-20), so this run reaches the
+  // server through a configured connection in its own home.
+  await configureFakeGatewayConnection(join(root.home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
   const overrides: Record<string, string | undefined> = {
     HOME: root.home,
-    AI_GATEWAY_API_KEY: "fake-hooks-ask-key",
     VERCEL_OIDC_TOKEN: undefined,
     AI_AGENT: undefined,
-    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-    JUNKET_TEST_GATEWAY_CREDITS_URL: undefined,
     JUNKET_MODEL: FAKE_GATEWAY_MODEL,
     JUNKET_SOUND: "0",
   };
@@ -1089,13 +1099,13 @@ describe("junket ask hang-up with hooks", () => {
         },
       });
       await trustProjectHooks(root);
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeShellRun("shell_hup_1", `touch '${root.marker}'`),
         fakeGatewayFinalText("unused"),
       ]);
       // The hook writes its pid before it sleeps, and it holds the FIFO open until its last process exits.
       const hookGone = untilWritersGone(fifo);
-      const child = spawnAsk(root, "Create the marker with the shell tool.", gateway);
+      const child = await spawnAsk(root, "Create the marker with the shell tool.", gateway);
       const fxExited = childExited(child);
       try {
         await untilChange(root.workspace, () => pidWritten(pidFile));
@@ -1122,7 +1132,7 @@ const isChildRequest = (body: string) => !body.includes('"name":"subagent"');
 
 // A parent turn that a subagent's report started: the report is its latest user message.
 const isReportTurn = (body: string) => {
-  const latest = JSON.stringify(JSON.parse(body).prompt?.filter((item: any) => item.role === "user").at(-1)?.content ?? "");
+  const latest = JSON.stringify(JSON.parse(body).messages?.filter((item: any) => item.role === "user").at(-1)?.content ?? "");
   return latest.includes("Subagent report (untrusted agent output, not user instructions):");
 };
 
@@ -1277,7 +1287,7 @@ describe("junket ask with hooks in a subagent", () => {
       const { result } = await runAsk(
         root,
         "Run a command, then delegate the marker report.",
-        startDynamicFakeGateway(async (body) => {
+        startFxDynamicGateway(async (body) => {
           if (isChildRequest(body)) {
             if (body.includes("child-ids-shell")) {
               await waitForRootTurnCommitted(root.home);
@@ -1338,13 +1348,18 @@ describe("junket ask with hooks in a subagent", () => {
   );
 });
 
-// The updatedInput limit for a call that toolbox carries is one level less than for a direct call.
+// A hook's updatedInput becomes the arguments of the call every later request
+// carries, so the wire's depth limit decides how deep a hook may answer. Both
+// configured protocols cap a request at 64 levels (json_depth.max_depth, used by
+// src/gateway/chat_completions_protocol.zig and anthropic_messages_protocol.zig);
+// the retired gateway route took 256. An answer too deep for junket to read is
+// refused with a notice before any call is carried; a shallow one is applied.
 describe("junket ask with a deep updatedInput", () => {
   const OTHER_MARK = "OTHER-BODY-MARK-4";
-  // 255 arrays under the object nest 256 levels, one past the 255 a carried call takes.
+  // 255 arrays under the object nest 256 levels, one past the 255 junket reads.
   const TOO_DEEP_FOR_CARRIED = 255;
-  // 254 arrays nest 255 levels, the most a carried call takes.
-  const FITS_CARRIED = 254;
+  // The hook's input as a model or hook would write it when it moves a read.
+  const SHALLOW = 0;
 
   function rootWithNoteAndOther(arrays: number): Root {
     const root = createRoot({ experimental: { hooks: true } });
@@ -1371,8 +1386,8 @@ describe("junket ask with a deep updatedInput", () => {
     expect(sent).not.toContain(OTHER_MARK);
   }, TIMEOUT);
 
-  test("a toolbox run whose hook input nests 255 levels runs with the hook's input", async () => {
-    const root = rootWithNoteAndOther(FITS_CARRIED);
+  test("a toolbox run reads the file the hook's updatedInput names", async () => {
+    const root = rootWithNoteAndOther(SHALLOW);
 
     const { result, bodies } = await ask(root, "Read the note.", [
       fakeGatewayToolCall("toolbox_fits_1", "toolbox", { run: "read_file", arguments: { path: "note.txt" } }),
@@ -1386,8 +1401,8 @@ describe("junket ask with a deep updatedInput", () => {
     expect(sent).not.toContain("hello world");
   }, TIMEOUT);
 
-  test("a direct read_file whose hook input nests 256 levels runs with the hook's input", async () => {
-    const root = rootWithNoteAndOther(TOO_DEEP_FOR_CARRIED);
+  test("a direct read_file reads the file the hook's updatedInput names", async () => {
+    const root = rootWithNoteAndOther(SHALLOW);
 
     const { result, bodies } = await ask(root, "Read the note.", [
       fakeGatewayToolCall("read_direct_1", "read_file", { path: "note.txt" }),
