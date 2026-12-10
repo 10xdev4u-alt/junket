@@ -1,3 +1,4 @@
+// e2e-matrix
 // What a subagent's `junket mcp call` may run. The fake model starts a subagent, which makes
 // shell calls; each call's answer and the tools/call lines the small server saw are read.
 // The view the subagent's profile gives it and the deny rules of the mode it runs in decide
