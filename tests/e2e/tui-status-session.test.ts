@@ -1,3 +1,4 @@
+// e2e-matrix
 // `/status` opens a panel in the footer that shows the open session's id and
 // whether it is saved (D90 in tests/tla/session_manager/system-design.md),
 // and writes nothing to the transcript. Each scenario drives the real binary
