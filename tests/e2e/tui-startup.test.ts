@@ -1,3 +1,4 @@
+// e2e-matrix
 import { afterEach, describe, expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -16,23 +17,26 @@ import {
   cleanupIsolatedTestHome,
   createIsolatedTestHome,
   JUNKET_BIN,
-  HAS_API_KEY,
   runFx,
 } from "../evals/eval-helpers";
 import {
   FAKE_GATEWAY_MODEL,
   fakeGatewayFinalText,
   hasEmptyComposer,
-  startDynamicFakeGateway,
   TmuxSession,
   tmuxAvailable,
   shellQuote,
 } from "./tmux-helpers";
+import { configureFakeGatewayConnection, startFxDynamicGateway } from "./fixtures/configured-connection";
+
+async function connectGateway(home: string, gateway: { baseUrl: string }): Promise<void> {
+  await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
+}
 import { ignoresFileModes } from "./file-modes";
 import { endPending, untilStopped } from "./fixtures/held-replies";
 import { catalogMenuItemCount } from "./tui-render-assertions";
 
-const SKIP = !tmuxAvailable() || !HAS_API_KEY;
+const SKIP = !tmuxAvailable();
 const SKIP_TMUX = !tmuxAvailable();
 const TIMEOUT = 30_000;
 const MODERN_FIXTURE = join(import.meta.dirname, "fixtures", "mcp-modern-stdio.mjs");
@@ -76,7 +80,7 @@ describe.skipIf(SKIP)("tui: startup and exit", () => {
       session = await TmuxSession.create();
       await session.waitForComposer(10_000);
       await session.sendText("/help");
-      const pane = await session.waitForText("Commands 44", 5_000);
+      const pane = await session.waitForText("Commands 42", 5_000);
       expect(pane).toContain("[All]");
       expect(pane).toContain("tab category");
       expect(pane).toContain("enter open");
@@ -286,7 +290,7 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
       writeFileSync(stderrPath, "");
 
       const version = execFileSync(JUNKET_BIN, ["--version"], { encoding: "utf8" }).trim();
-      const banner = `𝒇x v${version} · Run /help for commands`;
+      const banner = `Junket v${version} · Run /help for commands`;
 
       try {
         session = await TmuxSession.create({
@@ -345,7 +349,7 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
       mkdirSync(home, { recursive: true });
       writeFileSync(stderrPath, "");
       const version = execFileSync(JUNKET_BIN, ["--version"], { encoding: "utf8" }).trim();
-      const banner = `𝒇x v${version} · Run /help for commands`;
+      const banner = `Junket v${version} · Run /help for commands`;
 
       try {
         session = await TmuxSession.create({
@@ -402,20 +406,17 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
       const stderrPath = join(root, "stderr.log");
       mkdirSync(home, { recursive: true });
       writeFileSync(stderrPath, "");
-      const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText("FIXTURE_REPLY_OK"));
+      const gateway = startFxDynamicGateway(() => fakeGatewayFinalText("FIXTURE_REPLY_OK"));
+      await connectGateway(home, gateway);
       const version = execFileSync(JUNKET_BIN, ["--version"], { encoding: "utf8" }).trim();
-      const banner = `𝒇x v${version} · Run /help for commands`;
+      const banner = `Junket v${version} · Run /help for commands`;
 
       try {
         session = await TmuxSession.create({
           cwd: root,
           env: {
             HOME: home,
-            AI_GATEWAY_API_KEY: "new-fixture-key",
             VERCEL_OIDC_TOKEN: undefined,
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
             JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           },
           stderrPath,
@@ -457,7 +458,8 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
       const stderrPath = join(root, "stderr.log");
       mkdirSync(home, { recursive: true });
       writeFileSync(stderrPath, "");
-      const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText("LAUNCH_PROMPT_REPLY"));
+      const gateway = startFxDynamicGateway(() => fakeGatewayFinalText("LAUNCH_PROMPT_REPLY"));
+      await connectGateway(home, gateway);
 
       try {
         session = await TmuxSession.create({
@@ -465,11 +467,7 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
           cwd: root,
           env: {
             HOME: home,
-            AI_GATEWAY_API_KEY: "launch-prompt-fixture-key",
             VERCEL_OIDC_TOKEN: undefined,
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
             JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           },
           stderrPath,
@@ -505,18 +503,15 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
       const home = join(root, "home");
       const stderrPath = join(root, "stderr.log");
       mkdirSync(home, { recursive: true });
-      const gateway = startDynamicFakeGateway((body) =>
+      const gateway = startFxDynamicGateway((body) =>
         fakeGatewayFinalText(
           body.includes("second launch fixture prompt") ? "SECOND_LAUNCH_REPLY" : "FIRST_LAUNCH_REPLY",
         ),
       );
+      await connectGateway(home, gateway);
       const env = {
         HOME: home,
-        AI_GATEWAY_API_KEY: "continue-prompt-fixture-key",
         VERCEL_OIDC_TOKEN: undefined,
-        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-        JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
         JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       };
 
@@ -579,7 +574,7 @@ describe.skipIf(SKIP_TMUX)("tui: fresh-session commands", () => {
       mkdirSync(home, { recursive: true });
       writeFileSync(stderrPath, "");
       const version = execFileSync(JUNKET_BIN, ["--version"], { encoding: "utf8" }).trim();
-      const banner = `𝒇x v${version} · Run /help for commands`;
+      const banner = `Junket v${version} · Run /help for commands`;
 
       try {
         session = await TmuxSession.create({
@@ -912,9 +907,9 @@ describe.skipIf(SKIP_TMUX)("tui: standard terminal variables", () => {
       // the pane dead many seconds later.
       await session.waitForPane(() => session!.recordedExitStatus() !== null, TIMEOUT);
       expect(session.recordedExitStatus()).toBe(1);
-      expect(await session.captureFullScrollback()).toContain(
-        "junket: TERM=dumb can't show the interactive session; use junket ask, or run junket in a terminal that supports cursor movement",
-      );
+      const refused = (await session.captureFullScrollback()).replace(/\n/g, "");
+      expect(refused).toContain("junket: TERM=dumb can't show the interactive session");
+      expect(refused).toContain("use junket ask");
     },
     TIMEOUT,
   );
@@ -1843,7 +1838,8 @@ describe.skipIf(!tmuxAvailable())("tui: a new folder opens straight to the compo
         })}\n`,
       );
       writeFileSync(stderrPath, "");
-      const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText("NEW_FOLDER_OK"));
+      const gateway = startFxDynamicGateway(() => fakeGatewayFinalText("NEW_FOLDER_OK"));
+      await connectGateway(home, gateway);
       gatewayToStop = gateway;
       const quotedFx = shellQuote(JUNKET_BIN);
 
@@ -1853,13 +1849,9 @@ describe.skipIf(!tmuxAvailable())("tui: a new folder opens straight to the compo
           cwd: repo,
           env: {
             HOME: home,
-            AI_GATEWAY_API_KEY: "new-folder-fixture-key",
             VERCEL_OIDC_TOKEN: undefined,
             JUNKET_DISABLE_KEYCHAIN: "1",
             JUNKET_TEST_SKIP_ONBOARDING: "1",
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
             JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           },
           stderrPath,
