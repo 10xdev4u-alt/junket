@@ -1,3 +1,4 @@
+// e2e-matrix
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   existsSync,
@@ -16,10 +17,14 @@ import {
   FAKE_GATEWAY_MODEL,
   fakeGatewayFinalText,
   fakeShellRun,
-  startFakeGateway,
   TmuxSession,
   tmuxAvailable,
 } from "./tmux-helpers";
+import { configureFakeGatewayConnection, startFxGateway } from "./fixtures/configured-connection";
+
+async function connectFake(home: string, gateway: { baseUrl: string }): Promise<void> {
+  await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
+}
 import { expectPermissionModeContext } from "./permission-mode-context";
 
 const WARNING = "Full access enabled: junket permission checks disabled";
@@ -91,7 +96,7 @@ describe("yolo permission mode", () => {
         }) + "\n",
       );
 
-      const fake = startFakeGateway([
+      const fake = startFxGateway([
         fakeShellRun(
           "yolo_command",
           `printf 'YOLO_COMMAND_OK\\n' > ${JSON.stringify(markerPath)}`,
@@ -99,6 +104,7 @@ describe("yolo permission mode", () => {
         ),
         fakeGatewayFinalText("YOLO_HEADLESS_DONE"),
       ]);
+      await connectFake(fixture.home, fake);
       gateway = fake;
 
       const result = await runFx(
@@ -107,10 +113,7 @@ describe("yolo permission mode", () => {
           cwd: fixture.workspace,
           env: {
             HOME: fixture.home,
-            AI_GATEWAY_API_KEY: "fake-yolo-key",
             VERCEL_OIDC_TOKEN: undefined,
-            JUNKET_GATEWAY_BASE_URL: fake.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: fake.chatUrl,
             JUNKET_MODEL: FAKE_GATEWAY_MODEL,
             JUNKET_TRACE_LOG: tracePath,
             JUNKET_TRACE_SCOPES: "permission",
@@ -163,15 +166,13 @@ describe("yolo permission mode", () => {
       expect(configured.code).toBe(0);
       expect(configured.stderr).toBe("");
       expect(JSON.parse(configured.stdout).permission_mode).toBe("full-access");
-      const fake = startFakeGateway([fakeGatewayFinalText("ALIAS_WRITE_DONE")]);
+      const fake = startFxGateway([fakeGatewayFinalText("ALIAS_WRITE_DONE")]);
+      await connectFake(fixture.home, fake);
       gateway = fake;
       const request = await runFx(["ask", "--no-save", "--json", "Reply once."], {
         cwd: fixture.workspace,
         env: {
           ...env,
-          AI_GATEWAY_API_KEY: "fake-alias-key",
-          JUNKET_GATEWAY_BASE_URL: fake.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: fake.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
         },
         timeoutMs: TIMEOUT,
@@ -250,7 +251,7 @@ describe("yolo permission mode", () => {
         }) + "\n",
       );
 
-      const fake = startFakeGateway([
+      const fake = startFxGateway([
         fakeShellRun(
           "legacy_ps",
           `ps -p $$ -o pid= > ${JSON.stringify(psPath)}; printf x >> ${JSON.stringify(attemptsPath)}`,
@@ -258,6 +259,7 @@ describe("yolo permission mode", () => {
         ),
         fakeGatewayFinalText("LEGACY_PS_DONE"),
       ]);
+      await connectFake(fixture.home, fake);
       gateway = fake;
 
       const result = await runFx(
@@ -266,10 +268,7 @@ describe("yolo permission mode", () => {
           cwd: fixture.workspace,
           env: {
             HOME: fixture.home,
-            AI_GATEWAY_API_KEY: "fake-yolo-key",
             VERCEL_OIDC_TOKEN: undefined,
-            JUNKET_GATEWAY_BASE_URL: fake.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: fake.chatUrl,
             JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           },
           timeoutMs: TIMEOUT,
@@ -428,7 +427,7 @@ describe.skipIf(!tmuxAvailable())("yolo interactive mode", () => {
       const toolCallGate = new Promise<void>((resolve) => {
         releaseToolCall = resolve;
       });
-      const fake = startFakeGateway([
+      const fake = startFxGateway([
         async () => {
           await toolCallGate;
           return fakeShellRun(
@@ -439,6 +438,7 @@ describe.skipIf(!tmuxAvailable())("yolo interactive mode", () => {
         },
         fakeGatewayFinalText("LIVE_AUTO_DONE"),
       ]);
+      await connectFake(fixture.home, fake);
       gateway = fake;
 
       session = await TmuxSession.create({
@@ -448,10 +448,7 @@ describe.skipIf(!tmuxAvailable())("yolo interactive mode", () => {
         height: 40,
         env: {
           HOME: fixture.home,
-          AI_GATEWAY_API_KEY: "fake-live-permission-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: fake.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: fake.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           JUNKET_PERMISSION_MODE: undefined,
           JUNKET_TRACE_LOG: tracePath,
@@ -506,7 +503,7 @@ describe.skipIf(!tmuxAvailable())("yolo interactive mode", () => {
       const toolCallGate = new Promise<void>((resolve) => {
         releaseToolCall = resolve;
       });
-      const fake = startFakeGateway([
+      const fake = startFxGateway([
         async () => {
           await toolCallGate;
           return fakeShellRun(
@@ -517,6 +514,7 @@ describe.skipIf(!tmuxAvailable())("yolo interactive mode", () => {
         },
         fakeGatewayFinalText("LIVE_ASK_DONE"),
       ]);
+      await connectFake(fixture.home, fake);
       gateway = fake;
 
       session = await TmuxSession.create({
@@ -526,10 +524,7 @@ describe.skipIf(!tmuxAvailable())("yolo interactive mode", () => {
         height: 40,
         env: {
           HOME: fixture.home,
-          AI_GATEWAY_API_KEY: "fake-live-permission-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: fake.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: fake.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           JUNKET_PERMISSION_MODE: undefined,
           JUNKET_TRACE_LOG: tracePath,

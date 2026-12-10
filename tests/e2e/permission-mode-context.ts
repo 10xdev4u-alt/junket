@@ -10,10 +10,13 @@ export function expectPermissionModeContext(
   body: string,
   mode: keyof typeof permissionModeContext,
 ) {
+  // A configured connection sends `messages`; the gateway wire sent `prompt`.
   const request = JSON.parse(body) as {
-    prompt: Array<{ role?: string; content?: unknown }>;
+    prompt?: Array<{ role?: string; content?: unknown }>;
+    messages?: Array<{ role?: string; content?: unknown }>;
   };
-  const messages = request.prompt.map((message) => ({
+  const fields = request.prompt ?? request.messages ?? [];
+  const messages = fields.map((message) => ({
     role: message.role,
     text: typeof message.content === "string" ? message.content : "",
   }));
