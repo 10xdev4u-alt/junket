@@ -43,13 +43,11 @@ import {
 } from "./tmux-helpers";
 import { onlySessionId, saveAsOlderFx, savedSession, savedText, sessionDir } from "./saved-sessions";
 import { PtySession } from "./pty-session";
-
-// Every CLI test that needs a model server now drives it through a configured
-// connection, so the fake servers also answer the OpenAIChatCompletions path.
-const startFxGateway = (...args: Parameters<typeof startFakeGateway>) =>
-  startFakeGateway(args[0], { ...args[1], chatCompletions: true });
-const startFxDynamicGateway = (...args: Parameters<typeof startDynamicFakeGateway>) =>
-  startDynamicFakeGateway(args[0], { ...args[1], chatCompletions: true });
+import {
+  configureFakeGatewayConnection,
+  startFxDynamicGateway,
+  startFxGateway,
+} from "./fixtures/configured-connection";
 
 /** The Google provider ships dark; this turns it on in `home`'s profile (`src/core/config/experiments.zig`). */
 function turnOnGoogle(home: string): void {
@@ -80,82 +78,6 @@ function isLoopbackHttp(value: string): boolean {
   } catch {
     return false;
   }
-}
-
-/**
- * A fake gateway speaks the gateway wire protocol, but the built-in gateway
- * route is host-only (D-20). When a test points a run at a fake gateway, give
- * the run's home a configured connection to that same server instead. A
- * settings file the test already wrote keeps its own providers.
- */
-async function configureFakeGatewayConnection(profile: string, baseUrl: string, model: string | undefined): Promise<void> {
-  mkdirSync(profile, { recursive: true, mode: 0o700 });
-  const path = join(profile, "settings.json");
-  let settings: Record<string, any> = {};
-  if (existsSync(path)) {
-    try {
-      settings = JSON.parse(readFileSync(path, "utf8")) as Record<string, any>;
-    } catch {
-      return;
-    }
-  }
-  if (settings.providers) return;
-
-  const effort = (name: string) => ({ reasoning_effort: name });
-  const fallback = (id: string) => ({
-    context_window: 4_000_000,
-    max_output_tokens: 64_000,
-    supports_tool_use: true,
-    supports_vision: true,
-    reasoning_efforts: {
-      minimal: effort("minimal"),
-      low: effort("low"),
-      medium: effort("medium"),
-      high: effort("high"),
-      xhigh: effort("xhigh"),
-    },
-  });
-  const metadata: Record<string, unknown> = {};
-  let served: any[] = [];
-  try {
-    const response = await fetch(`${baseUrl}/__junket-test-models`);
-    if (response.ok) {
-      const body = await response.json();
-      if (Array.isArray(body)) served = body;
-    }
-  } catch {
-    served = [];
-  }
-  for (const entry of served) {
-    if (typeof entry?.id !== "string") continue;
-    const levels = (entry.reasoning_options ?? [])
-      .filter((option: any) => option?.type === "effort" && Array.isArray(option.values))
-      .flatMap((option: any) => option.values as string[]);
-    metadata[entry.id] = {
-      context_window: entry.context_window ?? 4_000_000,
-      max_output_tokens: entry.max_tokens ?? 64_000,
-      supports_tool_use: entry.tags ? entry.tags.includes("tool-use") : true,
-      supports_vision: entry.tags ? entry.tags.includes("vision") : true,
-      ...(levels.length
-        ? { reasoning_efforts: Object.fromEntries(levels.map((name: string) => [name, effort(name)])) }
-        : {}),
-    };
-  }
-  const declared = model ?? (typeof settings.model === "string" ? settings.model : undefined) ?? served[0]?.id ?? FAKE_GATEWAY_MODEL;
-  if (!metadata[declared]) metadata[declared] = fallback(declared);
-
-  settings.provider = "local";
-  settings.providers = {
-    local: {
-      protocol: "openai-chat-completions",
-      base_url: `${baseUrl}/v1`,
-      auth: { type: "none" },
-      fetch_models: true,
-      model_metadata: metadata,
-    },
-  };
-  settings.models = { ...(settings.models ?? {}), local: declared };
-  writeFileSync(path, JSON.stringify(settings), { mode: 0o600 });
 }
 
 /** Runs the binary, first turning a fake-gateway environment into a configured connection. */
