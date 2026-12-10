@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Install the system tools the suites need, retrying the package index.
+# Install the system tools the suites need, clearing a stale package index.
 #
-# A GitHub runner can hand back a stale or partial apt index: the update
-# succeeds, then the install reports "no installation candidate". Retrying the
-# update and the install clears that without hiding a real failure, because the
-# last attempt still exits non-zero.
+# A GitHub runner can hand back a partial or old index: the update exits 0 and
+# the install then finds no candidate. Dropping the cached lists before a retry
+# makes it fetch them again instead of reusing the bad copy, and the last
+# attempt still fails the job so a genuinely broken mirror stays visible.
 #
 # Usage: scripts/install_ci_tools.sh PACKAGE...
 set -euo pipefail
@@ -23,13 +23,17 @@ if [ "${#missing[@]}" -eq 0 ]; then
 fi
 
 attempts=3
-for attempt in $(seq 1 "$attempts"); do
+for ((attempt = 1; attempt <= attempts; attempt++)); do
+  if [ "$attempt" -gt 1 ]; then
+    sudo rm -rf /var/lib/apt/lists/*
+  fi
   sudo apt-get update -o Acquire::Retries=3
-  if sudo apt-get install -y --no-install-recommends \
-    -o Acquire::Retries=3 "${missing[@]}"; then
+  if sudo apt-get install -y -o Acquire::Retries=3 "${missing[@]}"; then
     exit 0
   fi
   printf 'apt-get install failed (attempt %s of %s)\n' "$attempt" "$attempts" >&2
-  sleep $((attempt * 5))
+  if [ "$attempt" -lt "$attempts" ]; then
+    sleep $((attempt * 5))
+  fi
 done
 exit 1
