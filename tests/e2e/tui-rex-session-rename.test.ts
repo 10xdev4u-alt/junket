@@ -6,11 +6,11 @@ import { waitForRootTurnCommitted } from "./saved-sessions";
 import {
   FAKE_GATEWAY_MODEL,
   fakeGatewayFinalText,
-  startDynamicFakeGateway,
   TmuxSession,
   tmuxAvailable,
   turnSettled,
 } from "./tmux-helpers";
+import { configureFakeGatewayConnection, startFxDynamicGateway } from "./fixtures/configured-connection";
 
 const TIMEOUT = 30_000;
 const TEST_TIMEOUT = 90_000;
@@ -22,7 +22,7 @@ const RENAMED = "[rex_rename] outcome=renamed reason=renamed";
 const NAMING_ON = '{"scope":"user","harnesses":[{"id":"pi","detected":true,"session_naming":true}]}';
 const NAMING_OFF = '{"scope":"user","harnesses":[{"id":"pi","detected":true,"session_naming":false}]}';
 
-type Gateway = ReturnType<typeof startDynamicFakeGateway>;
+type Gateway = ReturnType<typeof startFxDynamicGateway>;
 
 type Fixture = {
   root: string;
@@ -98,7 +98,8 @@ function createFixture(options: FixtureOptions = {}): Fixture {
   }
 }
 
-function launchFx(fixture: Fixture, gateway: Gateway, args = ""): Promise<TmuxSession> {
+async function launchFx(fixture: Fixture, gateway: Gateway, args = ""): Promise<TmuxSession> {
+  await configureFakeGatewayConnection(join(fixture.home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
   return TmuxSession.create({
     cmd: `${JSON.stringify(JUNKET_BIN)}${args}`,
     cwd: fixture.workspace,
@@ -107,14 +108,9 @@ function launchFx(fixture: Fixture, gateway: Gateway, args = ""): Promise<TmuxSe
     env: {
       HOME: fixture.home,
       PATH: process.env.PATH ?? "/usr/bin:/bin",
-      AI_GATEWAY_API_KEY: "synthetic-rex-session-rename",
       JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       JUNKET_PERMISSION_MODE: "full-access",
       JUNKET_SOUND: "0",
-      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-      JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-      JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
       JUNKET_TRACE_LOG: fixture.trace,
       JUNKET_TRACE_SCOPES: "core,session,rex_rename",
       REX_BIN_DIR: fixture.rexBin,
@@ -161,7 +157,7 @@ async function waitForTrace(fixture: Fixture, needle: string, count = 1): Promis
 /// Runs one chat with one prompt, then `steps`, then quits. Returns the
 /// screen and scrollback from just before the quit.
 async function runChat(fixture: Fixture, steps: (session: TmuxSession) => Promise<void>): Promise<string> {
-  const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText(ANSWER));
+  const gateway = startFxDynamicGateway(() => fakeGatewayFinalText(ANSWER));
   const session = await launchFx(fixture, gateway);
   try {
     await session.waitForStableComposer(15_000);
@@ -211,12 +207,27 @@ test.skipIf(!tmuxAvailable())(
 
 test.skipIf(!tmuxAvailable())(
   "names the Rex session after a resumed chat's saved title",
-  () =>
-    withFixture({}, async (fixture) => {
-      await runChat(fixture, () => waitForTrace(fixture, RENAMED).then(() => {}));
+  () => withFixture({}, async (fixture) => {
+    // One server for both runs: resuming checks the connection it saved, and a
+    // second server would look like a provider change.
+    const gateway = startFxDynamicGateway(() => fakeGatewayFinalText(ANSWER));
+    try {
+      const first = await launchFx(fixture, gateway);
+      try {
+        await first.waitForStableComposer(15_000);
+        await first.sendText(PROMPT);
+        await first.waitForText(ANSWER, TIMEOUT);
+        await first.waitForPane(turnSettled, TIMEOUT);
+        await waitForRootTurnCommitted(fixture.home, 0, TIMEOUT);
+        await waitForTrace(fixture, RENAMED);
+        await first.sendText("/quit");
+        expect(await first.waitForSessionEnd(TIMEOUT)).toBe(true);
+      } finally {
+        await first.kill();
+      }
+
       // A new Rex session for the same chat, as after a Rex restart.
       writeFileSync(join(fixture.rexBin, "label"), "quiet-meadow");
-      const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText(ANSWER));
       const session = await launchFx(fixture, gateway, " -c");
       try {
         await waitForTrace(fixture, RENAMED, 2);
@@ -226,9 +237,11 @@ test.skipIf(!tmuxAvailable())(
         expect(await session.waitForSessionEnd(TIMEOUT)).toBe(true);
       } finally {
         await session.kill();
-        gateway.stop();
       }
-    }),
+    } finally {
+      gateway.stop();
+    }
+  }),
   TEST_TIMEOUT,
 );
 
@@ -287,7 +300,7 @@ test.skipIf(!tmuxAvailable())(
   "after /close on the first instance, /rename renames the Rex session from the instance left open",
   () =>
     withFixture({}, async (fixture) => {
-      const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText(ANSWER));
+      const gateway = startFxDynamicGateway(() => fakeGatewayFinalText(ANSWER));
       const session = await launchFx(fixture, gateway, " --instances 2");
       try {
         await session.waitForPane((pane) => pane.includes("junket 1/2"), TIMEOUT);
