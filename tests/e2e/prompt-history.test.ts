@@ -16,29 +16,32 @@ import {
   hasEmptyComposer,
   isComposerLine,
   lastComposerLine,
-  startDynamicFakeGateway,
   TmuxSession,
   tmuxAvailable,
 } from "./tmux-helpers";
+import { configureFakeGatewayConnection, startFxDynamicGateway } from "./fixtures/configured-connection";
 
 const TIMEOUT = 20_000;
 const REJECTED_GATEWAY_AUTH = {
-  AI_GATEWAY_API_KEY: "e2e-placeholder",
   VERCEL_OIDC_TOKEN: "",
   NO_COLOR: "1",
 };
 
 const serialTest = test.serial;
 
-function rejectedGatewayEnv(
+/**
+ * The server answers every request 401, which is the failure these tests need
+ * the turn to hit. It reaches the run through a configured connection, because
+ * the gateway route is host-only (D-20).
+ */
+async function rejectedGatewayEnv(
   home: string,
-  gateway: ReturnType<typeof startDynamicFakeGateway>,
+  gateway: ReturnType<typeof startFxDynamicGateway>,
 ) {
+  await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
   return {
     ...REJECTED_GATEWAY_AUTH,
     HOME: home,
-    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
     JUNKET_MODEL: FAKE_GATEWAY_MODEL,
   };
 }
@@ -84,7 +87,7 @@ async function disablePromptHistory(
 
 describe.skipIf(!tmuxAvailable())("prompt history", () => {
   let session: TmuxSession | null = null;
-  let gateway: ReturnType<typeof startDynamicFakeGateway> | null = null;
+  let gateway: ReturnType<typeof startFxDynamicGateway> | null = null;
 
   afterEach(async () => {
     await session?.kill();
@@ -103,7 +106,7 @@ describe.skipIf(!tmuxAvailable())("prompt history", () => {
         mkdirSync(home);
         mkdirSync(workspace);
         const workspaceRoot = realpathSync(workspace);
-        gateway = startDynamicFakeGateway(() =>
+        gateway = startFxDynamicGateway(() =>
           new Response(JSON.stringify({ error: { message: "rejected" } }), {
             status: 401,
             headers: { "content-type": "application/json" },
@@ -112,13 +115,13 @@ describe.skipIf(!tmuxAvailable())("prompt history", () => {
 
         session = await TmuxSession.create({
           cwd: workspaceRoot,
-          env: rejectedGatewayEnv(home, gateway),
+          env: await rejectedGatewayEnv(home, gateway),
         });
         await session.waitForText("Run /help", TIMEOUT);
         await session.sendText("PLAN10_PROMPT_HISTORY_SENTINEL");
         await session.waitForText("HTTP 401", TIMEOUT);
         await session.sendText("/help");
-        await session.waitForText("Commands 44", TIMEOUT);
+        await session.waitForText("Commands 42", TIMEOUT);
         await session.sendKeys("Escape");
         await session.waitForPane((pane) => !pane.includes("enter open"), TIMEOUT);
         await session.sendText("/quit");
@@ -133,7 +136,7 @@ describe.skipIf(!tmuxAvailable())("prompt history", () => {
 
         session = await TmuxSession.create({
           cwd: workspaceRoot,
-          env: rejectedGatewayEnv(home, gateway),
+          env: await rejectedGatewayEnv(home, gateway),
         });
         await session.waitForText("Run /help", TIMEOUT);
 
@@ -234,7 +237,7 @@ describe.skipIf(!tmuxAvailable())("prompt history", () => {
         mkdirSync(home);
         mkdirSync(workspaceA);
         mkdirSync(workspaceB);
-        gateway = startDynamicFakeGateway(() =>
+        gateway = startFxDynamicGateway(() =>
           new Response(JSON.stringify({ error: { message: "rejected" } }), {
             status: 401,
             headers: { "content-type": "application/json" },
@@ -247,7 +250,7 @@ describe.skipIf(!tmuxAvailable())("prompt history", () => {
         ] as const) {
           session = await TmuxSession.create({
             cwd: realpathSync(workspace),
-            env: rejectedGatewayEnv(home, gateway),
+            env: await rejectedGatewayEnv(home, gateway),
           });
           await session.waitForText("Run /help", TIMEOUT);
           await session.sendText(prompt);
@@ -267,7 +270,7 @@ describe.skipIf(!tmuxAvailable())("prompt history", () => {
 
         session = await TmuxSession.create({
           cwd: realpathSync(workspaceA),
-          env: rejectedGatewayEnv(home, gateway),
+          env: await rejectedGatewayEnv(home, gateway),
         });
         await session.waitForText("Run /help", TIMEOUT);
         await disablePromptHistory(session, join(home, ".junket", "settings.json"));
