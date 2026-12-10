@@ -1,3 +1,4 @@
+// e2e-matrix
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,10 +7,13 @@ import { onlySessionId, sessionDir } from "./saved-sessions";
 
 // The shared tmux helper imports eval helpers; do not load repository dotenv files.
 process.env.JUNKET_E2E_DISABLE_DOTENV = "1";
-const { FAKE_GATEWAY_MODEL, TmuxSession, shellQuote, fakeGatewayFinalText, fakeGatewaySse, startDynamicFakeGateway, startFakeGateway, tmuxAvailable,
+const { FAKE_GATEWAY_MODEL, TmuxSession, shellQuote, fakeGatewayFinalText, fakeGatewaySse, tmuxAvailable,
   turnSettled,
   hasEmptyComposer,
 } = await import("./tmux-helpers");
+// The gateway route is host-only (D-20), so each run reaches its fake server
+// through a configured connection instead.
+const { configureFakeGatewayConnection, startFxDynamicGateway, startFxGateway } = await import("./fixtures/configured-connection");
 
 const binary = resolve(import.meta.dir, "../../zig-out/bin/junket");
 const TIMEOUT = 30_000;
@@ -67,17 +71,15 @@ async function buildSession(cycles: number, replyBytes: number) {
   mkdirSync(home);
   mkdirSync(workspace);
   // Each cycle takes four requests: two turns and the two a /compact makes.
-  const gateway = startFakeGateway(
+  const gateway = startFxGateway(
     Array.from({ length: cycles * 4 + 20 }, (_, index) => fakeGatewayFinalText(`${filler(index, replyBytes)} reply ${index}`)),
   );
+  await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL);
   const env: Record<string, string | undefined> = {
     HOME: home,
     TERM: "xterm-256color",
     NO_COLOR: "1",
-    AI_GATEWAY_API_KEY: "fake-transcript-window-key",
     VERCEL_OIDC_TOKEN: undefined,
-    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
     JUNKET_MODEL: FAKE_GATEWAY_MODEL,
     JUNKET_PERMISSION_MODE: "full-access",
     JUNKET_SOUND: "0",
@@ -255,7 +257,7 @@ describe.skipIf(!tmuxAvailable())("tui: transcript window", () => {
       let step = 0;
       let betweenTurnCompacted = false;
       let turn2Done = false;
-      const gateway = startDynamicFakeGateway(
+      const gateway = startFxDynamicGateway(
         (raw) => {
           const req = JSON.parse(raw);
           const text = raw;
@@ -296,16 +298,12 @@ describe.skipIf(!tmuxAvailable())("tui: transcript window", () => {
         HOME: home,
         TERM: "xterm-256color",
         NO_COLOR: "1",
-        AI_GATEWAY_API_KEY: "fake-transcript-window-resize-key",
         VERCEL_OIDC_TOKEN: undefined,
-        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-        JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         JUNKET_MODEL: FAKE_GATEWAY_MODEL,
         JUNKET_PERMISSION_MODE: "full-access",
         JUNKET_SOUND: "0",
       };
+      await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL);
 
       const session = await TmuxSession.create({
         cmd: shellQuote(binary),
@@ -400,10 +398,10 @@ describe.skipIf(!tmuxAvailable())("tui: transcript window", () => {
       writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none" }));
 
       let turnStep = 0;
-      const gateway = startDynamicFakeGateway(
+      const gateway = startFxDynamicGateway(
         (raw) => {
           const req = JSON.parse(raw);
-          const whole = JSON.stringify(req.prompt ?? []);
+          const whole = JSON.stringify(req.prompt ?? req.messages ?? []);
           if (whole.includes("STORE_BLOCKED_PROMPT")) {
             turnStep += 1;
             if (turnStep === 1) {
@@ -430,6 +428,7 @@ describe.skipIf(!tmuxAvailable())("tui: transcript window", () => {
         },
         { models: [{ id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use"], context_window: 128_000, max_tokens: 4096 }] },
       );
+      await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL);
 
       const session = await TmuxSession.create({
         cmd: shellQuote(binary),
@@ -438,9 +437,6 @@ describe.skipIf(!tmuxAvailable())("tui: transcript window", () => {
           HOME: home,
           TERM: "xterm-256color",
           NO_COLOR: "1",
-          AI_GATEWAY_API_KEY: "fake-store-blocked-key",
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           JUNKET_PERMISSION_MODE: "full-access",
           JUNKET_SOUND: "0",
@@ -524,10 +520,10 @@ describe.skipIf(!tmuxAvailable())("tui: transcript window", () => {
 
         const tag = storeBlocked ? "BLK" : "SAV";
         let step = 0;
-        const gateway = startDynamicFakeGateway(
+        const gateway = startFxDynamicGateway(
           (raw) => {
             const req = JSON.parse(raw);
-            const whole = JSON.stringify(req.prompt ?? []);
+            const whole = JSON.stringify(req.prompt ?? req.messages ?? []);
             if (whole.includes("ONCE_AND_ZERO_PROMPT")) {
               step += 1;
               if (step === 1) {
@@ -588,6 +584,7 @@ describe.skipIf(!tmuxAvailable())("tui: transcript window", () => {
           { models: [{ id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use"], context_window: 128_000, max_tokens: 4096 }] },
         );
 
+        await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL);
         const session = await TmuxSession.create({
           cmd: shellQuote(binary),
           cwd: workspace,
@@ -595,9 +592,6 @@ describe.skipIf(!tmuxAvailable())("tui: transcript window", () => {
             HOME: home,
             TERM: "xterm-256color",
             NO_COLOR: "1",
-            AI_GATEWAY_API_KEY: "fake-ctrlo-once-key",
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
             JUNKET_MODEL: FAKE_GATEWAY_MODEL,
             JUNKET_PERMISSION_MODE: "full-access",
             JUNKET_SOUND: "0",
