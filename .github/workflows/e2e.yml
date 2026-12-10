@@ -144,6 +144,7 @@ jobs:
           - context-limits-live.test.ts
           - oauth-keychain-migration.test.ts
           - preloaded-libraries.test.ts
+          - prompt-history.test.ts
           - slack-install.test.ts
           - tui-agent.test.ts
           - tui-custom-connection-errors.test.ts
