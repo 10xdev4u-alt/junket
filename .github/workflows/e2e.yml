@@ -144,6 +144,7 @@ jobs:
           - context-limits-live.test.ts
           - file-tool-permissions.test.ts
           - oauth-keychain-migration.test.ts
+          - poisoned-repository.test.ts
           - preloaded-libraries.test.ts
           - slack-install.test.ts
           - tui-agent.test.ts

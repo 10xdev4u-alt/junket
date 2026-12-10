@@ -14,12 +14,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runFx } from "../evals/eval-helpers";
 import {
+  FAKE_GATEWAY_MODEL,
   fakeGatewayFinalText,
   fakeGatewayToolCall,
-  startFakeGateway,
   TmuxSession,
   tmuxAvailable,
 } from "./tmux-helpers";
+import { configureFakeGatewayConnection, startFxGateway } from "./fixtures/configured-connection";
 
 // A repository's own git config can name programs: fsmonitor, hooks, clean
 // and smudge filters, diff drivers and the pager. Opening a repository in junket
@@ -28,7 +29,6 @@ import {
 // empty while still answering from the repository's real contents.
 
 const TIMEOUT = 60_000;
-const MODEL = "openai/gpt-5";
 const tmuxTest = test.skipIf(!tmuxAvailable());
 
 type Fixture = {
@@ -38,7 +38,7 @@ type Fixture = {
   log: string;
 };
 
-type Gateway = ReturnType<typeof startFakeGateway>;
+type Gateway = ReturnType<typeof startFxGateway>;
 
 const fixtures: Fixture[] = [];
 const gateways: Gateway[] = [];
@@ -119,13 +119,14 @@ function poisonedRepository(): Fixture {
   return fixture;
 }
 
-function fxEnv(fixture: Fixture, gateway: Gateway): Record<string, string> {
+async function configureRun(fixture: Fixture, gateway: Gateway): Promise<void> {
+  await configureFakeGatewayConnection(join(fixture.home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
+}
+
+function fxEnv(fixture: Fixture): Record<string, string> {
   return {
     HOME: fixture.home,
-    AI_GATEWAY_API_KEY: "fake-poisoned-repo-key",
-    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-    JUNKET_MODEL: MODEL,
+    JUNKET_MODEL: FAKE_GATEWAY_MODEL,
     JUNKET_PERMISSION_MODE: "auto",
     JUNKET_SOUND: "0",
     NO_COLOR: "1",
@@ -134,14 +135,18 @@ function fxEnv(fixture: Fixture, gateway: Gateway): Record<string, string> {
 
 function toolResult(body: string, toolCallId: string): string {
   const request = JSON.parse(body) as {
-    prompt?: Array<{ content?: Array<Record<string, unknown>> }>;
+    messages?: Array<{ role?: string; tool_call_id?: string; content?: unknown }>;
   };
-  const part = (request.prompt ?? [])
-    .flatMap((message) => message.content ?? [])
-    .find((item) => item.type === "tool-result" && item.toolCallId === toolCallId);
-  if (!part) throw new Error(`No tool result for ${toolCallId}`);
-  const output = part.output as { value?: unknown };
-  return typeof output.value === "string" ? output.value : JSON.stringify(output.value);
+  const message = (request.messages ?? []).find(
+    (item) => item.role === "tool" && item.tool_call_id === toolCallId,
+  );
+  if (!message) throw new Error(`No tool result for ${toolCallId}`);
+  const content = message.content;
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content.map((part) => (part as { text?: string }).text ?? "").join("");
+  }
+  return JSON.stringify(content);
 }
 
 describe("poisoned repository", () => {
@@ -155,12 +160,13 @@ describe("poisoned repository", () => {
     "interactive startup and @ completion run none of the repository's programs",
     async () => {
       const fixture = poisonedRepository();
-      const gateway = startFakeGateway([], { classifierResponses: [] });
+      const gateway = startFxGateway([], { classifierResponses: [] });
       gateways.push(gateway);
+      await configureRun(fixture, gateway);
       const stderrPath = join(fixture.base, "stderr.log");
       session = await TmuxSession.create({
         cwd: fixture.workspace,
-        env: fxEnv(fixture, gateway),
+        env: fxEnv(fixture),
         stderrPath,
       });
       await session.waitForComposer(TIMEOUT);
@@ -186,7 +192,7 @@ describe("poisoned repository", () => {
     "glob, grep and auto-run git status answer without running the repository's programs",
     async () => {
       const fixture = poisonedRepository();
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayToolCall("glob", "glob_files", { pattern: "**/alpha-*.txt" }),
         fakeGatewayToolCall("grep", "grep_files", { pattern: "needle" }),
         fakeGatewayToolCall("status", "shell", {
@@ -195,10 +201,11 @@ describe("poisoned repository", () => {
         fakeGatewayFinalText("inspection complete"),
       ], { classifierResponses: [] });
       gateways.push(gateway);
+      await configureRun(fixture, gateway);
 
       const result = await runFx(
         ["ask", "--quiet", "--json", "--no-save", "Inspect the repository."],
-        { cwd: fixture.workspace, env: fxEnv(fixture, gateway), timeoutMs: TIMEOUT },
+        { cwd: fixture.workspace, env: fxEnv(fixture), timeoutMs: TIMEOUT },
       );
       expect(result.code, result.stderr).toBe(0);
       // `junket ask` reports each tool's activity on stderr.
@@ -230,17 +237,18 @@ describe("poisoned repository", () => {
       writeFileSync(join(fixture.base, "real.inc"), `[core]\n\tfsmonitor = ${join(fixture.base, "sentinel.sh")}\n`);
       symlinkSync(join(fixture.base, "real.inc"), join(fixture.workspace, ".git", "linked.inc"));
       git(fixture, ["config", "include.path", "linked.inc"]);
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayToolCall("status", "shell", {
           request: { action: "run", command: "git status --short", profile: "clean", yield_time_ms: 30_000 },
         }),
         fakeGatewayFinalText("inspection complete"),
       ], { classifierResponses: [] });
       gateways.push(gateway);
+      await configureRun(fixture, gateway);
 
       const result = await runFx(
         ["ask", "--quiet", "--json", "--no-save", "Inspect the repository."],
-        { cwd: fixture.workspace, env: fxEnv(fixture, gateway), timeoutMs: TIMEOUT },
+        { cwd: fixture.workspace, env: fxEnv(fixture), timeoutMs: TIMEOUT },
       );
       expect(result.code, result.stderr).toBe(0);
       expect(result.stderr).not.toMatch(/panic/i);
@@ -261,16 +269,17 @@ describe("poisoned repository", () => {
       // chain. git refuses the file; junket must answer from it quickly.
       const config = join(fixture.workspace, ".git", "config");
       writeFileSync(config, readFileSync(config, "utf8") + "[include]\n\tpath = config\n".repeat(4));
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayToolCall("glob", "glob_files", { pattern: "**/alpha-*.txt" }),
         fakeGatewayFinalText("inspection complete"),
       ], { classifierResponses: [] });
       gateways.push(gateway);
+      await configureRun(fixture, gateway);
 
       const started = Date.now();
       const result = await runFx(
         ["ask", "--quiet", "--json", "--no-save", "Inspect the repository."],
-        { cwd: fixture.workspace, env: fxEnv(fixture, gateway), timeoutMs: 15_000 },
+        { cwd: fixture.workspace, env: fxEnv(fixture), timeoutMs: 15_000 },
       );
       expect(result.code, result.stderr).toBe(0);
       expect(Date.now() - started).toBeLessThan(10_000);
@@ -291,15 +300,16 @@ describe("poisoned repository", () => {
     "junket pr snapshots the repository without running its programs",
     async () => {
       const fixture = poisonedRepository();
-      const gateway = startFakeGateway(
+      const gateway = startFxGateway(
         [fakeGatewayFinalText("Draft title\n\n## Summary\n\n- Draft")],
         { classifierResponses: [] },
       );
       gateways.push(gateway);
+      await configureRun(fixture, gateway);
 
       const result = await runFx(["pr"], {
         cwd: fixture.workspace,
-        env: fxEnv(fixture, gateway),
+        env: fxEnv(fixture),
         timeoutMs: TIMEOUT,
       });
       expect(result.code, result.stderr).toBe(0);
@@ -334,15 +344,16 @@ describe("user git config through a symlink", () => {
       writeFileSync(join(fixture.workspace, "api.secret"), "needle hidden\n");
       expect(git(fixture, ["ls-files", "-co", "--exclude-standard"]).trim()).toBe("public.txt");
 
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayToolCall("glob", "glob_files", { pattern: "**/*" }),
         fakeGatewayToolCall("grep", "grep_files", { pattern: "needle" }),
         fakeGatewayFinalText("inspection complete"),
       ], { classifierResponses: [] });
       gateways.push(gateway);
+      await configureRun(fixture, gateway);
       const result = await runFx(
         ["ask", "--quiet", "--json", "--no-save", "Inspect the repository."],
-        { cwd: fixture.workspace, env: { ...fxEnv(fixture, gateway), GIT_CONFIG_NOSYSTEM: "1" }, timeoutMs: TIMEOUT },
+        { cwd: fixture.workspace, env: { ...fxEnv(fixture), GIT_CONFIG_NOSYSTEM: "1" }, timeoutMs: TIMEOUT },
       );
       expect(result.code, result.stderr).toBe(0);
       const bodies = gateway.requests.map((request: { body: string }) => request.body);
