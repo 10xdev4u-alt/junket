@@ -1,3 +1,4 @@
+// e2e-matrix
 // The terminal UI builds its tool context apart from junket ask, so the rule of
 // full access (no MCP deny rule hides or blocks an MCP tool) is checked here
 // too, with the mode changing in a running session and with a rule the
@@ -7,15 +8,16 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { contentText } from "./conditional-guidance-oracle";
+import { configureFakeGatewayConnection, startFxGateway } from "./fixtures/configured-connection";
 import { SMALL_RESULT, SMALL_TOOL } from "./mcp-rules-paths";
-import { fakeGatewayFinalText, fakeGatewayToolCall, startFakeGateway, TmuxSession, tmuxAvailable } from "./tmux-helpers";
+import { fakeGatewayFinalText, fakeGatewayToolCall, TmuxSession, tmuxAvailable } from "./tmux-helpers";
 
 const MODEL = "openai/gpt-5";
 const FIXTURE = join(import.meta.dirname, "fixtures", "mcp-modern-stdio.mjs");
 const STEP = 20_000;
 
 let tui: TmuxSession | null = null;
-let gateway: ReturnType<typeof startFakeGateway> | null = null;
+let gateway: ReturnType<typeof startFxGateway> | null = null;
 let root: string | null = null;
 
 afterEach(async () => {
@@ -28,7 +30,12 @@ afterEach(async () => {
 });
 
 function toolResultText(body: string, callId: string): string {
-  const prompt = (JSON.parse(body) as { prompt: Array<{ content?: unknown }> }).prompt;
+  const parsed = JSON.parse(body) as { messages?: Array<Record<string, unknown>>; prompt?: Array<{ content?: unknown }> };
+  const chat = parsed.messages?.find(
+    (message) => message.role === "tool" && message.tool_call_id === callId,
+  );
+  if (chat) return typeof chat.content === "string" ? chat.content : contentText(chat.content);
+  const prompt = parsed.prompt!;
   const part = prompt
     .flatMap((message) => (Array.isArray(message.content) ? message.content : []) as Array<Record<string, unknown>>)
     .find((item) => item.type === "tool-result" && item.toolCallId === callId);
@@ -36,7 +43,7 @@ function toolResultText(body: string, callId: string): string {
   return contentText(part.output);
 }
 
-type Responder = Parameters<typeof startFakeGateway>[0][number];
+type Responder = Parameters<typeof startFxGateway>[0][number];
 
 /** One turn of the scripted model: open the tool, run it, say `final`. What each answered is kept in `got`. */
 function turn(n: number, final: string, got: Record<string, string>): Responder[] {
@@ -66,8 +73,11 @@ async function launch(mode: "full-access" | "auto", settings: Record<string, unk
     join(home, ".junket", "mcp.json"),
     JSON.stringify({ mcp: { fixture: { type: "local", command: [process.execPath, FIXTURE], enabled: true, environment: { JUNKET_MCP_EXPECT_ELICITATION: "both" } } } }),
   );
-  const active = startFakeGateway(responders, { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
+  const active = startFxGateway(responders, { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
   gateway = active;
+  // The test wrote settings.json for its permission rules; the connection is
+  // this run's own, so it replaces them with a shim provider.
+  await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, MODEL, { replace: true });
   tui = await TmuxSession.create({
     isolated: true,
     cwd: workspace,
@@ -76,12 +86,8 @@ async function launch(mode: "full-access" | "auto", settings: Record<string, unk
     stderrPath: join(root, "stderr.log"),
     env: {
       HOME: home,
-      AI_GATEWAY_API_KEY: "fake-tui-mcp-rules-key",
       VERCEL_OIDC_TOKEN: undefined,
       JUNKET_PERMISSION_MODE: mode,
-      JUNKET_GATEWAY_BASE_URL: active.baseUrl,
-      JUNKET_GATEWAY_CHAT_URL: active.chatUrl,
-      JUNKET_TEST_GATEWAY_CHAT_URL: active.chatUrl,
       JUNKET_MODEL: MODEL,
     },
   });
