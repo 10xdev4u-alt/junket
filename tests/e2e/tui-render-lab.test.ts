@@ -1,3 +1,4 @@
+// e2e-matrix
 import { afterEach, describe, expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -811,8 +812,8 @@ describe.skipIf(SKIP)("tui: render lab", () => {
       }
       expect(readQuiescence(artifacts.manifest)).toHaveLength(1);
       expect(artifacts.gatewayRequests).toEqual([
-        "GET /coding-agent/v1/models",
-        "POST /v4/ai/language-model",
+        "GET /v1/models",
+        "POST /v1/chat/completions",
       ]);
       expect(artifacts.stderr).toBe("");
     },
@@ -832,7 +833,7 @@ describe.skipIf(SKIP)("tui: render lab", () => {
       expect(artifacts.finalFrame.grid.some((row) => /^┃\s*$/.test(row))).toBe(true);
       expect(artifacts.finalFrame.grid.some((row) => row.includes("HTTP 401"))).toBe(false);
       expect(artifacts.finalFrame.grid.some((row) => row.includes("RENDER_LAB_LOCAL_GATEWAY_OK"))).toBe(false);
-      expect(artifacts.gatewayRequests).toEqual(["GET /coding-agent/v1/models", "POST /v4/ai/language-model"]);
+      expect(artifacts.gatewayRequests).toEqual(["GET /v1/models", "POST /v1/chat/completions"]);
       expect(artifacts.stderr).toBe("");
     },
     TIMEOUT,
