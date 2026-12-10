@@ -1,3 +1,4 @@
+// e2e-matrix
 import { afterEach, expect, test } from "bun:test";
 import {
   copyFileSync,
@@ -11,6 +12,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { JUNKET_BIN, REPO_ROOT, runFx } from "../evals/eval-helpers";
+import {
+  configureFakeGatewayConnection,
+  startFxGateway,
+} from "./fixtures/configured-connection";
 import { closeStatusPanel, waitForStatusPanel } from "./info-panel";
 import {
   FAKE_GATEWAY_MODEL,
@@ -19,7 +24,6 @@ import {
   isComposerLine,
   lastComposerLine,
   shellQuote,
-  startFakeGateway,
   TmuxSession,
   tmuxAvailable,
   turnSettled,
@@ -37,7 +41,7 @@ if (process.env.JUNKET_REQUIRE_TMUX === "1" && !HAS_TMUX) {
 const tmuxTest = test.skipIf(!HAS_TMUX);
 const TIMEOUT = 45_000;
 const READY_TIMEOUT = 10_000;
-const SELECTED_COMPLETION_SGR = "\x1b[1m\x1b[38;5;255m";
+const SELECTED_COMPLETION_SGR = "\x1b[1m";
 const RENDER_TRACE_SCOPES =
   "paint,render,scroll,frame_plan,frame_diff,frame_commit,frame_owner_violation";
 const imageFixture = join(
@@ -47,7 +51,7 @@ const imageFixture = join(
 
 let session: TmuxSession | null = null;
 let testHome: string | null = null;
-let gateway: ReturnType<typeof startFakeGateway> | null = null;
+let gateway: ReturnType<typeof startFxGateway> | null = null;
 let stderrPath: string | null = null;
 
 afterEach(async () => {
@@ -76,25 +80,24 @@ async function startFx(
     JSON.stringify({ sandbox: "none" }),
   );
   if (withGateway) {
-    gateway = startFakeGateway(
+    gateway = startFxGateway(
       Array.from(
         { length: gatewayResponseCount },
         () => fakeGatewayFinalText("history prompt complete"),
       ),
     );
+    await configureFakeGatewayConnection(
+      join(testHome, ".junket"),
+      gateway.baseUrl,
+      FAKE_GATEWAY_MODEL,
+    );
   }
   const active = await TmuxSession.create({
-    cmd: withGateway
-      ? shellQuote(JUNKET_BIN)
-      : `env -u AI_GATEWAY_API_KEY -u VERCEL_OIDC_TOKEN JUNKET_DISABLE_KEYCHAIN=1 JUNKET_TEST_SKIP_ONBOARDING=1 ${shellQuote(JUNKET_BIN)}`,
+    cmd: shellQuote(JUNKET_BIN),
     env: {
       HOME: testHome,
       ...(gateway
         ? {
-          AI_GATEWAY_API_KEY: "fake-input-navigation-key",
-          VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
         }
         : {}),
@@ -233,9 +236,9 @@ function expectFilledAfterRail(row: string, width: number): void {
 }
 
 test("selected slash row ignores the welcome header help hint", () => {
-  const header = `${SELECTED_COMPLETION_SGR}𝒇x\x1b[0m\x1b[38;5;245m v0.3.27 · Run /help for commands`;
-  const composer = `${SELECTED_COMPLETION_SGR}┃ /\x1b[39m`;
-  const selected = `${SELECTED_COMPLETION_SGR}  /clear\x1b[38;5;245m Clear the conversation`;
+  const header = "\x1b[1m𝒇x\x1b[0m\x1b[38;5;245m v0.3.27 · Run /help for commands";
+  const composer = "\x1b[1m┃ /\x1b[39m";
+  const selected = "\x1b[1m  /clear\x1b[38;5;245m Clear the conversation";
 
   expect(selectedSlashRow(`${header}\n${composer}\n${selected}`)).toBe(selected);
 });
@@ -367,7 +370,7 @@ tmuxTest(
     await waitForExactComposerRow(active, "┃ /");
 
     await active.sendKeys("Enter");
-    await active.waitForText("Commands 44", READY_TIMEOUT);
+    await active.waitForText("Commands 42", READY_TIMEOUT);
     await active.sendKeys("Escape");
     await active.waitForPane(
       (pane) => hasEmptyComposer(pane) && !pane.includes("enter open"),
@@ -627,13 +630,13 @@ tmuxTest(
     expectCleanStderr();
     expect(gateway?.requests).toHaveLength(1);
 
-    const messages = JSON.parse(gateway!.requests[0]!.body).prompt as Array<{
+    const messages = JSON.parse(gateway!.requests[0]!.body).messages as Array<{
       role: string;
       content: Array<{ type: string; text?: string }>;
     }>;
     const finalUser = messages[messages.length - 1];
     expect(finalUser?.role).toBe("user");
-    expect(finalUser?.content[0]?.text).toBe(prompt);
+    expect(finalUser?.content).toBe(prompt);
 
     const scrollback = await active.captureFullScrollback();
     const promptTail = scrollback.indexOf("TAB_START_0085");
@@ -1275,10 +1278,11 @@ tmuxTest(
       expect(body.indexOf(rootRule)).toBeLessThan(body.indexOf(nestedRule));
     };
     // The folder's rules reach the model as a note on the first image turn's
-    // message, never in the instructions, so every request keeps the
-    // instructions the first one sent and the rules appear once.
+    // message, never in the instructions. Every request carries the same
+    // instructions in its system messages, so the instructions the first one
+    // sent hold for all of them and the rules appear once.
     const instructionsOf = (body: string) =>
-      (JSON.parse(body) as { prompt: Array<{ role: string; content: unknown }> }).prompt.filter(
+      (JSON.parse(body) as { messages: Array<{ role: string; content: unknown }> }).messages.filter(
         (message) => message.role === "system",
       );
     const expectRulesOutsideInstructions = (bodies: string[]) => {
@@ -1290,7 +1294,7 @@ tmuxTest(
         expect(body.split(nestedRule)).toHaveLength(2);
       }
     };
-    const localGateway = startFakeGateway(
+    const localGateway = startFxGateway(
       [
         fakeGatewayFinalText("IMAGE_TYPED_OK"),
         fakeGatewayFinalText("IMAGE_PASTED_OK"),
@@ -1305,16 +1309,16 @@ tmuxTest(
       },
     );
     gateway = localGateway;
+    await configureFakeGatewayConnection(
+      join(testHome, ".junket"),
+      localGateway.baseUrl,
+      FAKE_GATEWAY_MODEL,
+    );
     const active = await TmuxSession.create({
       cmd: shellQuote(JUNKET_BIN),
       cwd: workspace,
       env: {
         HOME: testHome,
-        AI_GATEWAY_API_KEY: "fake-image-input-key",
-        VERCEL_OIDC_TOKEN: undefined,
-        JUNKET_GATEWAY_BASE_URL: localGateway.baseUrl,
-        JUNKET_GATEWAY_CHAT_URL: localGateway.chatUrl,
-        JUNKET_TEST_GATEWAY_MODELS_URL: `${localGateway.baseUrl}/coding-agent/v1/models`,
         JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       },
       width: 100,
@@ -1331,7 +1335,7 @@ tmuxTest(
       READY_TIMEOUT,
     );
     expect(localGateway.requests).toHaveLength(1);
-    expect(localGateway.requests[0]?.body).toContain('"type":"file"');
+    expect(localGateway.requests[0]?.body).toContain('"type":"image_url"');
     expect(localGateway.requests[0]?.body).not.toContain(scopedImage);
     expectScopedContext(localGateway.requests[0]!.body);
 
@@ -1346,7 +1350,7 @@ tmuxTest(
       READY_TIMEOUT,
     );
     expect(localGateway.requests).toHaveLength(2);
-    expect(localGateway.requests[1]?.body).toContain('"type":"file"');
+    expect(localGateway.requests[1]?.body).toContain('"type":"image_url"');
     expect(localGateway.requests[1]?.body).not.toContain(scopedImage);
     expectScopedContext(localGateway.requests[1]!.body);
 
@@ -1364,7 +1368,7 @@ tmuxTest(
       READY_TIMEOUT,
     );
     expect(localGateway.requests).toHaveLength(3);
-    expect(localGateway.requests[2]?.body).toContain('"type":"file"');
+    expect(localGateway.requests[2]?.body).toContain('"type":"image_url"');
     expect(localGateway.requests[2]?.body).not.toContain(scopedImage);
     expectScopedContext(localGateway.requests[2]!.body);
     expectRulesOutsideInstructions(localGateway.requests.map((request) => request.body));
@@ -1404,7 +1408,7 @@ tmuxTest(
     }
     expect(imageTurns).toHaveLength(3);
     for (const turn of imageTurns) {
-      expect(turn.user!.images[0]).toEqual({
+      expect(turn.user!.images[0]).toMatchObject({
         path: scopedImage,
         media_type: "image/png",
       });
@@ -1457,7 +1461,7 @@ tmuxTest(
     const first = realpathSync(firstPath);
     const second = realpathSync(secondPath);
 
-    const localGateway = startFakeGateway(
+    const localGateway = startFxGateway(
       [fakeGatewayFinalText("Both images received.")],
       {
         models: [{
@@ -1468,15 +1472,15 @@ tmuxTest(
       },
     );
     gateway = localGateway;
+    await configureFakeGatewayConnection(
+      join(testHome, ".junket"),
+      localGateway.baseUrl,
+      FAKE_GATEWAY_MODEL,
+    );
     const active = await TmuxSession.create({
       cmd: shellQuote(JUNKET_BIN),
       env: {
         HOME: testHome,
-        AI_GATEWAY_API_KEY: "fake-repeated-image-key",
-        VERCEL_OIDC_TOKEN: undefined,
-        JUNKET_GATEWAY_BASE_URL: localGateway.baseUrl,
-        JUNKET_GATEWAY_CHAT_URL: localGateway.chatUrl,
-        JUNKET_TEST_GATEWAY_MODELS_URL: `${localGateway.baseUrl}/coding-agent/v1/models`,
         JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       },
       width: 100,
@@ -1521,14 +1525,13 @@ tmuxTest(
 
     expect(localGateway.requests).toHaveLength(1);
     const body = localGateway.requests[0]!.body;
-    const fileParts = body.match(/"type":"file"/g) ?? [];
+    const fileParts = body.match(/"type":"image_url"/g) ?? [];
     expect(fileParts).toHaveLength(2);
     expect(body).not.toContain("/image ");
     expect(body).not.toContain(first);
     expect(body).not.toContain(second);
     expect(body).not.toContain(workspace);
     expect(body).not.toContain("file://");
-    expect(body).not.toContain("data:image");
     expect(body).toContain("describe both");
 
     const fullScrollback = await active.captureFullScrollback();
@@ -1564,7 +1567,7 @@ tmuxTest(
     const first = realpathSync(firstPath);
     const second = realpathSync(secondPath);
 
-    const localGateway = startFakeGateway(
+    const localGateway = startFxGateway(
       [
         fakeGatewayFinalText("turn 1 complete"),
         fakeGatewayFinalText("turn 2 complete"),
@@ -1578,15 +1581,15 @@ tmuxTest(
       },
     );
     gateway = localGateway;
+    await configureFakeGatewayConnection(
+      join(testHome, ".junket"),
+      localGateway.baseUrl,
+      FAKE_GATEWAY_MODEL,
+    );
     const active = await TmuxSession.create({
       cmd: shellQuote(JUNKET_BIN),
       env: {
         HOME: testHome,
-        AI_GATEWAY_API_KEY: "fake-image-id-key",
-        VERCEL_OIDC_TOKEN: undefined,
-        JUNKET_GATEWAY_BASE_URL: localGateway.baseUrl,
-        JUNKET_GATEWAY_CHAT_URL: localGateway.chatUrl,
-        JUNKET_TEST_GATEWAY_MODELS_URL: `${localGateway.baseUrl}/coding-agent/v1/models`,
         JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       },
       width: 120,
@@ -1636,7 +1639,6 @@ tmuxTest(
     for (const body of [firstBody, secondBody]) {
       expect(body).not.toContain(workspace);
       expect(body).not.toContain("file://");
-      expect(body).not.toContain("data:image");
     }
 
     expectCleanStderr();
@@ -1658,7 +1660,7 @@ tmuxTest(
     const source = realpathSync(sourcePath);
     const originalBase64 = readFileSync(source).toString("base64");
 
-    const localGateway = startFakeGateway(
+    const localGateway = startFxGateway(
       [fakeGatewayFinalText("YANKED_IMAGES_OK")],
       {
         models: [{
@@ -1669,15 +1671,15 @@ tmuxTest(
       },
     );
     gateway = localGateway;
+    await configureFakeGatewayConnection(
+      join(testHome, ".junket"),
+      localGateway.baseUrl,
+      FAKE_GATEWAY_MODEL,
+    );
     const active = await TmuxSession.create({
       cmd: shellQuote(JUNKET_BIN),
       env: {
         HOME: testHome,
-        AI_GATEWAY_API_KEY: "fake-image-yank-key",
-        VERCEL_OIDC_TOKEN: undefined,
-        JUNKET_GATEWAY_BASE_URL: localGateway.baseUrl,
-        JUNKET_GATEWAY_CHAT_URL: localGateway.chatUrl,
-        JUNKET_TEST_GATEWAY_MODELS_URL: `${localGateway.baseUrl}/coding-agent/v1/models`,
         JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       },
       width: 100,
@@ -1708,7 +1710,7 @@ tmuxTest(
 
     expect(localGateway.requests).toHaveLength(1);
     const body = localGateway.requests[0]!.body;
-    expect(body.match(/"type":"file"/g) ?? []).toHaveLength(2);
+    expect(body.match(/"type":"image_url"/g) ?? []).toHaveLength(2);
     expect(body.split(originalBase64).length - 1).toBe(2);
     expect(body).toContain("[Image #2][Image #3] inspect both yanks");
     expect(body).not.toContain(source);
@@ -1727,7 +1729,7 @@ tmuxTest(
     testHome = mkdtempSync(join(tmpdir(), "fx-tui-input-"));
     stderrPath = join(testHome, "stderr.log");
     writeFileSync(stderrPath, "");
-    const localGateway = startFakeGateway(
+    const localGateway = startFxGateway(
       [],
       {
         models: [{
@@ -1738,15 +1740,15 @@ tmuxTest(
       },
     );
     gateway = localGateway;
+    await configureFakeGatewayConnection(
+      join(testHome, ".junket"),
+      localGateway.baseUrl,
+      FAKE_GATEWAY_MODEL,
+    );
     const active = await TmuxSession.create({
       cmd: shellQuote(JUNKET_BIN),
       env: {
         HOME: testHome,
-        AI_GATEWAY_API_KEY: "fake-pending-image-key",
-        VERCEL_OIDC_TOKEN: undefined,
-        JUNKET_GATEWAY_BASE_URL: localGateway.baseUrl,
-        JUNKET_GATEWAY_CHAT_URL: localGateway.chatUrl,
-        JUNKET_TEST_GATEWAY_MODELS_URL: `${localGateway.baseUrl}/coding-agent/v1/models`,
         JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       },
       width: 100,
@@ -1856,16 +1858,17 @@ async function startRailSession(
   if (settings) {
     writeFileSync(join(testHome, ".junket", "settings.json"), JSON.stringify(settings));
   }
-  const localGateway = startFakeGateway(replies.map((reply) => fakeGatewayFinalText(reply)));
+  const localGateway = startFxGateway(replies.map((reply) => fakeGatewayFinalText(reply)));
   gateway = localGateway;
+  await configureFakeGatewayConnection(
+    join(testHome, ".junket"),
+    localGateway.baseUrl,
+    FAKE_GATEWAY_MODEL,
+  );
   const active = await TmuxSession.create({
     cmd: shellQuote(JUNKET_BIN),
     env: {
       HOME: testHome,
-      AI_GATEWAY_API_KEY: `fake-${label}-key`,
-      VERCEL_OIDC_TOKEN: undefined,
-      JUNKET_GATEWAY_BASE_URL: localGateway.baseUrl,
-      JUNKET_GATEWAY_CHAT_URL: localGateway.chatUrl,
       JUNKET_MODEL: FAKE_GATEWAY_MODEL,
     },
     width: 80,
@@ -1932,12 +1935,12 @@ tmuxTest(
       20_000,
     );
     expect(gateway!.requests.length).toBe(1);
-    const request = JSON.parse(gateway!.requests[0]!.body).prompt as Array<{
+    const request = JSON.parse(gateway!.requests[0]!.body).messages as Array<{
       role: string;
       content: Array<{ type: string; text?: string }>;
     }>;
     const user = request.findLast((message) => message.role === "user");
-    expect(user?.content[0]?.text).toBe(submission);
+    expect(user?.content).toBe(submission);
 
     // The message background is off by default: the rail only, as before.
     const transcript = await active.capturePaneEscapes();
@@ -1995,10 +1998,6 @@ tmuxTest(
     // A resumed session draws the saved prompt the same way.
     const env = {
       HOME: testHome!,
-      AI_GATEWAY_API_KEY: "fake-message-background-key",
-      VERCEL_OIDC_TOKEN: undefined,
-      JUNKET_GATEWAY_BASE_URL: gateway!.baseUrl,
-      JUNKET_GATEWAY_CHAT_URL: gateway!.chatUrl,
       JUNKET_MODEL: FAKE_GATEWAY_MODEL,
     };
     await active.sendText("/quit");
@@ -2113,10 +2112,6 @@ for (const messageBackground of [false, true]) {
         cmd: `${shellQuote(JUNKET_BIN)} -c`,
         env: {
           HOME: testHome!,
-          AI_GATEWAY_API_KEY: "fake-wrap-space-key",
-          VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: gateway!.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway!.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
         },
         width: 80,
@@ -2158,20 +2153,21 @@ tmuxTest(
     testHome = mkdtempSync(join(tmpdir(), "fx-tui-message-background-no-color-"));
     mkdirSync(join(testHome, ".junket"), { recursive: true });
     writeFileSync(join(testHome, ".junket", "settings.json"), JSON.stringify({ message_background: true }));
-    const localGateway = startFakeGateway([
+    const localGateway = startFxGateway([
       fakeGatewayFinalText("NO_COLOR_REPLY_1"),
       fakeGatewayFinalText("NO_COLOR_REPLY_2"),
     ]);
     gateway = localGateway;
+    await configureFakeGatewayConnection(
+      join(testHome, ".junket"),
+      localGateway.baseUrl,
+      FAKE_GATEWAY_MODEL,
+    );
     const active = await TmuxSession.create({
       cmd: shellQuote(JUNKET_BIN),
       env: {
         HOME: testHome,
         NO_COLOR: "1",
-        AI_GATEWAY_API_KEY: "fake-no-color-key",
-        VERCEL_OIDC_TOKEN: undefined,
-        JUNKET_GATEWAY_BASE_URL: localGateway.baseUrl,
-        JUNKET_GATEWAY_CHAT_URL: localGateway.chatUrl,
         JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       },
       width: 80,
@@ -2244,7 +2240,7 @@ tmuxTest(
       READY_TIMEOUT,
     );
     await active.resizeWindow(80, 24, 300);
-    await active.waitForText("Commands 44", READY_TIMEOUT);
+    await active.waitForText("Commands 42", READY_TIMEOUT);
     expect(gateway?.requests).toHaveLength(0);
     expectCleanStderr();
   },
