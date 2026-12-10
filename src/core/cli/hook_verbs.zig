@@ -1055,7 +1055,7 @@ fn runChecked(ctx: Context, args: []const [:0]const u8) !u8 {
     // or any file is read, so the answer does not depend on them.
     if (ctx.agent_is_fx) {
         if (agentRefusedWord(opts.command)) |word| {
-            const message = try alloc.print("junket hook {s} needs a person, so it does not run inside fx's own agent.", .{word});
+            const message = try alloc.print("junket hook {s} needs a person, so it does not run inside junket's own agent.", .{word});
             defer alloc.free(message);
             return writeHookFailure(alloc, ctx, opts.json, hookOutputKind(args), "TrustNeedsPerson", message);
         }
@@ -1192,7 +1192,7 @@ test "junket's own agent is refused trust, untrust, enable, and disable before t
     try std.testing.expectEqual(exit_failure, run(ctx, &.{ "untrust", "--json" }));
     try std.testing.expectEqual(exit_failure, run(ctx, &.{ "enable", "lint", "--json" }));
     try std.testing.expectEqual(@as(usize, 4), std.mem.count(u8, out.written(), "\"code\":\"TrustNeedsPerson\""));
-    try std.testing.expect(std.mem.find(u8, out.written(), "junket hook enable needs a person, so it does not run inside fx's own agent.") != null);
+    try std.testing.expect(std.mem.find(u8, out.written(), "junket hook enable needs a person, so it does not run inside junket's own agent.") != null);
     try std.testing.expectEqual(@as(usize, 0), err.written().len);
     try std.testing.expect(!needsSettings(&.{ "disable", "lint" }, true));
     try std.testing.expect(!needsSettings(&.{"trust"}, true));

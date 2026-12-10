@@ -909,7 +909,7 @@ noinline fn writeSkippedWaiting(writer: *std.Io.Writer, count: usize) !void {
     if (count == 0) return;
     try writer.writeAll("Skipped ");
     try writeDecU64(writer, count);
-    try writer.writeAll(if (count == 1) " waiting hook: fx's own agent runs only trusted hooks.\n" else " waiting hooks: fx's own agent runs only trusted hooks.\n");
+    try writer.writeAll(if (count == 1) " waiting hook: junket's own agent runs only trusted hooks.\n" else " waiting hooks: junket's own agent runs only trusted hooks.\n");
 }
 
 /// `junket hook trust`: the folder, each hook file this call turned on with its hooks, whether it trusted the folder's MCP
@@ -6357,7 +6357,7 @@ test "hook test says how many waiting hooks junket's own agent skipped, in text 
     const text = try skipped.render(alloc, .text);
     defer alloc.free(text);
     try std.testing.expectEqualStrings(
-        "No hook matched PreToolUse for \"shell\".\nSkipped 2 waiting hooks: fx's own agent runs only trusted hooks.\n",
+        "No hook matched PreToolUse for \"shell\".\nSkipped 2 waiting hooks: junket's own agent runs only trusted hooks.\n",
         text,
     );
     const json = try skipped.render(alloc, .json);
@@ -7029,7 +7029,7 @@ test "golden byte-exact text and JSON for output_contracts snapshots" {
             .trust_refused = false,
             .skipped_waiting = 1,
         },
-        "Ran 1 hook for pre_tool_use.\nSkipped 1 waiting hook: fx's own agent runs only trusted hooks.\ndecision: allow\nreason: clean\ndecided_by: h1\nupdated_input: {\"x\":1}\nretry: true\nnotice: warn from h1: heads up\n",
+        "Ran 1 hook for pre_tool_use.\nSkipped 1 waiting hook: junket's own agent runs only trusted hooks.\ndecision: allow\nreason: clean\ndecided_by: h1\nupdated_input: {\"x\":1}\nretry: true\nnotice: warn from h1: heads up\n",
         "{\"kind\":\"hook_test\",\"event\":\"pre_tool_use\",\"ran\":1,\"decision\":\"allow\",\"reason\":\"clean\",\"decided_by\":\"h1\",\"updated_input\":{\"x\":1},\"additional_context\":null,\"continue_reason\":null,\"stop_reason\":null,\"updated_output\":null,\"retry\":true,\"notices\":[{\"kind\":\"warn\",\"hook_id\":\"h1\",\"text\":\"heads up\"}],\"trust_refused\":false,\"skipped_waiting\":1}",
     );
 

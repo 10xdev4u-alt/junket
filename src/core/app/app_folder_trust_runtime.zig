@@ -153,7 +153,7 @@ pub const changed_line = "The hooks changed since /trust listed them. Run /trust
 pub const nothing_line = "Nothing in this folder waits for trust.";
 pub const no_list_line = "Run /trust first: it lists the hooks that /trust yes turns on.";
 pub const usage_line = "/trust takes no words but yes: run /trust to list what it trusts, then /trust yes.";
-pub const agent_line = "/trust needs a person, so it does not run inside fx's own agent.";
+pub const agent_line = "/trust needs a person, so it does not run inside junket's own agent.";
 pub const busy_line = "/trust is still reading or saving. Wait for it to finish.";
 
 /// Runs `/trust` (no words) or `/trust yes`. `hooks_enabled` is whether this app runs hooks at all: when it does not,

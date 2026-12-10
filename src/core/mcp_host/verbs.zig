@@ -548,7 +548,7 @@ fn runParsed(c: Context, arena: Allocator, args: []const []const u8) !u8 {
     // This is the one check for `junket mcp approve`, `/mcp approve`, and the /mcp menu's Approve, and it comes before any
     // file is read. Rejecting a server only takes trust away, so the agent may.
     if (c.agent_is_fx and command == .approve) {
-        try fmt_rt.print(c.err, "{s} approve needs a person, so it does not run inside fx's own agent.\n", .{c.surface.prog()});
+        try fmt_rt.print(c.err, "{s} approve needs a person, so it does not run inside junket's own agent.\n", .{c.surface.prog()});
         return 1;
     }
     // Every verb but help and call reads or writes under `~/.junket`; call talks
@@ -1857,7 +1857,7 @@ test "junket's own agent cannot approve a project server on either surface, befo
             };
             try testing.expectEqual(@as(u8, 1), run(c, args));
             const want = if (surface == .cli) "junket mcp" else "/mcp";
-            const expected = try testing.allocator.print("{s} approve needs a person, so it does not run inside fx's own agent.\n", .{want});
+            const expected = try testing.allocator.print("{s} approve needs a person, so it does not run inside junket's own agent.\n", .{want});
             defer testing.allocator.free(expected);
             try testing.expectEqualStrings(expected, err.written());
             try testing.expectEqualStrings("", out.written());
