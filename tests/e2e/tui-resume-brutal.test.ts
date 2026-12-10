@@ -1,3 +1,4 @@
+// e2e-matrix
 import { expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -22,12 +23,13 @@ import {
   fakeGatewayFinalText,
   fakeGatewaySse,
   hasEmptyComposer,
-  startDynamicFakeGateway,
-  startFakeGateway,
   TmuxSession,
   tmuxAvailable,
   shellQuote,
 } from "./tmux-helpers";
+// The gateway route is host-only (D-20), so each run reaches its fake server
+// through a configured connection instead.
+import { configureFakeGatewayConnection, startFxDynamicGateway, startFxGateway } from "./fixtures/configured-connection";
 
 const TIMEOUT = 30_000;
 const REAL_TITLE = "RESUME_REAL_SESSION_FIRST_PROMPT";
@@ -125,13 +127,11 @@ function makePaths(label: string): Paths {
   };
 }
 
-function gatewayEnv(home: string, gateway: ReturnType<typeof startFakeGateway>) {
+async function gatewayEnv(home: string, gateway: ReturnType<typeof startFxGateway>) {
+  await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL);
   return {
     HOME: home,
-    AI_GATEWAY_API_KEY: "fake-resume-brutal-key",
     VERCEL_OIDC_TOKEN: undefined,
-    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
     JUNKET_MODEL: FAKE_GATEWAY_MODEL,
     NO_COLOR: "1",
   };
@@ -214,9 +214,12 @@ function historyBatch(batch: number, config: Config): Response {
 async function seedRealSession(paths: Paths, config: Config): Promise<IndexedSummary> {
   let nextBatch = 0;
   let finalSent = false;
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = startFxDynamicGateway((body) => {
     const request = JSON.parse(body);
-    if (request.toolChoice?.type === "none" && request.tools?.length === 0) {
+    // The compaction summary carries the compactor's system prompt. On the
+    // gateway shape it is also the request with no tools; the Chat Completions
+    // shape omits `tools` and `tool_choice` entirely, so the prompt identifies it.
+    if (body.includes("You write compaction notes") || (request.toolChoice?.type === "none" && request.tools?.length === 0)) {
       return fakeGatewayFinalText(
         "The session is building a large, heterogeneous transcript and reading bounded ranges from resume-tool-payload.txt. Continue the same task without repeating completed reads.",
       );
@@ -236,7 +239,7 @@ async function seedRealSession(paths: Paths, config: Config): Promise<IndexedSum
       cmd: shellQuote(JUNKET_BIN),
       cwd: realpathSync(paths.workspace),
       env: {
-        ...gatewayEnv(paths.home, gateway),
+        ...(await gatewayEnv(paths.home, gateway)),
         JUNKET_TRACE_LOG: paths.trace,
         JUNKET_TRACE_SCOPES: "prompt,session,context_compaction,worker",
       },
@@ -508,7 +511,7 @@ async function runStress(config: Config): Promise<Paths> {
   installLargeCatalog(paths, config, real);
   writeFileSync(paths.stderr, "");
 
-  const gateway = startFakeGateway([]);
+  const gateway = startFxGateway([]);
   const metrics: Metrics = {
     open: [],
     scope: [],
@@ -532,7 +535,7 @@ async function runStress(config: Config): Promise<Paths> {
     session = await TmuxSession.create({
       cmd: shellQuote(JUNKET_BIN),
       cwd: realpathSync(paths.workspace),
-      env: { ...gatewayEnv(paths.home, gateway), JUNKET_TRACE_LOG: paths.trace, JUNKET_TRACE_SCOPES: "core,session" },
+      env: { ...(await gatewayEnv(paths.home, gateway)), JUNKET_TRACE_LOG: paths.trace, JUNKET_TRACE_SCOPES: "core,session" },
       stderrPath: paths.stderr, width: 112, height: 32, minimumHistoryLines: 50_000,
     });
     await session.waitForComposer(TIMEOUT);
@@ -563,7 +566,7 @@ async function runStress(config: Config): Promise<Paths> {
       cmd: shellQuote(JUNKET_BIN),
       cwd: realpathSync(paths.workspace),
       env: {
-        ...gatewayEnv(paths.home, gateway),
+        ...(await gatewayEnv(paths.home, gateway)),
         JUNKET_TRACE_LOG: paths.trace,
         JUNKET_TRACE_SCOPES: "core,session",
       },
