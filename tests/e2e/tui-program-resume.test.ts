@@ -1,3 +1,4 @@
+// e2e-matrix
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -10,11 +11,11 @@ import {
   FAKE_GATEWAY_MODEL,
   fakeGatewayFinalText,
   fakeShellRun,
-  startDynamicFakeGateway,
   TmuxSession,
   tmuxAvailable,
   turnSettled,
 } from "./tmux-helpers";
+import { configureFakeGatewayConnection, startFxDynamicGateway } from "./fixtures/configured-connection";
 
 const TOKEN = "e2e-program-resume-token-0123";
 const INVALID_TOKEN = "too-short";
@@ -44,7 +45,7 @@ type FixtureRoot = {
   stderr: string;
 };
 
-type Gateway = ReturnType<typeof startDynamicFakeGateway>;
+type Gateway = ReturnType<typeof startFxDynamicGateway>;
 
 function createFixtureRoot(label: string): FixtureRoot {
   const root = realpathSync(mkdtempSync(join(tmpdir(), `fx-program-resume-${label}-`)));
@@ -68,12 +69,13 @@ type LaunchOptions = {
   env?: Record<string, string>;
 };
 
-function launchFx(
+async function launchFx(
   fixture: FixtureRoot,
   gateway: Gateway,
   token: string,
   options: LaunchOptions = {},
 ): Promise<TmuxSession> {
+  await configureFakeGatewayConnection(join(fixture.home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
   return TmuxSession.create({
     cmd: JSON.stringify(options.cmd ?? JUNKET_BIN),
     cwd: fixture.workspace,
@@ -82,14 +84,9 @@ function launchFx(
     env: {
       HOME: fixture.home,
       PATH: process.env.PATH ?? "/usr/bin:/bin",
-      AI_GATEWAY_API_KEY: "synthetic-program-resume",
       JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       JUNKET_PERMISSION_MODE: "full-access",
       JUNKET_SOUND: "0",
-      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-      JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-      JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
       JUNKET_RECORD: fixture.tape,
       JUNKET_TRACE_LOG: fixture.trace,
       JUNKET_TRACE_SCOPES: "agent,app,core,gateway,program_resume,stream",
@@ -229,7 +226,7 @@ test.skipIf(!tmuxAvailable())(
   "reports how to resume the session and clears the record on quit",
   async () => {
     const fixture = createFixtureRoot("resume");
-    const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText(FIRST_ANSWER));
+    const gateway = startFxDynamicGateway(() => fakeGatewayFinalText(FIRST_ANSWER));
     let session: TmuxSession | undefined;
     try {
       session = await launchFx(fixture, gateway, TOKEN);
@@ -278,7 +275,7 @@ test.skipIf(!tmuxAvailable())(
   "keeps the token out of the programs junket starts and the files it writes",
   async () => {
     const fixture = createFixtureRoot("token-secrecy");
-    const gateway = startDynamicFakeGateway((body) => {
+    const gateway = startFxDynamicGateway((body) => {
       if (body.includes(SECOND_PROMPT)) return fakeGatewayFinalText(SECOND_ANSWER);
       if (body.includes(FIRST_PROMPT) && !body.includes(PROBE_EXIT_LINE)) {
         return fakeShellRun(PROBE_CALL_ID, PROBE_COMMAND);
@@ -329,7 +326,7 @@ test.skipIf(!tmuxAvailable())(
   "reports nothing when the token is invalid",
   async () => {
     const fixture = createFixtureRoot("invalid-token");
-    const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText(FIRST_ANSWER));
+    const gateway = startFxDynamicGateway(() => fakeGatewayFinalText(FIRST_ANSWER));
     let session: TmuxSession | undefined;
     try {
       session = await launchFx(fixture, gateway, INVALID_TOKEN);
@@ -357,7 +354,7 @@ test.skipIf(!tmuxAvailable())(
   "a hang-up keeps the resume record",
   async () => {
     const fixture = createFixtureRoot("hang-up");
-    const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText(FIRST_ANSWER));
+    const gateway = startFxDynamicGateway(() => fakeGatewayFinalText(FIRST_ANSWER));
     let session: TmuxSession | undefined;
     try {
       session = await launchFx(fixture, gateway, TOKEN);
@@ -393,7 +390,7 @@ for (const { name, signal, status } of SIGNAL_EXIT_CASES) {
     name,
     async () => {
       const fixture = createFixtureRoot(signal.toLowerCase());
-      const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText(FIRST_ANSWER));
+      const gateway = startFxDynamicGateway(() => fakeGatewayFinalText(FIRST_ANSWER));
       let session: TmuxSession | undefined;
       try {
         session = await launchFx(fixture, gateway, TOKEN);
