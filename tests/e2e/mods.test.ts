@@ -1,3 +1,4 @@
+// e2e-matrix
 import { describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -2575,7 +2576,10 @@ describe("mod connections in junket models and junket provider", () => {
       expect(pane).toContain("gw-demo");
       expect(pane).toContain("mod demo-kit");
 
-      for (let i = 0; i < 5; i += 1) await session.sendKeys("Down");
+      // The picker no longer offers a row for the host-only gateway route
+      // (D-20), so typing the label picks the row instead of counting Down
+      // presses against a list that can grow or shrink.
+      await session.sendLiteral("gw-demo");
       await session.sendKeys("Enter");
       await session.waitForText("Switched to gw-demo with openai/gpt-4.1-mini.", TIMEOUT_MS);
 
@@ -2640,7 +2644,8 @@ describe("mod connections in junket models and junket provider", () => {
         10_000,
       );
 
-      for (let i = 0; i < 5; i += 1) await session.sendKeys("Down");
+      // Typing the label picks its row whatever else the list holds.
+      await session.sendLiteral("gw-quiet");
       await session.sendKeys("Enter");
       await session.waitForText("gw-quiet declares no models", TIMEOUT_MS);
       await session.waitForText("settings.json", TIMEOUT_MS);
@@ -2686,7 +2691,8 @@ describe("mod connections in junket models and junket provider", () => {
         await session.sendLiteral("/provider ");
         await waitForPane(session, (text) => text.includes(name) && text.includes("settings"), 10_000);
 
-        for (let i = 0; i < 5; i += 1) await session.sendKeys("Down");
+        // Typing the label picks its row whatever else the list holds.
+        await session.sendLiteral(name);
         await session.sendKeys("Enter");
         await session.waitForText(`Switched to ${name} with ${CONNECTION_MODEL}.`, TIMEOUT_MS);
 
@@ -2792,7 +2798,7 @@ describe("mod connections in junket models and junket provider", () => {
       await session.waitForComposer(TIMEOUT_MS);
       await session.sendLiteral("/provider ");
       await waitForPane(session, (text) => text.includes("local") && text.includes("settings"), 10_000);
-      for (let i = 0; i < 4; i += 1) await session.sendKeys("Down");
+      await session.sendLiteral("local");
       await session.sendKeys("Enter");
       await session.waitForText("Switched to local with local-model.", TIMEOUT_MS);
 
@@ -2827,7 +2833,7 @@ describe("mod connections in junket models and junket provider", () => {
       await session.waitForComposer(TIMEOUT_MS);
       await session.sendLiteral("/provider ");
       await waitForPane(session, (text) => text.includes("local") && text.includes("settings"), 10_000);
-      for (let i = 0; i < 4; i += 1) await session.sendKeys("Down");
+      await session.sendLiteral("local");
       await session.sendKeys("Enter");
       await session.waitForText("Switched to local with local-model.", TIMEOUT_MS);
 
@@ -2865,7 +2871,8 @@ describe("mod connections in junket models and junket provider", () => {
       await session.waitForComposer(TIMEOUT_MS);
       await session.sendLiteral("/provider ");
       await waitForPane(session, (text) => text.includes("remote") && text.includes("settings"), 10_000);
-      for (let i = 0; i < 5; i += 1) await session.sendKeys("Down");
+      // Typing the label picks its row whatever else the list holds.
+      await session.sendLiteral("remote");
       await session.sendKeys("Enter");
       await session.waitForText("Configured provider authentication is unavailable.", TIMEOUT_MS);
 
