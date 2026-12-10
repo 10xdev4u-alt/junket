@@ -25,7 +25,9 @@ fi
 attempts=3
 for ((attempt = 1; attempt <= attempts; attempt++)); do
   if [ "$attempt" -gt 1 ]; then
-    sudo rm -rf /var/lib/apt/lists/*
+    # The folder, not its `*` contents: on a runner that glob expands to
+    # hundreds of names, and apt recreates the folder on the next update.
+    sudo rm -rf /var/lib/apt/lists
   fi
   sudo apt-get update -o Acquire::Retries=3
   if sudo apt-get install -y -o Acquire::Retries=3 "${missing[@]}"; then
