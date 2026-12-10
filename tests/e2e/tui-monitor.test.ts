@@ -1,3 +1,4 @@
+// e2e-matrix
 // The `monitor` tool in the terminal UI: a command the agent starts once, whose
 // output reaches it as messages from the command, with no model call while the
 // command is quiet. The fake gateway scripts the model; the commands are real.
@@ -49,7 +50,11 @@ function offeredTools(profile: Profile): string[] {
   for (const text of bodies.reverse()) {
     try {
       const tools = JSON.parse(text).tools;
-      if (Array.isArray(tools) && tools.length > 0) return tools.map((tool: { name: string }) => tool.name);
+      // A configured connection advertises a tool as {type:"function", function:{name}};
+      // the gateway wire put the name at the top level.
+      if (Array.isArray(tools) && tools.length > 0) {
+        return tools.map((tool: { name?: string; function?: { name?: string } }) => tool.name ?? tool.function?.name ?? "");
+      }
     } catch {}
   }
   return [];
@@ -77,11 +82,24 @@ function toolboxMenu(profile: Profile): string {
 /// request that carried it.
 function toolResult(profile: Profile, id: string): string {
   for (const body of profile.gateway.requests.map((request) => request.body).reverse()) {
-    let prompt: Array<{ role?: string; content?: unknown }> = [];
+    let messages: Array<Record<string, any>> = [];
     try {
-      prompt = JSON.parse(body).prompt ?? [];
+      const parsed = JSON.parse(body);
+      // A configured connection sends the Chat Completions list; the gateway
+      // wire used `prompt` with typed parts.
+      if (Array.isArray(parsed.messages)) {
+        messages = parsed.messages;
+        const result = messages.find(
+          (message) => message.role === "tool" && message.tool_call_id === id,
+        );
+        if (result) {
+          return typeof result.content === "string" ? result.content : JSON.stringify(result.content);
+        }
+        continue;
+      }
+      messages = parsed.prompt ?? [];
     } catch {}
-    for (const message of prompt) {
+    for (const message of messages) {
       if (message.role !== "tool" || !Array.isArray(message.content)) continue;
       for (const part of message.content as Array<Record<string, unknown>>) {
         if (part.toolCallId === id) return JSON.stringify(part.output ?? part.result ?? part);
