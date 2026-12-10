@@ -63,7 +63,10 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          files=$(git diff --name-only "$BASE" "$HEAD")
+          # Rename detection would report only the destination of a move, so a
+          # source file moved into docs/ would read as prose. Disable it and
+          # judge both paths, the same rule e2e.yml uses.
+          files=$(git diff --name-only --no-renames "$BASE" "$HEAD")
           code=false
           while IFS= read -r path; do
             [ -z "$path" ] && continue
