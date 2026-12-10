@@ -6,18 +6,17 @@ name: E2E
 #
 # It starts with the files that need nothing beyond loopback (#83). A file joins
 # the matrix only after it has been green here, so the job is a signal and not
-# a coin flip. It is deliberately not a required check yet.
+# a coin flip.
+#
+# The `E2E` gate below is the required check, not the matrix jobs: a required
+# check that names a matrix is a check that has to be edited every time the
+# matrix changes. The gate also reports when the suite is skipped, so a change
+# that only touches prose still satisfies branch protection. That is why the
+# workflow has no `paths-ignore`: a skipped workflow reports no check at all,
+# and a required check that never reports leaves the pull request blocked.
 
 on:
   pull_request:
-    # Prose cannot change a frame the binary draws, so a doc-only change skips
-    # the build and the suite. This is the same rule ci.yml uses: a file under
-    # docs/, or a root-level markdown file, is prose. When this job becomes a
-    # required check (#83), it must move behind a gate that reports even when
-    # the suite is skipped, the way `Build and test` does in ci.yml.
-    paths-ignore:
-      - "docs/**"
-      - "*.md"
   push:
     branches: [main]
   workflow_dispatch:
@@ -39,8 +38,55 @@ env:
   JUNKET_REQUIRE_TMUX: "1"
 
 jobs:
+  # Prose cannot change a frame the binary draws, so a doc-only change skips the
+  # build and the suite. This is the same rule ci.yml uses: a file under docs/,
+  # or a root-level markdown file, is prose. The gate below still reports, which
+  # is what branch protection needs to see.
+  changes:
+    name: E2E changed paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # A pull request's range and a push to main both need the history
+          # between the two commits, which a shallow clone does not have.
+          fetch-depth: 0
+
+      - name: Decide whether anything a test can load changed
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.event.after }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "workflow_dispatch" ] || [ -z "$BASE" ] ||
+             [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            echo "No range to compare; running every job."
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(git diff --name-only "$BASE" "$HEAD")
+          code=false
+          while IFS= read -r path; do
+            [ -z "$path" ] && continue
+            case "$path" in
+              docs/*) ;;
+              */*) code=true ;;
+              *.md) ;;
+              *) code=true ;;
+            esac
+          done <<< "$files"
+          printf 'Changed files:\n%s\ncode=%s\n' "$files" "$code"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build junket (ReleaseSafe)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -82,12 +128,13 @@ jobs:
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      # A file joins this list only after it is green here. The rest of the
-      # suite still configures the gateway provider that D-20 retired, so it
+      # A file joins this list only after it has been green here. The rest of
+      # the suite still configures the gateway provider that D-20 retired, so it
       # fails on `main`; #87 ports it, one file per pull request.
       matrix:
         file:
           - ci-shards.test.ts
+          - cli.test.ts
           - tui-render-replay.test.ts
     steps:
       - uses: actions/checkout@v4
@@ -131,3 +178,31 @@ jobs:
       - name: Run the end-to-end file
         working-directory: tests/e2e
         run: ./ci-run-files.sh "${{ matrix.file }}"
+
+  # One name for branch protection to require. The matrix legs have their own
+  # names, and the changed-path job is the only thing that can say a skip is
+  # legitimate, so the gate passes a skip only when there was no code to prove.
+  gate:
+    name: E2E
+    if: always()
+    needs: [changes, build, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every job above
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          BUILD: ${{ needs.build.result }}
+          E2E: ${{ needs.e2e.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+        run: |
+          printf 'changes: %s\nbuild: %s\ne2e: %s\ncode: %s\n' \
+            "$CHANGES" "$BUILD" "$E2E" "$CODE"
+          test "$CHANGES" = "success"
+          if [ "$CODE" = "false" ]; then
+            test "$BUILD" = "skipped"
+            test "$E2E" = "skipped"
+            exit 0
+          fi
+          test "$BUILD" = "success"
+          test "$E2E" = "success"
