@@ -648,11 +648,14 @@ describe("generic permission typed errors", () => {
               if (body.includes("Subagent report (untrusted agent output")) {
                 return fakeGatewayFinalText("PARENT_DONE");
               }
-              const isParent =
-                !body.includes("CHILD_SHELL_TASK") ||
-                body.includes('"toolCallId":"start_child"');
+              // Chat Completions names the field `tool_call_id`; the gateway
+              // wire used `toolCallId`. The hold has to catch either shape.
+              const parentCall =
+                body.includes('"toolCallId":"start_child"') ||
+                body.includes('"tool_call_id":"start_child"');
+              const isParent = !body.includes("CHILD_SHELL_TASK") || parentCall;
               if (isParent) {
-                if (body.includes('"toolCallId":"start_child"')) return parentHold;
+                if (parentCall) return parentHold;
                 return fakeGatewayToolCall("start_child", "subagent", {
                   request: {
                     action: "message",
