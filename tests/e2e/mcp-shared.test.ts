@@ -1,9 +1,11 @@
+// e2e-matrix
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runFx } from "../evals/eval-helpers";
 import { contentText } from "./conditional-guidance-oracle";
-import { fakeGatewayFinalText, fakeGatewayToolCall, startFakeGateway } from "./tmux-helpers";
+import { fakeGatewayFinalText, fakeGatewayToolCall } from "./tmux-helpers";
+import { configureFakeGatewayConnection, startFxDynamicGateway, startFxGateway } from "./fixtures/configured-connection";
 
 // Sessions share a stdio MCP server through one owner process: one copy per
 // launch config, one owner per profile, and a project server per repo.
@@ -14,7 +16,7 @@ const FIXTURE = join(import.meta.dirname, "fixtures", "mcp-modern-stdio.mjs");
 const OWNER_MARK = "--fx-internal-mcp-owner";
 const CALL_TIMEOUT_MS = 75_000;
 
-type Gateway = ReturnType<typeof startFakeGateway>;
+type Gateway = ReturnType<typeof startFxGateway>;
 type Root = {
   root: string;
   home: string;
@@ -87,8 +89,25 @@ function createRoot(
   return { root, home, workspace, fxHome, profile, wire, pid };
 }
 
+// Two processes that share one profile also share one settings file, so a
+// concurrent test points both at one server and lets it tell them apart by
+// their prompt or workspace.
+function sharedGateway(laneFor: (body: string) => string): Gateway {
+  const turns = new Map<string, number>();
+  const gateway = startFxDynamicGateway((body) => {
+    const lane = laneFor(body);
+    const turn = (turns.get(lane) ?? 0) + 1;
+    turns.set(lane, turn);
+    if (turn === 1) return fakeGatewayToolCall("select_mcp", "toolbox", { open: TOOL_NAME });
+    if (turn === 2) return fakeGatewayToolCall("call_mcp", "toolbox", { run: TOOL_NAME, arguments: { text: "shared" } });
+    return fakeGatewayFinalText(lane);
+  }, { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
+  gateways.push(gateway);
+  return gateway;
+}
+
 function gatewayFor(finalText: string): Gateway {
-  const gateway = startFakeGateway([
+  const gateway = startFxGateway([
     fakeGatewayToolCall("select_mcp", "toolbox", { open: TOOL_NAME }),
     fakeGatewayToolCall("call_mcp", "toolbox", { run: TOOL_NAME, arguments: { text: "shared" } }),
     fakeGatewayFinalText(finalText),
@@ -97,24 +116,21 @@ function gatewayFor(finalText: string): Gateway {
   return gateway;
 }
 
-function envFor(root: Root, gateway: Gateway) {
+async function envFor(root: Root, gateway: Gateway) {
+  await configureFakeGatewayConnection(join(root.home, ".junket"), gateway.baseUrl, MODEL, { replace: true });
   return {
     HOME: root.home,
-    AI_GATEWAY_API_KEY: "fake-mcp-shared-key",
     VERCEL_OIDC_TOKEN: undefined,
     JUNKET_PERMISSION_MODE: "auto",
     JUNKET_DISABLE_KEYCHAIN: "1",
-    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
     JUNKET_MODEL: MODEL,
   };
 }
 
-function ask(root: Root, gateway: Gateway, prompt: string, cwd = root.workspace, timeoutMs = CALL_TIMEOUT_MS) {
+async function ask(root: Root, gateway: Gateway, prompt: string, cwd = root.workspace, timeoutMs = CALL_TIMEOUT_MS) {
   return runFx(["ask", "--json", "--auto", "--no-save", prompt], {
     cwd,
-    env: envFor(root, gateway),
+    env: await envFor(root, gateway),
     timeoutMs,
   });
 }
@@ -140,7 +156,12 @@ function toolCalls(path: string): WireEntry[] {
 
 /** The text junket sent the model as one tool call's result. */
 function toolResultText(body: string, callId: string): string {
-  const prompt = (JSON.parse(body) as { prompt: Array<{ content?: unknown }> }).prompt;
+  const parsed = JSON.parse(body) as { messages?: Array<Record<string, unknown>>; prompt?: Array<{ content?: unknown }> };
+  const chat = parsed.messages?.find(
+    (message) => message.role === "tool" && message.tool_call_id === callId,
+  );
+  if (chat) return typeof chat.content === "string" ? chat.content : contentText(chat.content);
+  const prompt = parsed.prompt!;
   const part = prompt
     .flatMap((message) => (Array.isArray(message.content) ? message.content : []) as Array<Record<string, unknown>>)
     .find((item) => item.type === "tool-result" && item.toolCallId === callId);
@@ -238,8 +259,9 @@ describe("shared MCP servers", () => {
     // joins, so both calls run on it at once.
     const root = createRoot("pair", { callDelayMs: 2_000 });
     const owners = watchOwners(root.fxHome);
-    const first = ask(root, gatewayFor("PAIR_FIRST_DONE"), "Call the shared MCP tool.");
-    const second = ask(root, gatewayFor("PAIR_SECOND_DONE"), "Call the shared MCP tool too.");
+    const gateway = sharedGateway((body) => body.includes("tool too") ? "PAIR_SECOND_DONE" : "PAIR_FIRST_DONE");
+    const first = ask(root, gateway, "Call the shared MCP tool.");
+    const second = ask(root, gateway, "Call the shared MCP tool too.");
     // One server is up for both sessions, run by one owner.
     await waitFor("the server", () => serverPids(root.wire).length >= 1);
     const [serverPid] = serverPids(root.wire);
@@ -280,7 +302,7 @@ describe("shared MCP servers", () => {
     const meaningless = '{"name":"a","description":"the meaningless one","inputSchema":{}}';
     const good = '{"name":"a","description":"the good one","inputSchema":{"type":"object"}}';
     const root = createRoot("same-name", { callDelayMs: 2_000, listReply: `"result":{"resultType":"complete","tools":[${meaningless},${good}]}` });
-    const gateway = startFakeGateway([
+    const gateway = startFxGateway([
       fakeGatewayToolCall("select_a", "toolbox", { open: "mcp_fixture_a" }),
       fakeGatewayToolCall("call_a", "toolbox", { run: "mcp_fixture_a", arguments: {} }),
       fakeGatewayFinalText("SAME_NAME_DONE"),
@@ -313,7 +335,7 @@ describe("shared MCP servers", () => {
     const meaningless = '{"name":"a","description":"the meaningless one","inputSchema":{}}';
     const good = '{"name":"a","description":"the good one","inputSchema":{"type":"object"}}';
     const root = createRoot("same-name-private", { shared: false, listReply: `"result":{"resultType":"complete","tools":[${meaningless},${good}]}` });
-    const gateway = startFakeGateway([
+    const gateway = startFxGateway([
       fakeGatewayToolCall("select_a", "toolbox", { open: "mcp_fixture_a" }),
       fakeGatewayToolCall("call_a", "toolbox", { run: "mcp_fixture_a", arguments: {} }),
       fakeGatewayFinalText("SAME_NAME_PRIVATE_DONE"),
@@ -358,20 +380,19 @@ describe("shared MCP servers", () => {
       );
       return repo;
     });
-    const alphaGateway = gatewayFor("REPOS_ALPHA_DONE");
-    const betaGateway = gatewayFor("REPOS_BETA_DONE");
+    const gateway = sharedGateway((body) => body.includes("/alpha") ? "REPOS_ALPHA_DONE" : "REPOS_BETA_DONE");
     for (const repo of repos) {
       const approved = await runFx(["mcp", "approve", "fixture"], {
         cwd: repo,
-        env: envFor(root, alphaGateway),
+        env: await envFor(root, gateway),
       });
       expect(approved.code, approved.stderr).toBe(0);
     }
 
     const owners = watchOwners(root.fxHome);
     const resultsPromise = Promise.all([
-      ask(root, alphaGateway, "Call the project MCP tool.", repos[0]),
-      ask(root, betaGateway, "Call the project MCP tool.", repos[1]),
+      ask(root, gateway, "Call the project MCP tool.", repos[0]),
+      ask(root, gateway, "Call the project MCP tool.", repos[1]),
     ]);
     // Each repo runs its own copy, both under the one owner.
     await waitFor("both servers", () => serverPids(root.wire).length >= 2);
@@ -402,8 +423,9 @@ describe("shared MCP servers", () => {
   test("shared false keeps one server per junket process", async () => {
     const root = createRoot("private", { shared: false, callDelayMs: 2_000 });
     const owners = watchOwners(root.fxHome);
-    const first = ask(root, gatewayFor("PRIVATE_FIRST_DONE"), "Call the private MCP tool.");
-    const second = ask(root, gatewayFor("PRIVATE_SECOND_DONE"), "Call the private MCP tool too.");
+    const gateway = sharedGateway((body) => body.includes("tool too") ? "PRIVATE_SECOND_DONE" : "PRIVATE_FIRST_DONE");
+    const first = ask(root, gateway, "Call the private MCP tool.");
+    const second = ask(root, gateway, "Call the private MCP tool too.");
     await waitFor("both servers", () => serverPids(root.wire).length >= 2);
     const pids = serverPids(root.wire);
     for (const pid of pids) cleanupPids.add(pid);
@@ -464,7 +486,7 @@ describe("shared MCP servers", () => {
     const result = await runFx(["ask", "--json", "--auto", "--no-save", "Call the shared MCP tool."], {
       cwd: root.workspace,
       env: {
-        ...envFor(root, gatewayFor("READY_TRACE_DONE")),
+        ...(await envFor(root, gatewayFor("READY_TRACE_DONE"))),
         JUNKET_TRACE_LOG: tracePath,
         JUNKET_TRACE_SCOPES: "mcp-owner",
       },
