@@ -25,6 +25,13 @@ case "$1" in
     exit 0
     ;;
   apt-get)
+    if [ "$2" = "update" ]; then
+      count="$(cat "$FAKE_UPDATE_COUNT" 2>/dev/null || echo 0)"
+      printf '%s\\n' "$((count + 1))" > "$FAKE_UPDATE_COUNT"
+      if [ "$count" -lt "${FAKE_UPDATE_FAILURES:-0}" ]; then
+        exit 100
+      fi
+    fi
     if [ "$2" = "install" ]; then
       count="$(cat "$FAKE_COUNT" 2>/dev/null || echo 0)"
       printf '%s\\n' "$((count + 1))" > "$FAKE_COUNT"
@@ -50,6 +57,7 @@ class InstallCiToolsTests(unittest.TestCase):
         self.bin.mkdir()
         self.log = self.root / "log"
         self.count = self.root / "count"
+        self.update_count = self.root / "update-count"
         self.log.write_text("")
         self.write_fake("sudo", FAKE_SUDO)
         self.write_fake("sleep", FAKE_SLEEP)
@@ -57,6 +65,7 @@ class InstallCiToolsTests(unittest.TestCase):
             "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
             "FAKE_LOG": str(self.log),
             "FAKE_COUNT": str(self.count),
+            "FAKE_UPDATE_COUNT": str(self.update_count),
             "FAKE_FAILURES": "0",
         }
 
@@ -68,9 +77,12 @@ class InstallCiToolsTests(unittest.TestCase):
         path.write_text(source)
         path.chmod(path.stat().st_mode | stat.S_IXUSR)
 
-    def run_script(self, *packages: str, failures: int = 0) -> subprocess.CompletedProcess[str]:
+    def run_script(
+        self, *packages: str, failures: int = 0, update_failures: int = 0
+    ) -> subprocess.CompletedProcess[str]:
         env = dict(self.env)
         env["FAKE_FAILURES"] = str(failures)
+        env["FAKE_UPDATE_FAILURES"] = str(update_failures)
         return subprocess.run(
             [str(SCRIPT), *packages],
             env=env,
@@ -118,6 +130,20 @@ class InstallCiToolsTests(unittest.TestCase):
             [
                 "apt-get update -o Acquire::Retries=3",
                 "apt-get install -y -o Acquire::Retries=3 junket-missing-tool",
+                "sleep 5",
+                "rm -rf /var/lib/apt/lists",
+                "apt-get update -o Acquire::Retries=3",
+                "apt-get install -y -o Acquire::Retries=3 junket-missing-tool",
+            ],
+        )
+
+    def test_a_failed_update_retries_the_pair(self) -> None:
+        result = self.run_script("junket-missing-tool", update_failures=1)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            self.calls(),
+            [
+                "apt-get update -o Acquire::Retries=3",
                 "sleep 5",
                 "rm -rf /var/lib/apt/lists",
                 "apt-get update -o Acquire::Retries=3",

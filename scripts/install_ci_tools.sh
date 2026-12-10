@@ -29,8 +29,10 @@ for ((attempt = 1; attempt <= attempts; attempt++)); do
     # hundreds of names, and apt recreates the folder on the next update.
     sudo rm -rf /var/lib/apt/lists
   fi
-  sudo apt-get update -o Acquire::Retries=3
-  if sudo apt-get install -y -o Acquire::Retries=3 "${missing[@]}"; then
+  # Both calls sit in the condition, so a failed update is retried too. Under
+  # `set -e` a bare update would end the script on its first failure.
+  if sudo apt-get update -o Acquire::Retries=3 &&
+    sudo apt-get install -y -o Acquire::Retries=3 "${missing[@]}"; then
     exit 0
   fi
   printf 'apt-get install failed (attempt %s of %s)\n' "$attempt" "$attempts" >&2
