@@ -16,7 +16,12 @@ export const startFxDynamicGateway = (...args: Parameters<typeof startDynamicFak
  * the run's home a configured connection to that same server instead. A
  * settings file the test already wrote keeps its own providers.
  */
-export async function configureFakeGatewayConnection(profile: string, baseUrl: string, model: string | undefined): Promise<void> {
+export async function configureFakeGatewayConnection(
+  profile: string,
+  baseUrl: string,
+  model: string | undefined,
+  options: { replace?: boolean } = {},
+): Promise<void> {
   mkdirSync(profile, { recursive: true, mode: 0o700 });
   const path = join(profile, "settings.json");
   let settings: Record<string, any> = {};
@@ -27,7 +32,11 @@ export async function configureFakeGatewayConnection(profile: string, baseUrl: s
       return;
     }
   }
-  if (settings.providers) return;
+  // A profile the test wrote keeps its own providers, unless the test says the
+  // connection is its own and the server changed under it.
+  const existing = settings.providers?.local as Record<string, any> | undefined;
+  const shimOwned = existing?.protocol === "openai-chat-completions" && existing?.auth?.type === "none";
+  if (settings.providers && !(options.replace && shimOwned)) return;
 
   const effort = (name: string) => ({ reasoning_effort: name });
   const fallback = (id: string) => ({
@@ -74,6 +83,7 @@ export async function configureFakeGatewayConnection(profile: string, baseUrl: s
 
   settings.provider = "local";
   settings.providers = {
+    ...(settings.providers ?? {}),
     local: {
       protocol: "openai-chat-completions",
       base_url: `${baseUrl}/v1`,
