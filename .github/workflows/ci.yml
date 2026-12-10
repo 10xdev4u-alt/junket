@@ -128,6 +128,7 @@ jobs:
       - name: Script tests
         run: |
           python3 -m unittest scripts.tests.test_commit_messages
+          python3 -m unittest scripts.tests.test_install_ci_tools
           python3 -m unittest scripts.tests.test_release_notes
 
   unit:
