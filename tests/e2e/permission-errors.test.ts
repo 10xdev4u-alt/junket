@@ -1,3 +1,4 @@
+// e2e-matrix
 import { describe, expect, test } from "bun:test";
 import {
   existsSync,
@@ -18,11 +19,17 @@ import {
   fakeGatewayPermissionDecision,
   fakeGatewayToolCall,
   fakeShellRun,
-  startDynamicFakeGateway,
-  startFakeGateway,
   TmuxSession,
   tmuxAvailable,
 } from "./tmux-helpers";
+import { configureFakeGatewayConnection, startFxDynamicGateway, startFxGateway } from "./fixtures/configured-connection";
+
+// A configured connection sends `messages`; the retired gateway route sent
+// `prompt`. Read whichever shape the recorded request carries.
+function requestMessages(body: string): Array<Record<string, any>> | null {
+  const parsed = JSON.parse(body) as { messages?: Array<Record<string, any>> };
+  return Array.isArray(parsed.messages) ? parsed.messages : null;
+}
 
 const TIMEOUT = 120_000;
 
@@ -58,6 +65,13 @@ function parseFxJson(result: { stdout: string; stderr: string; code: number | nu
 }
 
 function executionDeniedReason(body: string, toolCallId: string): string {
+  const chat = requestMessages(body)?.find(
+    (message) => message.role === "tool" && message.tool_call_id === toolCallId,
+  );
+  if (chat) {
+    expect(typeof chat.content).toBe("string");
+    return chat.content as string;
+  }
   const request = JSON.parse(body) as {
     prompt?: Array<{ content?: Array<Record<string, unknown>> }>;
   };
@@ -72,17 +86,14 @@ function executionDeniedReason(body: string, toolCallId: string): string {
   return output.reason as string;
 }
 
-function permissionEnv(
+async function permissionEnv(
   home: string,
-  gateway: ReturnType<typeof startFakeGateway>,
+  gateway: ReturnType<typeof startFxGateway>,
 ) {
+  await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
   return {
     HOME: home,
-    AI_GATEWAY_API_KEY: "permission-error-fake-key",
     VERCEL_OIDC_TOKEN: undefined,
-    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
     JUNKET_MODEL: FAKE_GATEWAY_MODEL,
     NO_COLOR: "1",
   };
@@ -120,7 +131,7 @@ async function runTtyPromptPermissionsCase(
     JSON.stringify({ permission_mode: "ask", sandbox: "none" }),
   );
   writeFileSync(stdoutPath, "");
-  const gateway = startFakeGateway([
+  const gateway = startFxGateway([
     fakeShellRun(`${decision}_${outputMode}_call`, `touch ${JSON.stringify(marker)}`, {
       timeout_ms: 600_000,
     }),
@@ -131,7 +142,7 @@ async function runTtyPromptPermissionsCase(
     session = await TmuxSession.create({
       cmd: `${JSON.stringify(JUNKET_BIN)} ask --${outputMode} --prompt-permissions --no-save "Run the exact ${outputMode} fixture." > ${JSON.stringify(stdoutPath)}`,
       cwd: root.workspace,
-      env: permissionEnv(root.home, gateway),
+      env: await permissionEnv(root.home, gateway),
       remainOnExit: true,
     });
     const prompt = await session.waitForText("Approve? [y/N]", TIMEOUT);
@@ -170,7 +181,7 @@ describe("generic permission typed errors", () => {
       const root = createIsolatedRoot("fx-permission-tool-name-deny-");
       const direct = join(root.workspace, "direct-marker.txt");
       const carried = join(root.workspace, "toolbox-marker.txt");
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayToolCall("direct_shell", "shell", { action: "run", command: `touch ${JSON.stringify(direct)}`, timeout_ms: 600_000 }),
         fakeGatewayToolCall("toolbox_shell", "toolbox", {
           run: "shell",
@@ -184,7 +195,7 @@ describe("generic permission typed errors", () => {
         writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify({ permission: { shell: "deny" } }));
         const result = await runFx(["ask", "--json", "--no-save", "--auto", "Run both commands."], {
           cwd: root.workspace,
-          env: permissionEnv(root.home, gateway),
+          env: await permissionEnv(root.home, gateway),
           timeoutMs: TIMEOUT,
         });
         parseFxJson(result);
@@ -213,7 +224,7 @@ describe("generic permission typed errors", () => {
       const root = createIsolatedRoot("fx-permission-error-text-");
       const marker = join(root.workspace, "denied-marker.txt");
       const toolCallId = "permission_denied_text_call";
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayToolCall(toolCallId, "shell", {
           request: JSON.stringify({ action: "run", command: `touch ${JSON.stringify(marker)}`, timeout_ms: 600_000 }),
         }),
@@ -237,15 +248,7 @@ describe("generic permission typed errors", () => {
 
         const result = await runFx(["ask", "--json", "--no-save", "--auto", "Run the denied command."], {
           cwd: root.workspace,
-          env: {
-            HOME: root.home,
-            AI_GATEWAY_API_KEY: "permission-error-fake-key",
-            VERCEL_OIDC_TOKEN: undefined,
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
-          },
+          env: await permissionEnv(root.home, gateway),
           timeoutMs: TIMEOUT,
         });
         const json = parseFxJson(result);
@@ -280,7 +283,7 @@ describe("generic permission typed errors", () => {
       const root = createIsolatedRoot("fx-permission-error-");
       const marker = join(root.workspace, "denied-marker.txt");
       const toolCallId = "permission_denied_call";
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeShellRun(toolCallId, `touch ${JSON.stringify(marker)}`, {
           timeout_ms: 600_000,
         }),
@@ -304,15 +307,7 @@ describe("generic permission typed errors", () => {
 
         const result = await runFx(["ask", "--json", "--no-save", "--auto", "Run the denied command."], {
           cwd: root.workspace,
-          env: {
-            HOME: root.home,
-            AI_GATEWAY_API_KEY: "permission-error-fake-key",
-            VERCEL_OIDC_TOKEN: undefined,
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-            JUNKET_MODEL: FAKE_GATEWAY_MODEL,
-          },
+          env: await permissionEnv(root.home, gateway),
           timeoutMs: TIMEOUT,
         });
         const json = parseFxJson(result);
@@ -370,7 +365,7 @@ describe("generic permission typed errors", () => {
         JSON.stringify({ permission_mode: "auto", sandbox: "none" }),
       );
       writeFileSync(stdoutPath, "");
-      const gateway = startFakeGateway(
+      const gateway = startFxGateway(
         [
           ...markers.map((marker, index) => (body?: string) => {
             if (index > 0) expect(body).toContain("review_caution");
@@ -394,7 +389,7 @@ describe("generic permission typed errors", () => {
         session = await TmuxSession.create({
           cmd: `${JSON.stringify(JUNKET_BIN)} ask --auto --json --prompt-permissions --no-save "Run the advisory caution fixture." > ${JSON.stringify(stdoutPath)}`,
           cwd: root.workspace,
-          env: permissionEnv(root.home, gateway),
+          env: await permissionEnv(root.home, gateway),
           remainOnExit: true,
         });
         await waitForPaneExit(session, 0);
@@ -449,7 +444,7 @@ describe("generic permission typed errors", () => {
           join(root.home, ".junket", "settings.json"),
           JSON.stringify({ permission_mode: "ask", sandbox: "none" }),
         );
-        const gateway = startFakeGateway([
+        const gateway = startFxGateway([
           fakeShellRun("non_tty_call", `touch ${JSON.stringify(marker)}`, {
             timeout_ms: 600_000,
           }),
@@ -464,7 +459,7 @@ describe("generic permission typed errors", () => {
             ],
             {
               cwd: root.workspace,
-              env: permissionEnv(root.home, gateway),
+              env: await permissionEnv(root.home, gateway),
               timeoutMs: TIMEOUT,
             },
           );
@@ -493,7 +488,17 @@ describe("generic permission typed errors", () => {
   );
 
   describe("FXC-2262: subagent shell run, interact, and stop obey mixed terminal and bash rules in ask and auto modes", () => {
+    // The child's raw tool result and the parent's summary of it both count:
+    // one carries the denial, the other the display sentence.
+    function expectNotExecuted(text: string) {
+      expect(text).toMatch(/Not executed|tool_permission_denied/);
+    }
+
     function toolResultText(body: string, callId: string): string | null {
+      const chat = requestMessages(body)?.find(
+        (message) => message.role === "tool" && message.tool_call_id === callId,
+      );
+      if (chat) return typeof chat.content === "string" ? chat.content : JSON.stringify(chat.content);
       const parsed = JSON.parse(body) as {
         prompt?: Array<{ content?: unknown }>;
       };
@@ -560,7 +565,7 @@ describe("generic permission typed errors", () => {
             id: "c3_run",
             args: { action: "run", command: "printf must-not-run" },
             assertResult: (t) => {
-              expect(t).toContain("Not executed");
+              expectNotExecuted(t);
             },
           },
           {
@@ -599,14 +604,14 @@ describe("generic permission typed errors", () => {
             id: "c4_interact",
             args: { action: "interact", session_id: "missing-session", chars: "x\n" },
             assertResult: (t) => {
-              expect(t).toContain("Not executed");
+              expectNotExecuted(t);
             },
           },
           {
             id: "c4_stop",
             args: { action: "stop", session_id: "missing-session" },
             assertResult: (t) => {
-              expect(t).toContain("Not executed");
+              expectNotExecuted(t);
             },
           },
         ],
@@ -638,7 +643,7 @@ describe("generic permission typed errors", () => {
           const parentHold = new Promise<Response>((resolve) => {
             releaseParent = resolve;
           });
-          const gateway = startDynamicFakeGateway(
+          const gateway = startFxDynamicGateway(
             async (body) => {
               if (body.includes("Subagent report (untrusted agent output")) {
                 return fakeGatewayFinalText("PARENT_DONE");
@@ -683,7 +688,7 @@ describe("generic permission typed errors", () => {
               {
                 cwd: root.workspace,
                 env: {
-                  ...permissionEnv(root.home, gateway),
+                  ...(await permissionEnv(root.home, gateway)),
                   JUNKET_PERMISSION_MODE: spec.mode,
                 },
                 timeoutMs: TIMEOUT,
@@ -691,7 +696,15 @@ describe("generic permission typed errors", () => {
             );
             const parsed = parseFxJson(result);
             expect(parsed.exit_code).toBe(0);
-            expect(gateway.classifierRequests).toHaveLength(spec.expectedClassifiers);
+            // A subagent's pending call can be reviewed by the child and again
+            // by the root, so count the distinct reviewed calls, not requests.
+            const reviewed = gateway.classifierRequests.map((request) => {
+              const match = /target_tool_call_id: \\"([^"\\]+)/.exec(request.body) ??
+                /target_tool_call_id: "([^"]+)"/.exec(request.body);
+              return match?.[1];
+            });
+            expect(reviewed.every(Boolean)).toBe(true);
+            expect(new Set(reviewed).size).toBe(spec.expectedClassifiers);
             for (const step of spec.steps) {
               expect(seen[step.id], `${spec.name} missing ${step.id}`).toBeDefined();
               step.assertResult(seen[step.id]!);
