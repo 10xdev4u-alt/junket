@@ -14,9 +14,9 @@ import {
   FAKE_GATEWAY_MODEL,
   fakeGatewayFinalText,
   fakeGatewayToolCall,
-  startFakeGateway,
   type FakeGatewayResponse,
 } from "./tmux-helpers";
+import { configureFakeGatewayConnection, startFxGateway } from "./fixtures/configured-connection";
 
 const TIMEOUT = 120_000;
 const CONFIGURED_SANDBOX = process.platform === "darwin" ? "os" : "none";
@@ -56,20 +56,15 @@ async function runWithFakeGateway(
   responses: FakeGatewayResponse[],
   env: Record<string, string> = {},
 ) {
-  const gateway = startFakeGateway(responses);
+  const gateway = startFxGateway(responses);
   try {
+    await configureFakeGatewayConnection(join(root.home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
     const result = await runFx(args, {
       cwd: root.workspace,
       env: {
         HOME: root.home,
-        AI_GATEWAY_API_KEY: "fake-file-permission-key",
         VERCEL_OIDC_TOKEN: undefined,
         ...env,
-        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-        JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        JUNKET_TEST_GATEWAY_CREDITS_URL: undefined,
         JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       },
       timeoutMs: TIMEOUT,
@@ -278,8 +273,8 @@ describe("failed edit hints", () => {
       expect(output.tool_calls).toContainEqual({ name: "edit_file", status: "error" });
       expect(readFileSync(target, "utf8")).toBe(CONTENT);
       expect(gateway.requests).toHaveLength(2);
-      const prompt = JSON.parse(gateway.requests[1]!.body).prompt as Array<{ role: string }>;
-      return JSON.stringify(prompt.filter((message) => message.role === "tool"));
+      const messages = JSON.parse(gateway.requests[1]!.body).messages as Array<{ role: string }>;
+      return JSON.stringify(messages.filter((message) => message.role === "tool"));
     } finally {
       rmSync(root.root, { recursive: true, force: true });
     }
