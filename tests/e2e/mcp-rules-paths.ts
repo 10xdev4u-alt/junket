@@ -11,7 +11,8 @@ import { join } from "node:path";
 import { runTeardownSync } from "../evals/eval-helpers";
 import { contentText } from "./conditional-guidance-oracle";
 import { startManyMcpHttpServers } from "./fixtures/mcp-many";
-import { fakeGatewayFinalText, fakeGatewayToolCall, startDynamicFakeGateway } from "./tmux-helpers";
+import { configureFakeGatewayConnection, startFxDynamicGateway } from "./fixtures/configured-connection";
+import { fakeGatewayFinalText, fakeGatewayToolCall } from "./tmux-helpers";
 
 export type Mode = "full" | "auto" | "ask";
 export type PathName =
@@ -115,7 +116,15 @@ function steps(bin: string): Step[] {
 }
 
 function resultOf(body: string, id: string): string | null {
-  const prompt = (JSON.parse(body) as { prompt: Array<{ content?: unknown }> }).prompt;
+  const parsed = JSON.parse(body) as { messages?: Array<Record<string, unknown>>; prompt?: Array<{ content?: unknown }> };
+  if (Array.isArray(parsed.messages)) {
+    const chat = parsed.messages.find(
+      (message) => message.role === "tool" && message.tool_call_id === id,
+    );
+    if (!chat) return null;
+    return typeof chat.content === "string" ? chat.content : contentText(chat.content);
+  }
+  const prompt = parsed.prompt ?? [];
   const part = prompt
     .flatMap((m) => (Array.isArray(m.content) ? m.content : []) as Array<Record<string, unknown>>)
     .find((p) => p.type === "tool-result" && p.toolCallId === id);
@@ -130,7 +139,7 @@ export async function runPaths(options: PathsOptions): Promise<PathsRun> {
   const root = realpathSync(mkdtempSync(join("/tmp", `fx-mcp-rules-${options.label ?? options.mode}-`)));
   let many: ReturnType<typeof startManyMcpHttpServers> | undefined;
   let locked: ReturnType<typeof Bun.serve> | null = null;
-  let gateway: ReturnType<typeof startDynamicFakeGateway> | undefined;
+  let gateway: ReturnType<typeof startFxDynamicGateway> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let bodyFailed = false;
   try {
@@ -198,12 +207,17 @@ export async function runPaths(options: PathsOptions): Promise<PathsRun> {
     // The parent's turn waits until the subagent's last step, so junket ask stays alive for it.
     let releaseParent: (response: Response) => void = () => {};
     const parentHold = new Promise<Response>((resolve) => { releaseParent = resolve; });
-    gateway = startDynamicFakeGateway(
+    gateway = startFxDynamicGateway(
       async (body) => {
         if (body.includes("Subagent report (untrusted agent output")) return fakeGatewayFinalText("PARENT_DONE");
-        const parent = agent === "child" && (!body.includes("CHILD_TASK") || body.includes('"toolCallId":"start_child"'));
+        // Chat Completions names the field `tool_call_id`; the gateway wire
+        // used `toolCallId`.
+        const parentCall =
+          body.includes('"toolCallId":"start_child"') ||
+          body.includes('"tool_call_id":"start_child"');
+        const parent = agent === "child" && (!body.includes("CHILD_TASK") || parentCall);
         if (parent) {
-          if (body.includes('"toolCallId":"start_child"')) return parentHold;
+          if (parentCall) return parentHold;
           for (const step of first) {
             const r = resultOf(body, step.id);
             if (r !== null) texts[`parent:${step.id}`] = r;
@@ -223,6 +237,10 @@ export async function runPaths(options: PathsOptions): Promise<PathsRun> {
       },
       { classifierDecision: "clear", models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] },
     );
+    // The built-in gateway route is host-only (D-20), so the home gets a
+    // configured connection to the same server. The settings written above
+    // carry only the permission rules, so this merges into them.
+    await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, MODEL);
     const flag = options.mode === "full" ? ["--full-access"] : options.mode === "auto" ? ["--auto"] : [];
     const proc = Bun.spawn([options.bin, "ask", "--json", ...flag, ...(agent === "child" ? [] : ["--no-save"]), agent === "child" ? "Start the worker." : "Go."], {
       cwd: workspace,
@@ -232,13 +250,9 @@ export async function runPaths(options: PathsOptions): Promise<PathsRun> {
         PATH: process.env.PATH ?? "/usr/bin:/bin",
         HOME: home,
         TMPDIR: process.env.TMPDIR ?? "/tmp",
-        AI_GATEWAY_API_KEY: "fake-mcp-rules-key",
         JUNKET_SOUND: "0",
         JUNKET_DISABLE_KEYCHAIN: "1",
         JUNKET_E2E_DISABLE_DOTENV: "1",
-        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-        JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
         JUNKET_MODEL: MODEL,
         ...(options.mode === "ask" ? { JUNKET_PERMISSION_MODE: "ask" } : {}),
       },
