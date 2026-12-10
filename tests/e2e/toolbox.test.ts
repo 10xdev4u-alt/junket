@@ -43,7 +43,7 @@ const TOOLBOX_CHANGE_NOTE = "The toolbox now holds something other than the tool
 type Root = { root: string; home: string; workspace: string; wireLogPath: string };
 
 const cleanupRoots: string[] = [];
-let gateway: ReturnType<typeof startFakeGateway> | null = null;
+let gateway: ReturnType<typeof startFxGateway> | null = null;
 
 afterEach(() => {
   gateway?.stop();
