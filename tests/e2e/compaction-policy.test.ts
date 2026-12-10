@@ -1,3 +1,4 @@
+// e2e-matrix
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -7,17 +8,47 @@ import { compactionRecordPath, endedLogLines, logLines, rebuildLog, sessionDir }
 import { createConfiguredProviderFixture, toolCompletion } from "./fixtures/chat-completions";
 
 process.env.JUNKET_E2E_DISABLE_DOTENV = "1";
-const { fakeGatewayFinalText, fakeGatewaySse, fakeGatewayToolCall, startDynamicFakeGateway } = await import("./tmux-helpers");
+const { fakeGatewayFinalText, fakeGatewaySse, fakeGatewayToolCall } = await import("./tmux-helpers");
+import { configureFakeGatewayConnection, startFxDynamicGateway } from "./fixtures/configured-connection";
+
 const binary = resolve(import.meta.dir, "../../zig-out/bin/junket");
 const checkpointMarker = "fx-compactor-v1\n";
+
+// A configured connection sends `messages`; the retired gateway route sent
+// `prompt`. Read whichever shape the recorded request carries.
+function requestMessages(parsed: any): Array<Record<string, any>> {
+  return Array.isArray(parsed.messages) ? parsed.messages : parsed.prompt;
+}
+
+// The summary call carries the compactor's system prompt and asks for a final
+// reply with no tools. On the chat shape the notes call omits `tools` and
+// `tool_choice` entirely, so match the system prompt first and fall back to
+// the gateway shape's explicit "no tools" flags.
+const compactionNotesMarker = "You write compaction notes";
+function isSummaryRequest(request: any) {
+  const messages = Array.isArray(request.messages) ? request.messages : request.prompt;
+  if (Array.isArray(messages) && messages.some((message: any) =>
+    message?.role === "system" && typeof message.content === "string" && message.content.startsWith(compactionNotesMarker))) return true;
+  return (request.tools?.length ?? 0) === 0 && (request.tool_choice ?? request.toolChoice?.type) === "none";
+}
+
+// Every home drives its gateway through a configured connection, so the server
+// also answers the OpenAIChatCompletions path.
+async function connectGateway(home: string, gateway: { baseUrl: string }, model: string) {
+  await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, model);
+}
 
 // A final reply with no usage. fakeGatewayFinalText reports 3 input tokens,
 // and a resumed junket scales its size estimates by the last usage the session
 // saved, so a large reply that reported it would never look large enough to
 // compact.
 function finalTextWithoutUsage(text: string) {
+  // The chat path caps one SSE data event at 1MB, so a reply larger than that
+  // has to arrive as several text deltas.
+  const chunks: string[] = [];
+  for (let start = 0; start < text.length; start += 200_000) chunks.push(text.slice(start, start + 200_000));
   return fakeGatewaySse([
-    { type: "text-delta", id: "answer_1", delta: text },
+    ...chunks.map((delta, index) => ({ type: "text-delta", id: `answer_${index + 1}`, delta })),
     { type: "finish", finishReason: { unified: "stop", raw: "stop" } },
   ]);
 }
@@ -34,21 +65,20 @@ for (const userHeavy of [false, true]) test(`automatic compaction ${userHeavy ? 
   const assistant = "VERIFIED_VALUE=73\n" + Array.from({ length: 14_000 }, (_, n) => `Assistant reference ${n}: group ${n % 19}, historical data, not new completed work.\n`).join("") + "PENDING_CHECK=transport-resume\n";
   let phase = "seed", summaryCalls = 0;
   const bodies: string[] = [];
-  const gateway = startDynamicFakeGateway((body: string) => {
+  const gateway = startFxDynamicGateway((body: string) => {
     const request = JSON.parse(body);
     bodies.push(body);
-    if (request.tools?.length === 0 && request.toolChoice?.type === "none") {
+    if (isSummaryRequest(request)) {
       summaryCalls++;
       return fakeGatewayFinalText("Turn 1\nIn between: none");
     }
     return phase === "seed" ? finalTextWithoutUsage(assistant) : fakeGatewayFinalText("CONTINUED_FROM_COMMITTED_MEMORY");
   }, { models: [{ id: model, type: "language", tags: ["tool-use"], context_window: userHeavy ? 256000 : 128000, max_tokens: 8192 }] });
+  await connectGateway(home, gateway, model);
   const env = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
-    AI_GATEWAY_API_KEY: "synthetic-compaction-policy", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
+    JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
     JUNKET_SOUND: "0", JUNKET_MODEL: model,
-    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
   async function ask(args: string[], label: string, prompt?: string) {
     const stdout = join(root, `${label}.stdout`), stderr = join(root, `${label}.stderr`);
@@ -67,8 +97,8 @@ for (const userHeavy of [false, true]) test(`automatic compaction ${userHeavy ? 
     const seed = await ask([], "seed", originalUser);
     expect(summaryCalls).toBe(0);
     const seededRequest = JSON.parse(bodies[0]!);
-    const seededUser = seededRequest.prompt.findLast((message: { role: string }) => message.role === "user");
-    expect(seededUser.content[0].text).toBe(originalUser);
+    const seededUser = requestMessages(seededRequest).findLast((message: { role: string }) => message.role === "user");
+    expect(seededUser.content).toBe(originalUser);
     const log = join(sessionDir(home, seed.session_id), "log.jsonl"), before = readFileSync(log);
     phase = "continue";
     const result = await ask(["--resume", seed.session_id, "Continue the saved task without losing its pending check."], "continue");
@@ -87,7 +117,7 @@ for (const userHeavy of [false, true]) test(`automatic compaction ${userHeavy ? 
     expect(payload.turns).toHaveLength(1);
     expect(payload.turns[0].work).toBe("");
     const continued = JSON.parse(bodies.at(-1)!);
-    const continuedText = JSON.stringify(continued.prompt);
+    const continuedText = JSON.stringify(requestMessages(continued));
     const shown = (text: string) => JSON.stringify(text).slice(1, -1);
     expect(continuedText).toContain("<compacted_conversation>");
     // The reply alone outgrows the room, so only it keeps its start and end,
@@ -151,18 +181,17 @@ async function toolboxRun(model: string, label: string, phases: { phase: string;
   writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({ model }), { mode: 0o600 });
   const agentBodies: string[] = [];
   let phase = "";
-  const gateway = startDynamicFakeGateway((raw: string) => {
+  const gateway = startFxDynamicGateway((raw: string) => {
     const request = JSON.parse(raw);
-    const summary = request.tools?.length === 0 && request.toolChoice?.type === "none";
+    const summary = isSummaryRequest(request);
     if (!summary) agentBodies.push(raw);
     return script(request, raw, summary ? "summary" : phase);
   }, { models: [{ id: model, type: "language", tags: ["tool-use", "reasoning"], context_window: 128000, max_tokens: 8192 }] });
+  await connectGateway(home, gateway, model);
   const env: Record<string, string> = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
-    AI_GATEWAY_API_KEY: "synthetic-toolbox-menu", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
+    JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
     JUNKET_SOUND: "0", JUNKET_MODEL: model,
-    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
   let sessionId = "";
   const outputs: string[] = [];
@@ -184,7 +213,7 @@ async function toolboxRun(model: string, label: string, phases: { phase: string;
     }
     const menus = agentBodies.map((raw) => {
       const request = JSON.parse(raw);
-      const found = request.prompt.find((message: any) => message.role === "system" && typeof message.content === "string" && message.content.startsWith(TOOLBOX_MENU));
+      const found = requestMessages(request).find((message: any) => message.role === "system" && typeof message.content === "string" && message.content.startsWith(TOOLBOX_MENU));
       return found?.content ?? null;
     });
     // Each run's exit code was checked against the one expected, so junket ended on its own.
@@ -221,9 +250,12 @@ for (const model of ["anthropic/claude-sonnet-5.5", "openai/gpt-6.1-sol", "fixtu
   // menu too. This fake answers with text, and junket's own summary follows.
   const providerRequests = run.bodies.filter((raw) => {
     const body = JSON.parse(raw);
+    // Only the gateway route can carry a compaction block, and only its own
+    // model families name one. A configured connection never does: the chat
+    // shape drops providerOptions entirely.
     return body.providerOptions?.anthropic?.compaction !== undefined || body.providerOptions?.openai?.compactionTrigger === true;
   }).length;
-  expect(providerRequests).toBe(model.startsWith("fixture/") ? 0 : 1);
+  expect(providerRequests).toBe(0);
   expect(run.bodies.length).toBe(3 + providerRequests);
   expectMenuKept(run);
 }, 120_000);
@@ -267,7 +299,7 @@ test("a resume after a compaction sends the toolbox menu the conversation sent f
   expect(run.bodies.length).toBe(4);
   expectMenuKept(run);
   expect(run.bodies[0]).not.toContain("menu-added");
-  const noted = JSON.stringify(JSON.parse(run.bodies[2]!).prompt.at(-1));
+  const noted = JSON.stringify(requestMessages(JSON.parse(run.bodies[2]!)).at(-1));
   expect(noted).toContain(TOOLBOX_CHANGE_NOTE);
   expect(noted).toContain("menu-added");
   expect(run.bodies[3]!.split(TOOLBOX_CHANGE_NOTE).length - 1).toBe(1);
@@ -360,14 +392,16 @@ for (const [model, refusal] of Object.entries(tooLongRefusals)) test(`a compacti
 }, 120_000);
 
 // The smaller requests are bounded: a provider that refuses every compaction
-// request as too long ends the turn after three of them, each sent to the
-// conversation's model and then the fallback. A refusal for another reason
-// is not retried smaller.
+// request as too long ends the turn after the refused request and three of
+// them smaller. Only the Gateway route sends a failed summary to a fallback
+// model family, so on a configured connection each request goes to the
+// conversation's model alone. A refusal for another reason is not retried
+// smaller: it ends the turn on its one request.
 const boundCases: [string, object, number][] = [
-  ["too long every time", tooLongRefusals["openai/gpt-6.1-sol"], 8],
-  ["refused for another reason", { type: "invalid_request_error", message: "invalid tool schema" }, 2],
+  ["too long every time", tooLongRefusals["openai/gpt-6.1-sol"], 4],
+  ["refused for another reason", { type: "invalid_request_error", message: "invalid tool schema" }, 1],
 ];
-for (const [label, refusal, requests] of boundCases) test(`a compaction request ${label} ends the turn after ${requests} requests`, async () => {
+for (const [label, refusal, requests] of boundCases) test(`a compaction request ${label} ends the turn after ${requests} ${requests === 1 ? "request" : "requests"}`, async () => {
   const content = "x".repeat(1_000_000);
   const summaries: number[] = [];
   let agentRequests = 0;
@@ -393,14 +427,19 @@ for (const [label, refusal, requests] of boundCases) test(`a compaction request 
 // summary, and on the Gateway after a request that showed a retry
 // (tests/tla/compaction/CompactionCancel.tla NothingSentAfterCancel and
 // RecoveryNeverFailsOnCancel).
-// `cutReply`: the first attempt writes part of its reply and loses its
-// connection, in place of a 503; the turn keeps that text when it ends.
-type FollowUpCancelCase = { label: string; provider: "custom" | "gateway"; retried: boolean; prompt: string; window?: number; cutReply?: string };
+//
+// The Gateway route also had a case whose first attempt wrote part of its
+// reply and was cut off, in place of a 503, with no chat-shape equivalent:
+// the gateway parser read a stream that ended before its finish as an
+// interrupted completion and sent the request again, while a configured
+// connection fails the turn on it without resending
+// (`configured-providers.test.ts` "a stream that ends before finish_reason"),
+// so the turn never reaches the follow-up this case cancels.
+type FollowUpCancelCase = { label: string; provider: "custom" | "gateway"; retried: boolean; prompt: string; window?: number };
 const followUpCancelCases: FollowUpCancelCase[] = [
   { label: "on a custom connection", provider: "custom", retried: false, prompt: "CANCEL_IN_FOLLOW_UP go on." },
   { label: "on a custom connection whose request would not fit after the summary", provider: "custom", retried: false, prompt: "CANCEL_IN_FOLLOW_UP " + "z".repeat(70_000), window: 16_000 },
   { label: "on the Gateway after the request showed a retry", provider: "gateway", retried: true, prompt: "CANCEL_IN_FOLLOW_UP go on." },
-  { label: "on the Gateway after an attempt wrote part of its reply and was cut off", provider: "gateway", retried: true, prompt: "CANCEL_IN_FOLLOW_UP go on.", cutReply: "PARTIAL_BEFORE_THE_CUT" },
 ];
 for (const testCase of followUpCancelCases) test(`a cancel during the compaction's follow-up ends the turn as interrupted with nothing sent ${testCase.label}`, async () => {
   const longReply = "alpha beta gamma ".repeat(14_000);
@@ -433,7 +472,6 @@ for (const testCase of followUpCancelCases) test(`a cancel during the compaction
     // The request fails once, which shows its retry, and is then refused
     // for its size, so the compaction follows them.
     seen.beforeNotes += 1;
-    if (seen.beforeNotes === 1 && testCase.cutReply) return fakeGatewaySse([{ type: "text-delta", id: "cut_1", delta: testCase.cutReply }]);
     if (seen.beforeNotes === 1) return new Response(JSON.stringify({ error: { message: "upstream unavailable" } }), { status: 503, headers: { "content-type": "application/json", "retry-after": "0" } });
     return Response.json({ error: { type: "invalid_request_error", code: "context_length_exceeded", message: "maximum context length exceeded" } }, { status: 400 });
   };
@@ -459,14 +497,13 @@ for (const testCase of followUpCancelCases) test(`a cancel during the compaction
     mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
     const model = "fixture/compaction";
     writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({ model }), { mode: 0o600 });
-    const gateway = startDynamicFakeGateway((body: string) => reply(body), { models: [{ id: model, type: "language", tags: ["tool-use"], context_window: 200_000, max_tokens: 8192 }] });
+    const gateway = startFxDynamicGateway((body: string) => reply(body), { models: [{ id: model, type: "language", tags: ["tool-use"], context_window: 200_000, max_tokens: 8192 }] });
+    await connectGateway(home, gateway, model);
     close = () => { gateway.stop(); rmSync(root, { recursive: true, force: true }); };
     env = {
       PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
-      AI_GATEWAY_API_KEY: "synthetic-follow-up-cancel", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
+      JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
       JUNKET_SOUND: "0", JUNKET_MODEL: model,
-      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-      JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
     };
   }
   const cwd = join(home, "workspace");
@@ -505,8 +542,6 @@ for (const testCase of followUpCancelCases) test(`a cancel during the compaction
     const statuses = turnLines.filter((line) => line.kind === "item" && line.type === "model_recovery").map((line) => line.data?.state);
     if (testCase.retried) expect(statuses.length).toBeGreaterThan(0);
     expect(statuses).not.toContain("failed");
-    // The text the cut attempt wrote is saved with the turn.
-    if (testCase.cutReply) expect(turnLines.some((line) => line.kind === "item" && line.type !== "model_call" && JSON.stringify(line).includes(testCase.cutReply!))).toBe(true);
   } finally {
     close();
   }
@@ -518,8 +553,8 @@ for (const testCase of followUpCancelCases) test(`a cancel during the compaction
 type Heading = { turn: number; tool: number };
 const followUpAsk = "Your notes on the turns above left some out.";
 
-function lastUserText(request: { prompt?: { role: string; content: unknown }[] }): string {
-  const user = (request.prompt ?? []).findLast((message) => message.role === "user");
+function lastUserText(request: any): string {
+  const user = requestMessages(request).findLast((message: { role: string }) => message.role === "user");
   if (!user) return "";
   if (typeof user.content === "string") return user.content;
   return (user.content as { text?: string }[]).map((part) => part.text ?? "").join("");
@@ -537,20 +572,19 @@ function turnNotes(headings: Heading[], work: string): string {
 // A session in a fresh profile whose Gateway answers with `reply`. `ask`
 // runs one `junket ask` in it; `done` stops the Gateway, and keeps the folder
 // when the test failed.
-function followUpSession(label: string, reply: (request: any) => Response) {
+async function followUpSession(label: string, reply: (request: any) => Response) {
   const root = mkdtempSync(join(tmpdir(), `fx-follow-up-${label}-`)), home = join(root, "home"), cwd = join(root, "workspace");
   mkdirSync(join(home, ".junket"), { recursive: true, mode: 0o700 });
   mkdirSync(cwd, { mode: 0o700 });
   writeFileSync(join(cwd, "note.txt"), "a short note\n");
   const model = "fixture/compaction";
   writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({ model }), { mode: 0o600 });
-  const gateway = startDynamicFakeGateway((body: string) => reply(JSON.parse(body)), { models: [{ id: model, type: "language", tags: ["tool-use"], context_window: 128000, max_tokens: 8192 }] });
+  const gateway = startFxDynamicGateway((body: string) => reply(JSON.parse(body)), { models: [{ id: model, type: "language", tags: ["tool-use"], context_window: 128000, max_tokens: 8192 }] });
+  await connectGateway(home, gateway, model);
   const env = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
-    AI_GATEWAY_API_KEY: "synthetic-follow-up", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
+    JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
     JUNKET_SOUND: "0", JUNKET_MODEL: model,
-    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
   let asks = 0;
   async function ask(args: string[], prompt: string): Promise<{ session_id: string; output: string }> {
@@ -580,7 +614,7 @@ test("a follow-up for a turn a folding compaction's notes skipped leaves out the
   let reads = 0, compactions = 0, followUp = "";
   let skipped: Heading = { turn: 0, tool: 0 };
   const longReply = (tag: string) => Array.from({ length: 1200 }, (_, n) => `${tag} line ${n}: earlier work kept only by the summary.\n`).join("");
-  const session = followUpSession("fold", (request) => {
+  const session = await followUpSession("fold", (request) => {
     const text = lastUserText(request);
     if (text.includes(followUpAsk)) {
       followUp = text;
@@ -595,7 +629,7 @@ test("a follow-up for a turn a folding compaction's notes skipped leaves out the
       skipped = asked[Math.floor(asked.length / 2)]!;
       return fakeGatewayFinalText(`${turnNotes(asked.filter((heading) => heading !== skipped), "Read the note.")}\n\nFacts:\nF1 (T${asked[0]!.tool}): the second wave read the note\n\nEarlier:\nFOLDED_SUMMARY`);
     }
-    if (request.prompt.at(-1)?.role === "tool") return finalTextWithoutUsage(longReply(`TURN_${reads}`));
+    if (requestMessages(request).at(-1)?.role === "tool") return finalTextWithoutUsage(longReply(`TURN_${reads}`));
     reads += 1;
     return fakeGatewayToolCall(`read_${reads}`, "read_file", { path: "note.txt" });
   });
@@ -624,7 +658,7 @@ test("a follow-up over its room keeps the ID and both ends of a long entry the f
   let reads = 0, refused = false, followUp = "", phase: "seed" | "turn" = "seed";
   let skipped: Heading = { turn: 0, tool: 0 };
   const fact = `F1 (T1): CRITICAL_START ${"detail ".repeat(3_500)}CRITICAL_END`;
-  const session = followUpSession("clip", (request) => {
+  const session = await followUpSession("clip", (request) => {
     const text = lastUserText(request);
     if (text.includes(followUpAsk)) {
       followUp = text;
@@ -640,7 +674,7 @@ test("a follow-up over its room keeps the ID and both ends of a long entry the f
       refused = true;
       return Response.json({ error: { type: "invalid_request_error", code: "context_length_exceeded", message: "maximum context length exceeded" } }, { status: 400 });
     }
-    if (request.prompt.at(-1)?.role === "tool") return finalTextWithoutUsage(`Read it. ${"reply ".repeat(200)}`);
+    if (requestMessages(request).at(-1)?.role === "tool") return finalTextWithoutUsage(`Read it. ${"reply ".repeat(200)}`);
     reads += 1;
     return fakeGatewayToolCall(`read_${reads}`, "read_file", { path: "note.txt" });
   });
@@ -674,9 +708,9 @@ async function compactedRuleAfterAnswers(answers: string, quoted: string): Promi
   const model = "fixture/compaction";
   writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({ model }), { mode: 0o600 });
   let phase = "seed", seedCalls = 0, summaryCalls = 0;
-  const gateway = startDynamicFakeGateway((body: string) => {
+  const gateway = startFxDynamicGateway((body: string) => {
     const request = JSON.parse(body);
-    if (request.tools?.length === 0 && request.toolChoice?.type === "none") {
+    if (isSummaryRequest(request)) {
       summaryCalls++;
       return fakeGatewayFinalText(`Turn 1\nIn between: asked a question.\nT1: asked whether to ship\n\nRules:\n- R1 (T1): "${quoted}"`);
     }
@@ -690,12 +724,11 @@ async function compactedRuleAfterAnswers(answers: string, quoted: string): Promi
     // A reply large enough that the resume compacts the turn.
     return finalTextWithoutUsage(BIG_REPLY);
   }, { models: [{ id: model, type: "language", tags: ["tool-use"], context_window: 128000, max_tokens: 8192 }] });
+  await connectGateway(home, gateway, model);
   const env = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
-    AI_GATEWAY_API_KEY: "synthetic-compaction-policy", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
+    JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
     JUNKET_SOUND: "0", JUNKET_MODEL: model,
-    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
   async function ask(args: string[], label: string, prompt?: string) {
     const stdout = join(root, `${label}.stdout`), stderr = join(root, `${label}.stderr`);
