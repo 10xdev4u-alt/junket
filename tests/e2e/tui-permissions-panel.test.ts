@@ -1,3 +1,4 @@
+// e2e-matrix
 // `/permissions` opens a read-only panel in the footer, like `/status`, and
 // writes nothing to the transcript: the mode, the configured rules, the
 // session grants, the open saved session's remembered rules, and how to

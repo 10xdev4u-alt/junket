@@ -9,7 +9,8 @@ import { join } from "node:path";
 import { cleanupIsolatedTestHome, createIsolatedTestHome, JUNKET_BIN, runTeardown, runTeardownSync } from "../evals/eval-helpers";
 import { infoPanel, panelReports, showsPanel, type InfoPanel, type PanelReport, type PanelTitle } from "./info-panel";
 import { parseCompleteJsonlLines } from "./saved-sessions";
-import { FAKE_GATEWAY_MODEL, fakeGatewayFinalText, heldFakeGatewayFinalText, shellQuote, startDynamicFakeGateway, TmuxSession } from "./tmux-helpers";
+import { configureFakeGatewayConnection, startFxDynamicGateway } from "./fixtures/configured-connection";
+import { FAKE_GATEWAY_MODEL, fakeGatewayFinalText, heldFakeGatewayFinalText, shellQuote, TmuxSession } from "./tmux-helpers";
 
 const TIMEOUT = 30_000;
 
@@ -27,7 +28,7 @@ export class Profile {
   readonly home: string;
   readonly workspace: string;
   readonly wiring: string;
-  readonly gateway: ReturnType<typeof startDynamicFakeGateway>;
+  readonly gateway: ReturnType<typeof startFxDynamicGateway>;
   private readonly answers = new Map<string, string>();
   private readonly held = new Map<string, Held>();
   private readonly scripted = new Map<string, Reply[]>();
@@ -36,14 +37,14 @@ export class Profile {
 
   constructor(label: string, readonly bin: string = JUNKET_BIN) {
     this.root = realpathSync(createIsolatedTestHome());
-    let gateway: ReturnType<typeof startDynamicFakeGateway> | undefined;
+    let gateway: ReturnType<typeof startFxDynamicGateway> | undefined;
     try {
       this.home = join(this.root, "home");
       this.workspace = join(this.root, `workspace-${label}`);
       this.wiring = join(this.root, "wiring.log");
       mkdirSync(join(this.home, ".junket"), { recursive: true, mode: 0o700 });
       mkdirSync(this.workspace);
-      gateway = startDynamicFakeGateway((body) => {
+      gateway = startFxDynamicGateway((body) => {
         const prompt = [...this.answers.keys(), ...this.held.keys(), ...this.scripted.keys()]
           .map((text) => [text, body.lastIndexOf(text)] as const)
           .filter(([, at]) => at >= 0)
@@ -115,6 +116,9 @@ export class Profile {
 
   async launch(options: { args?: string[]; width?: number; height?: number; env?: Record<string, string> } = {}): Promise<Shell> {
     const n = this.shells.length + 1;
+    // A configured connection, because the built-in gateway route is
+    // host-only (D-20). A test that wrote its own providers keeps them.
+    await configureFakeGatewayConnection(join(this.home, ".junket"), this.gateway.baseUrl, FAKE_GATEWAY_MODEL);
     const shell = new Shell(this, n, await TmuxSession.create({
       cmd: [this.bin, ...(options.args ?? [])].map(shellQuote).join(" "),
       cwd: this.workspace,
@@ -133,12 +137,7 @@ export class Profile {
   env(tape: string): Record<string, string | undefined> {
     return {
       HOME: this.home,
-      AI_GATEWAY_API_KEY: "status-session-fixture",
       VERCEL_OIDC_TOKEN: undefined,
-      JUNKET_GATEWAY_BASE_URL: this.gateway.baseUrl,
-      JUNKET_GATEWAY_CHAT_URL: this.gateway.chatUrl,
-      JUNKET_TEST_GATEWAY_CHAT_URL: this.gateway.chatUrl,
-      JUNKET_TEST_GATEWAY_MODELS_URL: `${this.gateway.baseUrl}/coding-agent/v1/models`,
       JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       JUNKET_PERMISSION_MODE: "full-access",
       JUNKET_SOUND: "0",
