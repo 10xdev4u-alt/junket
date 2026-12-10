@@ -1,3 +1,4 @@
+// e2e-matrix
 import { describe, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import { spawn as nodeSpawn, type ChildProcess } from "node:child_process";
@@ -15,7 +16,8 @@ import { basename, dirname, join } from "node:path";
 import { JUNKET_BIN, fxChildEnv, runFx } from "../evals/eval-helpers";
 import { LineQueue } from "./line-queue";
 import { savedText } from "./saved-sessions";
-import { fakeGatewayTitleDefault, TITLE_GENERATION_MARKER } from "./tmux-helpers";
+import { configureFakeGatewayConnection, startFxGateway } from "./fixtures/configured-connection";
+import { fakeGatewayFinalText, fakeGatewaySse, type FakeGatewayResponse } from "./tmux-helpers";
 
 const TIMEOUT = 20_000;
 const FETCH_URL = "https://example.com/docs";
@@ -34,16 +36,8 @@ type GatewayRequest = {
 
 type PermissionAction = "allow" | "deny" | null;
 
-function sse(events: object[], done = true) {
-  return new Response(
-    events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("") +
-      (done ? "data: [DONE]\n\n" : ""),
-    { headers: { "content-type": "text/event-stream" } },
-  );
-}
-
 function outerToolCalls(calls: Array<{ id: string; name: string; input: object }>) {
-  return sse([
+  return fakeGatewaySse([
     ...calls.map((call) => ({
       type: "tool-call",
       toolCallId: call.id,
@@ -61,55 +55,11 @@ function outerWebFetchCall(input: object = { url: FETCH_URL }) {
   return outerToolCalls([{ id: "fetch_outer_1", name: "web_fetch", input }]);
 }
 
-function outerText(text: string) {
-  return sse([
-    { type: "text-delta", id: "answer_1", delta: text },
-    {
-      type: "finish",
-      finishReason: { unified: "stop", raw: "stop" },
-      usage: {
-        inputTokens: { total: 11 },
-        outputTokens: { total: 13 },
-      },
-    },
-  ]);
-}
-
 function startFakeGateway(
-  responses: Response[] = [outerText("schema advertised")],
+  responses: FakeGatewayResponse[] = [fakeGatewayFinalText("schema advertised")],
   model = OUTER_MODEL,
 ) {
-  const requests: GatewayRequest[] = [];
-  const server = Bun.serve({
-    port: 0,
-    async fetch(req) {
-      const url = new URL(req.url);
-      if (url.pathname === "/coding-agent/v1/models") {
-        return Response.json({
-          data: PROVIDER_MODELS.map((id) => ({
-            id,
-            type: "language",
-            tags: ["tool-use"],
-          })),
-        });
-      }
-      if (req.method !== "POST") return new Response("not found", { status: 404 });
-      const body = await req.text();
-      if (body.includes(TITLE_GENERATION_MARKER)) return fakeGatewayTitleDefault();
-      requests.push({ body, headers: req.headers });
-      return responses.shift() ?? new Response("unexpected request", { status: 500 });
-    },
-  });
-
-  return {
-    chatUrl: `http://127.0.0.1:${server.port}/v4/ai/language-model`,
-    baseUrl: `http://127.0.0.1:${server.port}`,
-    model,
-    requests,
-    stop() {
-      server.stop(true);
-    },
-  };
+  return startFxGateway(responses, { models: [{ id: model, type: "language", tags: ["tool-use"] }] });
 }
 
 function createIsolatedRoot(args: {
@@ -131,17 +81,15 @@ function createIsolatedRoot(args: {
   return { root, home, workspace: realpathSync(workspace) };
 }
 
-function fakeGatewayEnv(
+async function fakeGatewayEnv(
   root: ReturnType<typeof createIsolatedRoot>,
   gateway: ReturnType<typeof startFakeGateway>,
   extra: Record<string, string | undefined> = {},
 ) {
+  await configureFakeGatewayConnection(join(root.home, ".junket"), gateway.baseUrl, gateway.model);
   return {
     HOME: root.home,
-    AI_GATEWAY_API_KEY: "fake-web-fetch-key",
     VERCEL_OIDC_TOKEN: undefined,
-    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
     JUNKET_MODEL: gateway.model,
     ...extra,
   };
@@ -171,31 +119,32 @@ function requestJson(request: GatewayRequest) {
   return JSON.parse(request.body) as {
     tools: Array<{
       type: string;
-      name: string;
-      description: string;
-      inputSchema: {
-        type: string;
-        properties: Record<string, { type: string; description?: string }>;
-        required?: string[];
-        additionalProperties?: boolean;
+      function: {
+        name: string;
+        description: string;
+        parameters: {
+          type: string;
+          properties: Record<string, { type: string; description?: string }>;
+          required?: string[];
+          additionalProperties?: boolean;
+        };
       };
     }>;
   };
 }
 
-function toolSchema(body: ReturnType<typeof requestJson>, name: string) {
-  return body.tools.find((tool) => tool.name === name);
+function toolSchema(request: GatewayRequest, name: string) {
+  return requestJson(request).tools.find((tool) => tool.function.name === name);
 }
 
 function expectWebFetchSchema(request: GatewayRequest) {
-  const schema = toolSchema(requestJson(request), "web_fetch");
+  const schema = toolSchema(request, "web_fetch")?.function;
   expect(schema).toBeDefined();
-  expect(schema?.type).toBe("function");
-  expect(schema?.inputSchema.type).toBe("object");
-  expect(schema?.inputSchema.properties.url.type).toBe("string");
-  expect(schema?.inputSchema.properties.prompt).toBeUndefined();
-  expect(schema?.inputSchema.required).toEqual(["url"]);
-  expect(schema?.inputSchema.additionalProperties).toBe(false);
+  expect(schema?.parameters.type).toBe("object");
+  expect(schema?.parameters.properties.url.type).toBe("string");
+  expect(schema?.parameters.properties.prompt).toBeUndefined();
+  expect(schema?.parameters.required).toEqual(["url"]);
+  expect(schema?.parameters.additionalProperties).toBe(false);
 }
 
 function expectNoFetchProgress(text: string) {
@@ -342,22 +291,20 @@ describe("web_fetch Gateway fixture", () => {
     async () => {
       for (const model of PROVIDER_MODELS) {
         const root = createIsolatedRoot();
-        const gateway = startFakeGateway([outerText(`schema ok for ${model}`)], model);
+        const gateway = startFakeGateway([fakeGatewayFinalText(`schema ok for ${model}`)], model);
         try {
           const result = await runFx(
             ["ask", "--auto", "--json", "--no-save", "Say schema ok."],
             {
               cwd: root.workspace,
-              env: fakeGatewayEnv(root, gateway),
+              env: await fakeGatewayEnv(root, gateway),
               timeoutMs: TIMEOUT,
             },
           );
 
           parseFxJson(result);
           expect(gateway.requests).toHaveLength(1);
-          expect(gateway.requests[0].headers.get("ai-language-model-id")).toBe(model);
-          expectWebFetchSchema(gateway.requests[0]);
-          expect(gateway.requests[0].body).toContain("gateway.exa_search");
+          expectWebFetchSchema(gateway.requests[0]!);
         } finally {
           gateway.stop();
           rmSync(root.root, { recursive: true, force: true });
@@ -375,14 +322,14 @@ describe("web_fetch Gateway fixture", () => {
         outerWebFetchCall({
           url: "https://user:pass@example.com/docs",
         }),
-        outerText("validation failure handled"),
+        fakeGatewayFinalText("validation failure handled"),
       ]);
       try {
         const result = await runFx(
           ["ask", "--auto", "--json", "Issue invalid credentialed web_fetch."],
           {
             cwd: root.workspace,
-            env: fakeGatewayEnv(root, gateway),
+            env: await fakeGatewayEnv(root, gateway),
             timeoutMs: TIMEOUT,
           },
         );
@@ -393,7 +340,7 @@ describe("web_fetch Gateway fixture", () => {
           status: "error",
         });
         expect(gateway.requests).toHaveLength(2);
-        expect(gateway.requests[1].body).toContain("credential-bearing URLs");
+        expect(gateway.requests[1]!.body).toContain("credential-bearing URLs");
         expectNoFetchProgress(result.stderr);
 
         const sessionEvents = savedText(root.home, json.session_id);
@@ -414,14 +361,14 @@ describe("web_fetch Gateway fixture", () => {
       const root = createIsolatedRoot();
       const gateway = startFakeGateway([
         outerWebFetchCall({ url: FETCH_URL, prompt: "legacy" }),
-        outerText("validation failure handled"),
+        fakeGatewayFinalText("validation failure handled"),
       ]);
       try {
         const result = await runFx(
           ["ask", "--auto", "--json", "--no-save", "Issue malformed web_fetch."],
           {
             cwd: root.workspace,
-            env: fakeGatewayEnv(root, gateway),
+            env: await fakeGatewayEnv(root, gateway),
             timeoutMs: TIMEOUT,
           },
         );
@@ -429,9 +376,9 @@ describe("web_fetch Gateway fixture", () => {
         const json = parseFxJson(result);
         expect(json.tool_calls).toContainEqual({ name: "web_fetch", status: "error" });
         expect(gateway.requests).toHaveLength(2);
-        expect(gateway.requests[1].body).toContain("web_fetch field");
-        expect(gateway.requests[1].body).toContain("prompt");
-        expect(gateway.requests[1].body).not.toContain("permission_required");
+        expect(gateway.requests[1]!.body).toContain("web_fetch field");
+        expect(gateway.requests[1]!.body).toContain("prompt");
+        expect(gateway.requests[1]!.body).not.toContain("permission_required");
         expectNoFetchProgress(result.stderr);
       } finally {
         gateway.stop();
@@ -447,23 +394,23 @@ describe("web_fetch Gateway fixture", () => {
       const root = createIsolatedRoot();
       const gateway = startFakeGateway([
         outerWebFetchCall({ url: FETCH_URL, prompt: "legacy" }),
-        outerText("direct validation handled"),
+        fakeGatewayFinalText("direct validation handled"),
       ]);
       try {
         const result = await runFx(
           ["ask", "--auto", "Issue malformed web_fetch."],
           {
             cwd: root.workspace,
-            env: fakeGatewayEnv(root, gateway),
+            env: await fakeGatewayEnv(root, gateway),
             timeoutMs: TIMEOUT,
           },
         );
 
         expect(result.code).toBe(0);
         expect(gateway.requests).toHaveLength(2);
-        expect(gateway.requests[1].body).toContain("web_fetch field");
-        expect(gateway.requests[1].body).toContain("prompt");
-        expect(gateway.requests[1].body).not.toContain("permission_required");
+        expect(gateway.requests[1]!.body).toContain("web_fetch field");
+        expect(gateway.requests[1]!.body).toContain("prompt");
+        expect(gateway.requests[1]!.body).not.toContain("permission_required");
         expectNoFetchProgress(result.stderr);
       } finally {
         gateway.stop();
@@ -479,14 +426,14 @@ describe("web_fetch Gateway fixture", () => {
       const root = createIsolatedRoot({ webFetchPermission: "deny" });
       const gateway = startFakeGateway([
         outerWebFetchCall({ url: " https://example.com/x " }),
-        outerText("padded fetch denial handled"),
+        fakeGatewayFinalText("padded fetch denial handled"),
       ]);
       try {
         const result = await runFx(
           ["ask", "--auto", "--json", "--no-save", "Fetch the padded URL."],
           {
             cwd: root.workspace,
-            env: fakeGatewayEnv(root, gateway),
+            env: await fakeGatewayEnv(root, gateway),
             timeoutMs: TIMEOUT,
           },
         );
@@ -494,9 +441,9 @@ describe("web_fetch Gateway fixture", () => {
         const json = parseFxJson(result);
         expect(json.output).toContain("padded fetch denial handled");
         expect(gateway.requests).toHaveLength(2);
-        expect(gateway.requests[1].body).toContain("fetch_outer_1");
-        expect(gateway.requests[1].body).toContain("policy_denied");
-        expect(gateway.requests[1].body).not.toContain("The tool arguments are not valid");
+        expect(gateway.requests[1]!.body).toContain("fetch_outer_1");
+        expect(gateway.requests[1]!.body).toContain("policy_denied");
+        expect(gateway.requests[1]!.body).not.toContain("The tool arguments are not valid");
         expectNoFetchProgress(result.stderr);
       } finally {
         gateway.stop();
@@ -516,24 +463,24 @@ describe("web_fetch Gateway fixture", () => {
           { id: "fetch_outer_1", name: "web_fetch", input: { url: "https://example.com/docs", prompt: "legacy" } },
           { id: "read_outer_1", name: "read_file", input: { path: "fixture.txt" } },
         ]),
-        outerText("parallel invalid handled"),
+        fakeGatewayFinalText("parallel invalid handled"),
       ]);
       try {
         const result = await runFx(
           ["ask", "--auto", "--json", "--no-save", "Issue malformed web_fetch and a sibling read."],
           {
             cwd: root.workspace,
-            env: fakeGatewayEnv(root, gateway),
+            env: await fakeGatewayEnv(root, gateway),
             timeoutMs: TIMEOUT,
           },
         );
 
         parseFxJson(result);
         expect(gateway.requests).toHaveLength(2);
-        expect(gateway.requests[1].body).toContain("web_fetch field");
-        expect(gateway.requests[1].body).toContain("prompt");
-        expect(gateway.requests[1].body).toContain("not allowed");
-        expect(gateway.requests[1].body).toContain("parallel sibling read");
+        expect(gateway.requests[1]!.body).toContain("web_fetch field");
+        expect(gateway.requests[1]!.body).toContain("prompt");
+        expect(gateway.requests[1]!.body).toContain("not allowed");
+        expect(gateway.requests[1]!.body).toContain("parallel sibling read");
         expectNoFetchProgress(result.stderr);
       } finally {
         gateway.stop();
@@ -560,14 +507,14 @@ describe("web_fetch Gateway fixture", () => {
           { id: "read_outer_2", ...repeatedRead },
           { id: "read_outer_3", ...repeatedRead },
         ]),
-        outerText("parallel fallback handled"),
+        fakeGatewayFinalText("parallel fallback handled"),
       ]);
       try {
         const result = await runFx(
           ["ask", "--auto", "--json", "--no-save", "Issue invalid fetch and repeated reads."],
           {
             cwd: root.workspace,
-            env: fakeGatewayEnv(root, gateway),
+            env: await fakeGatewayEnv(root, gateway),
             timeoutMs: TIMEOUT,
           },
         );
@@ -601,9 +548,9 @@ describe("web_fetch Gateway fixture", () => {
           { id: "read_outer_2", ...repeatedRead },
           { id: "read_outer_3", ...repeatedRead },
         ]),
-        outerText("parallel fallback handled"),
+        fakeGatewayFinalText("parallel fallback handled"),
       ]);
-      const client = AcpClient.create(root.workspace, fakeGatewayEnv(root, gateway));
+      const client = AcpClient.create(root.workspace, await fakeGatewayEnv(root, gateway));
       try {
         await startAcpCodeSession(client);
         const messages = await runAcpPrompt(
@@ -629,7 +576,7 @@ describe("web_fetch Gateway fixture", () => {
             url: "https://example.com/docs",
             prompt: "legacy",
           },
-          _meta: { junket: { toolCall: { internal: false } } },
+          _meta: { fx: { toolCall: { internal: false } } },
         });
       } finally {
         await client.close();
@@ -646,16 +593,16 @@ describe("web_fetch Gateway fixture", () => {
       const root = createIsolatedRoot({ webFetchPermission: "deny" });
       const gateway = startFakeGateway([
         outerWebFetchCall(),
-        outerText("ACP fetch denial handled"),
+        fakeGatewayFinalText("ACP fetch denial handled"),
       ]);
-      const client = AcpClient.create(root.workspace, fakeGatewayEnv(root, gateway));
+      const client = AcpClient.create(root.workspace, await fakeGatewayEnv(root, gateway));
       try {
         await startAcpCodeSession(client);
         const messages = await runAcpPrompt(client, "Issue denied web_fetch.");
         const updates = JSON.stringify(messages);
 
         expect(gateway.requests).toHaveLength(2);
-        expect(gateway.requests[1].body).toContain("policy_denied");
+        expect(gateway.requests[1]!.body).toContain("policy_denied");
         expect(updates).not.toContain("Fetching ");
         expect(updates).not.toContain("Converting ");
         expect(updates).not.toContain("Extracting ");
@@ -678,16 +625,16 @@ describe("web_fetch Gateway fixture", () => {
         const root = createIsolatedRoot({ permission });
         const gateway = startFakeGateway([
           outerWebFetchCall(),
-          outerText("ACP fetch denial handled"),
+          fakeGatewayFinalText("ACP fetch denial handled"),
         ]);
-        const client = AcpClient.create(root.workspace, fakeGatewayEnv(root, gateway));
+        const client = AcpClient.create(root.workspace, await fakeGatewayEnv(root, gateway));
         try {
           await startAcpCodeSession(client);
           const messages = await runAcpPrompt(client, "Issue denied web_fetch.");
           const updates = JSON.stringify(messages);
 
           expect(gateway.requests).toHaveLength(2);
-          expect(gateway.requests[1].body).toContain("policy_denied");
+          expect(gateway.requests[1]!.body).toContain("policy_denied");
           expect(updates).not.toContain("Fetching ");
           expect(updates).not.toContain("Converting ");
           expect(updates).not.toContain("Extracting ");
@@ -708,14 +655,15 @@ describe("web_fetch Gateway fixture", () => {
       const boundary = createDnsBoundary(root.root);
       const gateway = startFakeGateway([
         outerWebFetchCall(),
-        outerText("unexpected completion after SIGINT"),
+        fakeGatewayFinalText("unexpected completion after SIGINT"),
       ]);
       const env = Object.fromEntries(
-        Object.entries(fxChildEnv(fakeGatewayEnv(root, gateway, {
+        Object.entries(fxChildEnv({
+          ...(await fakeGatewayEnv(root, gateway)),
           JUNKET_SOUND: "0",
           JUNKET_DISABLE_KEYCHAIN: "1",
           ...boundary.env,
-        }))).filter((entry): entry is [string, string] => entry[1] !== undefined),
+        })).filter((entry): entry is [string, string] => entry[1] !== undefined),
       );
       const proc = Bun.spawn([JUNKET_BIN, "ask", "--auto", "--json", "--no-save", "Fetch docs."], {
         cwd: root.workspace,
@@ -760,10 +708,10 @@ describe("web_fetch Gateway fixture", () => {
       const boundary = createDnsBoundary(root.root);
       const gateway = startFakeGateway([
         outerWebFetchCall(),
-        outerText("unexpected completion after session/cancel"),
+        fakeGatewayFinalText("unexpected completion after session/cancel"),
       ]);
       const client = AcpClient.create(root.workspace, {
-        ...fakeGatewayEnv(root, gateway),
+        ...(await fakeGatewayEnv(root, gateway)),
         ...boundary.env,
       });
       try {
@@ -807,10 +755,10 @@ describe("web_fetch Gateway fixture", () => {
       const boundary = createDnsBoundary(root.root);
       const gateway = startFakeGateway([
         outerWebFetchCall(),
-        outerText("unexpected completion after EOF"),
+        fakeGatewayFinalText("unexpected completion after EOF"),
       ]);
       const client = AcpClient.create(root.workspace, {
-        ...fakeGatewayEnv(root, gateway),
+        ...(await fakeGatewayEnv(root, gateway)),
         ...boundary.env,
       });
       try {
