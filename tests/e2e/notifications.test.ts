@@ -16,11 +16,11 @@ import {
   FAKE_GATEWAY_MODEL,
   fakeGatewayFinalText,
   fakeShellRun,
-  startFakeGateway,
   TmuxSession,
   tmuxAvailable,
   shellQuote,
 } from "./tmux-helpers";
+import { configureFakeGatewayConnection, startFxGateway } from "./fixtures/configured-connection";
 
 const TIMEOUT = 30_000;
 const COMMAND_APPROVAL_PROMPT = "Would you like to run the following command?";
@@ -48,17 +48,19 @@ function createNotificationRoot(
   return { root, home, workspace: realpathSync(workspace) };
 }
 
-function notificationEnv(
+async function startGateway(
   home: string,
-  gateway: ReturnType<typeof startFakeGateway>,
-  tracePath: string,
-) {
+  responses: Parameters<typeof startFxGateway>[0],
+): Promise<ReturnType<typeof startFxGateway>> {
+  const gateway = startFxGateway(responses);
+  await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
+  return gateway;
+}
+
+function notificationEnv(home: string, tracePath: string) {
   return {
     HOME: home,
-    AI_GATEWAY_API_KEY: "fake-notification-key",
     VERCEL_OIDC_TOKEN: undefined,
-    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
     JUNKET_MODEL: FAKE_GATEWAY_MODEL,
     // Sound behavior under test: skip the harness-wide JUNKET_SOUND=0 default so
     // the fixture settings and platform default stay authoritative.
@@ -117,7 +119,7 @@ test.skipIf(!tmuxAvailable())(
       turn_end: false,
       attention_required: false,
     });
-    const gateway = startFakeGateway([
+    const gateway = await startGateway(fixture.home, [
       fakeGatewayFinalText("NOTIFICATION_COMMAND_COMPLETE"),
     ]);
     const tracePath = join(fixture.root, "trace.log");
@@ -129,7 +131,7 @@ test.skipIf(!tmuxAvailable())(
       session = await TmuxSession.create({
         cmd: shellQuote(JUNKET_BIN),
         cwd: fixture.workspace,
-        env: notificationEnv(fixture.home, gateway, tracePath),
+        env: notificationEnv(fixture.home, tracePath),
         stderrPath,
       });
       await session.waitForComposer(TIMEOUT);
@@ -190,7 +192,7 @@ test.skipIf(!tmuxAvailable())(
   "notifications sound handler runs after a real interactive turn",
   async () => {
     const fixture = createNotificationRoot();
-    const gateway = startFakeGateway([
+    const gateway = await startGateway(fixture.home, [
       fakeGatewayFinalText("NOTIFICATION_TURN_COMPLETE"),
     ]);
     const tracePath = join(fixture.root, "trace.log");
@@ -201,7 +203,7 @@ test.skipIf(!tmuxAvailable())(
       session = await TmuxSession.create({
         cmd: shellQuote(JUNKET_BIN),
         cwd: fixture.workspace,
-        env: notificationEnv(fixture.home, gateway, tracePath),
+        env: notificationEnv(fixture.home, tracePath),
         stderrPath,
       });
       await session.waitForComposer(TIMEOUT);
@@ -228,7 +230,7 @@ test(
   "junket ask keeps redirected stdout JSON, stderr, and notifications silent when sound is enabled",
   async () => {
     const fixture = createNotificationRoot();
-    const gateway = startFakeGateway([
+    const gateway = await startGateway(fixture.home, [
       fakeGatewayFinalText("NOTIFICATION_ASK_COMPLETE"),
     ]);
     const tracePath = join(fixture.root, "trace.log");
@@ -238,7 +240,7 @@ test(
         {
           cwd: fixture.workspace,
           env: {
-            ...notificationEnv(fixture.home, gateway, tracePath),
+            ...notificationEnv(fixture.home, tracePath),
             JUNKET_TRACE_SCOPES: "hooks,notifications,agent",
           },
           timeoutMs: TIMEOUT,
@@ -267,7 +269,7 @@ test.skipIf(!tmuxAvailable())(
   async () => {
     const fixture = createNotificationRoot();
     const marker = join(fixture.workspace, "ask-permission-marker.txt");
-    const gateway = startFakeGateway([
+    const gateway = await startGateway(fixture.home, [
       fakeShellRun("ask_permission_1", "touch ask-permission-marker.txt", {
         timeout_ms: 600_000,
       }),
@@ -284,7 +286,7 @@ test.skipIf(!tmuxAvailable())(
         cmd: `/bin/sh -c ${shellQuote(script)}`,
         cwd: fixture.workspace,
         env: {
-          ...notificationEnv(fixture.home, gateway, tracePath),
+          ...notificationEnv(fixture.home, tracePath),
           JUNKET_TRACE_SCOPES: "hooks,notifications,agent",
         },
         remainOnExit: true,
@@ -324,7 +326,7 @@ test.skipIf(!tmuxAvailable())(
       attention_required: true,
     });
     const marker = join(fixture.workspace, "permission-marker.txt");
-    const gateway = startFakeGateway([
+    const gateway = await startGateway(fixture.home, [
       fakeShellRun("permission_1", "touch permission-marker.txt", {
         timeout_ms: 600_000,
       }),
@@ -340,7 +342,7 @@ test.skipIf(!tmuxAvailable())(
       session = await TmuxSession.create({
         cmd: shellQuote(JUNKET_BIN),
         cwd: fixture.workspace,
-        env: notificationEnv(fixture.home, gateway, tracePath),
+        env: notificationEnv(fixture.home, tracePath),
         stderrPath,
       });
       await session.waitForComposer(TIMEOUT);

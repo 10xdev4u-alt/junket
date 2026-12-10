@@ -143,6 +143,7 @@ jobs:
           - configured-providers.test.ts
           - context-limits-live.test.ts
           - file-tool-permissions.test.ts
+          - notifications.test.ts
           - oauth-keychain-migration.test.ts
           - poisoned-repository.test.ts
           - preloaded-libraries.test.ts
