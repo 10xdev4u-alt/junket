@@ -142,6 +142,7 @@ jobs:
           - config-persistence.test.ts
           - configured-providers.test.ts
           - context-limits-live.test.ts
+          - file-tool-permissions.test.ts
           - oauth-keychain-migration.test.ts
           - preloaded-libraries.test.ts
           - slack-install.test.ts
