@@ -131,13 +131,25 @@ jobs:
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      # A file joins this list only after it has been green here. The rest of
-      # the suite still configures the gateway provider that D-20 retired, so it
-      # fails on `main`; #87 ports it, one file per pull request.
+      # A file joins this list only after it has been green here. A dispatch of
+      # the whole suite found the files that need no port: they never name the
+      # gateway provider that D-20 retired, so they already pass on `main`. The
+      # rest still fails on it; #87 ports them, one file per pull request.
       matrix:
         file:
           - ci-shards.test.ts
           - cli.test.ts
+          - config-persistence.test.ts
+          - configured-providers.test.ts
+          - context-limits-live.test.ts
+          - oauth-keychain-migration.test.ts
+          - preloaded-libraries.test.ts
+          - slack-install.test.ts
+          - tui-agent.test.ts
+          - tui-custom-connection-errors.test.ts
+          - tui-input-line-delete.test.ts
+          - tui-keybindings.test.ts
+          - tui-mcp-http-many-servers.test.ts
           - tui-render-replay.test.ts
     steps:
       - uses: actions/checkout@v4
