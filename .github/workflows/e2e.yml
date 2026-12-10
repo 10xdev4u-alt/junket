@@ -151,6 +151,7 @@ jobs:
           - tui-input-line-delete.test.ts
           - tui-keybindings.test.ts
           - tui-mcp-http-many-servers.test.ts
+          - tui-native-clear-recovery.test.ts
           - tui-render-live-stress.test.ts
           - tui-render-replay.test.ts
           - web-fetch-live.test.ts

@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { JUNKET_BIN } from "../evals/eval-helpers";
-import { composerContains, FAKE_GATEWAY_MODEL, fakeGatewayFinalText, fakeShellRun, shellQuote, startFakeGateway, TmuxSession, tmuxAvailable } from "./tmux-helpers";
+import { composerContains, FAKE_GATEWAY_MODEL, fakeGatewayFinalText, fakeShellRun, shellQuote, TmuxSession, tmuxAvailable } from "./tmux-helpers";
+import { configureFakeGatewayConnection, startFxGateway } from "./fixtures/configured-connection";
 
 const tmuxTest = test.skipIf(!tmuxAvailable());
 const PASTE_START = ["1b", "5b", "32", "30", "30", "7e"] as const;
@@ -72,7 +73,7 @@ tmuxTest("direct native-clear recovery resets the view and replays the held draf
   await session.waitForPane((pane) => composerContains(pane, "abc"), 10_000);
   const history = await session.captureFullScrollback();
   expect(history).not.toContain(old_marker);
-  expect(history).toContain("𝒇x v");
+  expect(history).toContain("Junket v");
   expect(readFileSync(stderr_path, "utf8")).toBe("");
 }, 30_000);
 
@@ -83,10 +84,11 @@ tmuxTest("native-clear recovery after a tool call keeps junket running and the t
   const stderr_path = join(dir, "stderr.log");
   mkdirSync(join(dir, ".junket"), { recursive: true });
   writeFileSync(join(dir, ".junket", "settings.json"), JSON.stringify({ sandbox: "none" }));
-  const gateway = startFakeGateway([
+  const gateway = startFxGateway([
     fakeShellRun("native_clear_tool", "echo TOOL_BEFORE_CLEAR"),
     fakeGatewayFinalText("TOOL_TURN_DONE"),
   ]);
+  await configureFakeGatewayConnection(join(dir, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
 
   session = await TmuxSession.create({
     cwd: dir,
@@ -95,11 +97,8 @@ tmuxTest("native-clear recovery after a tool call keeps junket running and the t
     stderrPath: stderr_path,
     env: {
       HOME: dir,
-      AI_GATEWAY_API_KEY: "fake-native-clear-tool-key",
       VERCEL_OIDC_TOKEN: undefined,
       JUNKET_THEME: undefined,
-      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
       JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       JUNKET_PERMISSION_MODE: "yolo",
       TMUX: undefined,
@@ -120,7 +119,7 @@ tmuxTest("native-clear recovery after a tool call keeps junket running and the t
 
     const history = await session.captureFullScrollback();
     expect(history).not.toContain("TOOL_TURN_DONE");
-    expect(history).toContain("𝒇x v");
+    expect(history).toContain("Junket v");
 
     await session.sendKeys("C-o");
     await session.waitForText("echo TOOL_BEFORE_CLEAR", 10_000);
@@ -235,7 +234,8 @@ tmuxTest("typing inside the ctrl+o full transcript never starts the native-clear
   const stderr_path = join(dir, "stderr.log");
   mkdirSync(join(dir, ".junket"), { recursive: true });
   writeFileSync(join(dir, ".junket", "settings.json"), JSON.stringify({ sandbox: "none" }));
-  const gateway = startFakeGateway([fakeGatewayFinalText("ctrl-o probe target")]);
+  const gateway = startFxGateway([fakeGatewayFinalText("ctrl-o probe target")]);
+  await configureFakeGatewayConnection(join(dir, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
 
   session = await TmuxSession.create({
     width: 100,
@@ -243,11 +243,8 @@ tmuxTest("typing inside the ctrl+o full transcript never starts the native-clear
     stderrPath: stderr_path,
     env: {
       HOME: dir,
-      AI_GATEWAY_API_KEY: "fake-native-clear-key",
       VERCEL_OIDC_TOKEN: undefined,
       JUNKET_THEME: undefined,
-      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
       JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       TMUX: undefined,
       JUNKET_TRACE_LOG: trace_path,
