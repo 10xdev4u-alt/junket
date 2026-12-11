@@ -3690,12 +3690,12 @@ fn refusalRecent(refused_ms: ?i64, now_ms: i64) bool {
 fn describeFailure(why: []const u8) []const u8 {
     const known = [_]struct { []const u8, []const u8 }{
         .{ "no_shared_version", "it supports no MCP version junket speaks" },
-        .{ "rejected", "it refused fx's MCP version" },
+        .{ "rejected", "it refused junket's MCP version" },
         .{ "went_quiet", "it stopped answering while starting" },
         .{ "unsupported_version", "it answered with an MCP version junket doesn't support (junket speaks 2025-03-26 and newer)" },
-        .{ "initialize_failed", "it refused or never answered fx's initialize request" },
+        .{ "initialize_failed", "it refused or never answered junket's initialize request" },
         .{ "session", "its session ended" },
-        .{ "initialized_timed_out", "it never answered fx's initialized notification" },
+        .{ "initialized_timed_out", "it never answered junket's initialized notification" },
         .{ "needs_auth", "it needs a login" },
         .{ "auth_unavailable", "its login couldn't be renewed: the sign-in server didn't answer; junket tries again" },
         .{ "process", "its process exited" },
@@ -4944,7 +4944,7 @@ test "a failure says how the process ended, what it wrote instead of MCP, and it
     try testing.expectEqualStrings("its process exited with code 7; its last stderr lines: \"npm error code E401 / npm error Incorrect or missing password.\"", w.buffered());
     w = .fixed(&buf);
     try writeFailure(&w, "initialize_failed", .{ .signal = 15 }, "not json", null);
-    try testing.expectEqualStrings("it refused or never answered fx's initialize request; its process exited on signal 15; it wrote \"not json\" instead of MCP", w.buffered());
+    try testing.expectEqualStrings("it refused or never answered junket's initialize request; its process exited on signal 15; it wrote \"not json\" instead of MCP", w.buffered());
     w = .fixed(&buf);
     try writeFailure(&w, "FileNotFound", null, null, null);
     try testing.expectEqualStrings("its command was not found", w.buffered());
