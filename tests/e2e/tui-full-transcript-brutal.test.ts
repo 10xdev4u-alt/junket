@@ -1,3 +1,4 @@
+// e2e-matrix
 import { expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
@@ -21,13 +22,12 @@ import {
   fakeGatewayToolCall,
   fakeGatewaySse,
   fakeShellRun,
-  startDynamicFakeGateway,
-  startFakeGateway,
   TmuxSession,
   tmuxAvailable,
   turnSettled,
   shellQuote,
 } from "./tmux-helpers";
+import { configureFakeGatewayConnection, startFxDynamicGateway, startFxGateway } from "./fixtures/configured-connection";
 import { stdoutFrames } from "./render-lab/tape";
 import { logLines, savedSessionIds, storeRoot } from "./saved-sessions";
 
@@ -194,19 +194,26 @@ function summarizeMemory(values: number[]) {
   };
 }
 
-function gatewayEnv(
-  home: string,
-  gateway: ReturnType<typeof startFakeGateway>,
-) {
+function gatewayEnv(home: string) {
   return {
     HOME: home,
-    AI_GATEWAY_API_KEY: "fake-full-transcript-brutal-key",
     VERCEL_OIDC_TOKEN: undefined,
-    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
     JUNKET_MODEL: FAKE_GATEWAY_MODEL,
     NO_COLOR: "1",
   };
+}
+
+/// Starts a fake server and points this home at it: the built-in gateway route
+/// is host-only (D-20), so the run reaches the server through a configured
+/// connection.
+async function startServer(
+  home: string,
+  responses: NonNullable<Parameters<typeof startFxGateway>[0]> = [],
+  options: NonNullable<Parameters<typeof startFxGateway>[1]> = {},
+) {
+  const started = startFxGateway(responses, options);
+  await configureFakeGatewayConnection(join(home, ".junket"), started.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
+  return started;
 }
 
 function makeRoot(label: string): StressRoot {
@@ -339,11 +346,11 @@ function batchResponse(
   return fakeGatewaySse(events);
 }
 
-function prepareFixture(config: StressConfig): {
+async function prepareFixture(config: StressConfig): Promise<{
   paths: StressRoot;
-  gateway: ReturnType<typeof startFakeGateway>;
+  gateway: ReturnType<typeof startFxGateway>;
   totalTools: number;
-} {
+}> {
   const paths = makeRoot(config.label);
   mkdirSync(join(paths.home, ".junket"), { recursive: true });
   mkdirSync(paths.workspace);
@@ -398,15 +405,19 @@ done
   }));
   responses.push(fakeGatewayFinalText(LIVE_DONE));
 
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = startFxDynamicGateway((body) => {
     const request = JSON.parse(body);
-    if (request.toolChoice?.type === "none" && request.tools?.length === 0) {
+    // Chat Completions omits tool_choice when there are no tools
+    // (src/gateway/chat_completions_protocol.zig:567), so empty tools is the
+    // "continue without repeating completed work" signal.
+    if ((request.tools?.length ?? 0) === 0) {
       return fakeGatewayFinalText(
         "Continue the prepared mixed-history workload without repeating completed tools, then run the requested live command.",
       );
     }
     return responses.shift() ?? new Response("Unexpected stress-fixture request", { status: 500 });
   });
+  await configureFakeGatewayConnection(join(paths.home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
   return { paths, gateway, totalTools };
 }
 
@@ -936,7 +947,7 @@ function alternateScreenStats(tape: Buffer) {
 }
 
 async function runStress(config: StressConfig): Promise<StressRoot> {
-  const { paths, gateway, totalTools } = prepareFixture(config);
+  const { paths, gateway, totalTools } = await prepareFixture(config);
   const metrics: StressMetrics = {
     transitions: { full: [], scroll: [], close: [], resize: [], ready: [] },
     terminalBytes: { full: [], scroll: [], close: [], resize: [], ready: [] },
@@ -948,7 +959,6 @@ async function runStress(config: StressConfig): Promise<StressRoot> {
   const primaryRssKib: number[] = [];
   const resumedRssKib: number[] = [];
   let session: TmuxSession | null = null;
-  let resumedGateway: ReturnType<typeof startFakeGateway> | null = null;
   let profiler: ReturnType<typeof Bun.spawn> | null = null;
   let passed = false;
   try {
@@ -956,7 +966,7 @@ async function runStress(config: StressConfig): Promise<StressRoot> {
       cmd: shellQuote(JUNKET_BIN),
       cwd: realpathSync(paths.workspace),
       env: {
-        ...gatewayEnv(paths.home, gateway),
+        ...gatewayEnv(paths.home),
         JUNKET_RECORD: paths.tapePath,
         JUNKET_RECORD_INPUT: "1",
         JUNKET_TRACE_LOG: paths.tracePath,
@@ -1211,12 +1221,16 @@ async function runStress(config: StressConfig): Promise<StressRoot> {
     session = null;
 
     if (config.resumeCycles > 0) {
-      resumedGateway = startFakeGateway([]);
+      // The saved session pins the connection it ran on (base_url and auth), and
+      // a restarted fake server listens on a new port, so the resume must keep
+      // the live server. Resume issues no model request, which the count below
+      // still proves.
+      const resumeRequestStart = gateway.requests.length;
       session = await TmuxSession.create({
         cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: realpathSync(paths.workspace),
         env: {
-          ...gatewayEnv(paths.home, resumedGateway),
+          ...gatewayEnv(paths.home),
           JUNKET_TRACE_LOG: paths.resumedTracePath,
           JUNKET_TRACE_SCOPES:
             "full_transcript_cache,full_transcript,scroll,frame_render,terminal_diff,frame_schedule,frame_plan,resize,session",
@@ -1273,7 +1287,7 @@ async function runStress(config: StressConfig): Promise<StressRoot> {
         paths.resumedTracePath,
       );
       await verifyResumedTranscriptNavigation(session, RESUME_DRAFT, config, totalTools);
-      expect(resumedGateway.requests).toHaveLength(0);
+      expect(gateway.requests).toHaveLength(resumeRequestStart);
       expect(readFileSync(paths.resumedStderrPath, "utf8")).toBe("");
       expect(summarizeMemory(resumedRssKib).growthRssKib).toBeLessThan(256 * 1024);
       await session.sendKeys("C-u");
@@ -1293,7 +1307,6 @@ async function runStress(config: StressConfig): Promise<StressRoot> {
     }
     if (session) await session.kill();
     gateway.stop();
-    resumedGateway?.stop();
     if (config.profileSeconds !== undefined || config.retainArtifacts || !passed) {
       console.error(`retained Ctrl-O stress artifacts at ${paths.root}`);
     } else {
@@ -1312,7 +1325,7 @@ test.skipIf(!tmuxAvailable())(
       `SAVED_ROW_${String(i + 1).padStart(4, "0")} original tool output`,
     );
     writeFileSync(join(paths.workspace, "saved.txt"), lines.join("\n") + "\n");
-    const savedGateway = startFakeGateway([
+    const savedGateway = await startServer(paths.home, [
       fakeGatewayToolCall("saved-read", "read_file", { path: "saved.txt", line_count: 300 }),
       fakeGatewayFinalText("Saved read complete."),
     ]);
@@ -1321,7 +1334,7 @@ test.skipIf(!tmuxAvailable())(
       active = await TmuxSession.create({
         cmd: shellQuote(JUNKET_BIN),
         cwd: paths.workspace,
-        env: { ...gatewayEnv(paths.home, savedGateway), JUNKET_RECORD: paths.tapePath },
+        env: { ...gatewayEnv(paths.home), JUNKET_RECORD: paths.tapePath },
         stderrPath: paths.stderrPath,
         width: 100,
         height: 32,
@@ -1380,13 +1393,13 @@ test.skipIf(!tmuxAvailable())(
         ? tallTail
         : `TALL_TRANSCRIPT_ROW_${String(index).padStart(3, "0")}`,
     ).join("\n");
-    const tallGateway = startFakeGateway([fakeGatewayFinalText(response)]);
+    const tallGateway = await startServer(paths.home, [fakeGatewayFinalText(response)]);
     let active: TmuxSession | null = null;
     try {
       active = await TmuxSession.create({
         cmd: shellQuote(JUNKET_BIN),
         cwd: realpathSync(paths.workspace),
-        env: gatewayEnv(paths.home, tallGateway),
+        env: gatewayEnv(paths.home),
         stderrPath: paths.stderrPath,
         width: 80,
         height: 220,
@@ -1426,7 +1439,7 @@ test.skipIf(!tmuxAvailable())(
       `ROW${pad(index + 1)} ALPHA_abcdefghijklmnopqrstuvwxyz0123456789 ` +
       "BRAVO_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
     );
-    const gateway = startFakeGateway([fakeGatewayFinalText(paragraphs.join("\n\n"))]);
+    const gateway = await startServer(paths.home, [fakeGatewayFinalText(paragraphs.join("\n\n"))]);
     let session: TmuxSession | null = null;
     let passed = false;
     try {
@@ -1434,7 +1447,7 @@ test.skipIf(!tmuxAvailable())(
         cmd: shellQuote(JUNKET_BIN),
         cwd: paths.workspace,
         env: {
-          ...gatewayEnv(paths.home, gateway),
+          ...gatewayEnv(paths.home),
           JUNKET_RECORD: paths.tapePath,
           JUNKET_TRACE_LOG: paths.tracePath,
           JUNKET_TRACE_SCOPES: "full_transcript,full_transcript_cache,scroll,frame_schedule,resize",
