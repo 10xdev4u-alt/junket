@@ -670,18 +670,31 @@ export function fakeResponsesTitleDefault() {
 /// describe gateway events, so a test written for the gateway protocol can run
 /// against a configured connection without rewriting its replies.
 export async function asChatCompletions(response: Response, model: string): Promise<Response> {
-  if (!(response.headers.get("content-type") ?? "").includes("text/event-stream")) {
+  if (!(response.headers.get("content-type") ?? "").includes("text/event-stream") || !response.body) {
     return response;
   }
-  const frames: object[] = [
-    { id: "chat-fake", object: "chat.completion.chunk", model, choices: [{ index: 0, delta: { role: "assistant" }, finish_reason: null }] },
-  ];
+  // A held reply streams one event, waits on the test, then finishes. Reading
+  // it to the end first would park the reply the test is waiting to release,
+  // so every complete line is rewritten as it arrives.
+  const base = { id: "chat-fake", object: "chat.completion.chunk", model };
   const toolIndexes = new Map<string, number>();
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
   let sawToolCall = false;
-  for (const line of (await response.text()).split("\n")) {
-    if (!line.startsWith("data: ")) continue;
+  let started = false;
+  let partial = "";
+  const rewrite = (controller: TransformStreamDefaultController<Uint8Array>) => {
+    const send = (frame: object) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(frame)}\n\n`));
+    if (!started) {
+      started = true;
+      send({ ...base, choices: [{ index: 0, delta: { role: "assistant" }, finish_reason: null }] });
+    }
+    return send;
+  };
+  const handle = (line: string, send: (frame: object) => void) => {
+    if (!line.startsWith("data: ")) return;
     const data = line.slice(6);
-    if (data === "[DONE]") continue;
+    if (data === "[DONE]") return;
     let event: {
       type?: string;
       delta?: string;
@@ -691,21 +704,20 @@ export async function asChatCompletions(response: Response, model: string): Prom
       finishReason?: { unified?: string };
       usage?: { inputTokens?: { total?: number }; outputTokens?: { total?: number } };
     };
-    try { event = JSON.parse(data); } catch { continue; }
-    const base = { id: "chat-fake", object: "chat.completion.chunk", model };
+    try { event = JSON.parse(data); } catch { return; }
     switch (event.type) {
       case "text-delta":
-        frames.push({ ...base, choices: [{ index: 0, delta: { content: event.delta ?? "" }, finish_reason: null }] });
+        send({ ...base, choices: [{ index: 0, delta: { content: event.delta ?? "" }, finish_reason: null }] });
         break;
       case "reasoning-delta":
-        frames.push({ ...base, choices: [{ index: 0, delta: { reasoning_content: event.delta ?? "" }, finish_reason: null }] });
+        send({ ...base, choices: [{ index: 0, delta: { reasoning_content: event.delta ?? "" }, finish_reason: null }] });
         break;
       case "tool-call": {
         sawToolCall = true;
         const id = event.toolCallId ?? "call-fake";
         const index = toolIndexes.get(id) ?? toolIndexes.size;
         toolIndexes.set(id, index);
-        frames.push({ ...base, choices: [{ index: 0, delta: { tool_calls: [{ index, id, type: "function", function: { name: event.toolName, arguments: typeof event.input === "string" ? event.input : JSON.stringify(event.input ?? {}) } }] }, finish_reason: null }] });
+        send({ ...base, choices: [{ index: 0, delta: { tool_calls: [{ index, id, type: "function", function: { name: event.toolName, arguments: typeof event.input === "string" ? event.input : JSON.stringify(event.input ?? {}) } }] }, finish_reason: null }] });
         break;
       }
       case "finish": {
@@ -723,14 +735,33 @@ export async function asChatCompletions(response: Response, model: string): Prom
         const usage = event.usage
           ? { prompt_tokens: event.usage.inputTokens?.total ?? 0, completion_tokens: event.usage.outputTokens?.total ?? 0, total_tokens: (event.usage.inputTokens?.total ?? 0) + (event.usage.outputTokens?.total ?? 0) }
           : undefined;
-        frames.push({ ...base, choices: [{ index: 0, delta: {}, finish_reason: finish }], ...(usage ? { usage } : {}) });
+        send({ ...base, choices: [{ index: 0, delta: {}, finish_reason: finish }], ...(usage ? { usage } : {}) });
         break;
       }
     }
-  }
+  };
+  const stream = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      const send = rewrite(controller);
+      partial += decoder.decode(chunk, { stream: true });
+      let newline = partial.indexOf("\n");
+      while (newline >= 0) {
+        const line = partial.slice(0, newline).replace(/\r$/, "");
+        partial = partial.slice(newline + 1);
+        handle(line, send);
+        newline = partial.indexOf("\n");
+      }
+    },
+    flush(controller) {
+      const send = rewrite(controller);
+      partial += decoder.decode();
+      if (partial) handle(partial.replace(/\r$/, ""), send);
+      controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+    },
+  }));
   // Keep the fixture's status: a test that scripts an SSE body with a 503 must
   // still reach the client as a failure, not as a successful stream.
-  return new Response(frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join("") + "data: [DONE]\n\n", {
+  return new Response(stream, {
     status: response.status,
     statusText: response.statusText,
     headers: { "content-type": "text/event-stream" },
