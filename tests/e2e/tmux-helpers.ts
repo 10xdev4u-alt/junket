@@ -703,9 +703,15 @@ export async function asChatCompletions(response: Response, model: string): Prom
       input?: unknown;
       finishReason?: { unified?: string };
       usage?: { inputTokens?: { total?: number }; outputTokens?: { total?: number } };
+      error?: { code?: string; message?: string };
     };
     try { event = JSON.parse(data); } catch { return; }
     switch (event.type) {
+      case "error":
+        // Chat Completions reports a mid-stream failure as an error frame and
+        // then ends the stream (src/gateway/chat_completions_protocol.zig:706).
+        send({ error: event.error ?? { message: "provider error" } });
+        break;
       case "text-delta":
         send({ ...base, choices: [{ index: 0, delta: { content: event.delta ?? "" }, finish_reason: null }] });
         break;
