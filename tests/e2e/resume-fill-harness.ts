@@ -31,6 +31,10 @@ export const DONE = "RESUME_FILL_DONE_7d1";
 /// One resumed frame's byte budget (128 KiB) plus the screen and footer.
 export const FRAME_BYTES = 160 * 1024;
 const LINE_FILL = "alpha beta gamma delta ".repeat(15).trimEnd();
+/// A configured protocol caps one assistant message at 8 MiB content_bytes
+/// (src/gateway/chat_completions_protocol.zig), so the seed writes its history
+/// as several resumed messages, each under 6 MB. The session keeps them all.
+const SEED_CHUNK_LINES = 15_000;
 
 /// The seed reply is megabytes, and both configured protocols refuse a data
 /// event over 1 MiB (chat_completions_protocol.zig `event_bytes`), so it goes
@@ -59,11 +63,6 @@ export const BUSY_REDRAW_MESSAGE = "the terminal was too busy to take a full red
 
 export type Scenario = {
   lines: number;
-  /// The repeated text on each history line. A scenario whose reply would pass
-  /// the configured protocol's content cap (chat_completions_protocol.zig
-  /// `content_bytes`, 8 MiB) shortens it, and each line still wraps so the
-  /// visual row count stays above 65,535.
-  lineFill?: string;
   /// `launch` passes the prompt to `junket --resume`; `typed` sends it once the
   /// composer shows; `picker` opens the session from `junket -r` and types it.
   send: "launch" | "typed" | "picker";
@@ -258,20 +257,24 @@ export async function resumeWithLiveTurn(scenario: Scenario) {
   writeFileSync(join(workspace, "seed-notes.txt"), "seed notes\n");
   writeFileSync(join(workspace, "a.txt"), "alpha\n");
   writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({ model: FAKE_GATEWAY_MODEL }));
-  const fill = scenario.lineFill ?? LINE_FILL;
-  const history = Array.from({ length: scenario.lines }, (_, i) => `history line ${String(i + 1).padStart(5, "0")} ${fill}`);
+  const history = Array.from({ length: scenario.lines }, (_, i) => `history line ${String(i + 1).padStart(5, "0")} ${LINE_FILL}`);
   const bin = scenario.bin ?? JUNKET_BIN;
   const hold = heldFakeGatewayFinalText();
   let seeding = true;
+  let seedPart = 0;
   let steps = 0;
   let held = false;
   let terminalRefused: () => void = () => {};
   const refused = new Promise<void>((resolve) => { terminalRefused = resolve; });
   const gateway = startFxDynamicGateway((raw) => {
     if (seeding) {
-      if (!raw.includes('"seed-read"')) return fakeGatewayToolCall("seed-read", "read_file", { path: "seed-notes.txt" });
+      if (!raw.includes(`"seed-read-${seedPart}"`)) {
+        return fakeGatewayToolCall(`seed-read-${seedPart}`, "read_file", { path: "seed-notes.txt" });
+      }
+      const start = seedPart * SEED_CHUNK_LINES;
+      seedPart += 1;
       return fakeGatewaySse([
-        ...textDeltaEvents(`${history.join("\n")}\nSEED_DONE`),
+        ...textDeltaEvents(`${history.slice(start, start + SEED_CHUNK_LINES).join("\n")}\nSEED_DONE_${seedPart}`),
         { type: "finish", finishReason: { unified: "stop", raw: "stop" } },
       ]);
     }
@@ -308,11 +311,16 @@ export async function resumeWithLiveTurn(scenario: Scenario) {
   let terminal: TmuxSession | undefined;
   let passed = false;
   try {
-    const seed = Bun.spawn([bin, "ask", "--json", "--auto", "Seed one turn."], { cwd: workspace, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
-    const [code, out, err] = await Promise.all([seed.exited, new Response(seed.stdout).text(), new Response(seed.stderr).text()]);
-    if (code !== 0) throw new Error(`Seeding the session exited with ${code}. ${out} ${err}`);
+    let sessionId: string | undefined;
+    for (let start = 0; start < history.length; start += SEED_CHUNK_LINES) {
+      const part = start / SEED_CHUNK_LINES + 1;
+      const args = [bin, "ask", "--json", "--auto", ...(sessionId ? ["--resume", sessionId] : []), `Seed part ${part}.`];
+      const seed = Bun.spawn(args, { cwd: workspace, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+      const [code, out, err] = await Promise.all([seed.exited, new Response(seed.stdout).text(), new Response(seed.stderr).text()]);
+      if (code !== 0) throw new Error(`Seeding part ${part} exited with ${code}. ${out} ${err}`);
+      sessionId = JSON.parse(out).session_id;
+    }
     seeding = false;
-    const sessionId = JSON.parse(out).session_id;
     const terminalEnv = {
       ...env,
       JUNKET_TRACE_LOG: tracePath,

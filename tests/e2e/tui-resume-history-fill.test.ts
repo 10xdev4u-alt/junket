@@ -39,13 +39,7 @@ describe.skipIf(!tmuxAvailable())("tui: a resumed history fills scrollback while
   }, TIMEOUT * 6);
 
   test("more than 65,535 owed rows (40,000 long lines): the fill finishes, once, in order", async () => {
-    // The configured protocols cap one message at 8 MiB content_bytes
-    // (src/gateway/chat_completions_protocol.zig), and the full 389-byte fill
-    // would make the seed reply about 16 MB. This fill keeps 40,000 lines
-    // under the cap, and at width 100 each line still wraps to three rows:
-    // 120,000 owed rows, above the 65,535 the case exists to cover.
-    const lineFill = "alpha beta gamma delta ".repeat(8).trimEnd();
-    expectFacts(await resumeWithLiveTurn({ lines: 40_000, send: "launch", lineFill }), 40_000);
+    expectFacts(await resumeWithLiveTurn({ lines: 40_000, send: "launch" }), 40_000);
   }, TIMEOUT * 12);
 
   test("a tool row that replaces itself many times during the fill: the fill still finishes", async () => {
