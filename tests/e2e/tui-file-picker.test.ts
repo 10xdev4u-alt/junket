@@ -1,3 +1,4 @@
+// e2e-matrix
 import { afterEach, describe, expect, test } from "bun:test";
 import { processAlive } from "./process-alive";
 import { execFileSync } from "node:child_process";
@@ -19,13 +20,13 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { JUNKET_BIN, HAS_API_KEY, runFx } from "../evals/eval-helpers";
+import { configureFakeGatewayConnection, startFxGateway } from "./fixtures/configured-connection";
 import {
   FAKE_GATEWAY_MODEL,
   fakeGatewayFinalText,
   fakeGatewayToolCall,
   heldFakeGatewayFinalText,
   isComposerLine,
-  startFakeGateway,
   TmuxSession,
   tmuxAvailable,
   shellQuote,
@@ -168,7 +169,7 @@ type Fixture = {
 };
 
 let session: TmuxSession | null = null;
-let gateway: ReturnType<typeof startFakeGateway> | null = null;
+let gateway: ReturnType<typeof startFxGateway> | null = null;
 let fixture: Fixture | null = null;
 let stressSamplerCleanup: (() => Promise<void>) | null = null;
 
@@ -182,6 +183,15 @@ afterEach(async () => {
   if (fixture) rmSync(fixture.root, { recursive: true, force: true });
   fixture = null;
 }, FIXTURE_CLEANUP_TIMEOUT);
+
+/// Starts a fake server and points the fixture's own profile at it: the
+/// built-in gateway route is host-only (D-20), so the run reaches the server
+/// through a configured connection instead.
+async function startServer(current: Fixture, responses: Response[] = []) {
+  const started = startFxGateway(responses);
+  await configureFakeGatewayConnection(join(current.home, ".junket"), started.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
+  return started;
+}
 
 function createFixture(prefix: string): Fixture {
   const root = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
@@ -220,11 +230,11 @@ async function startMockFx(
   startupWaitMs = 0,
   extraEnv: Record<string, string | undefined> = {},
 ): Promise<TmuxSession> {
-  gateway = startFakeGateway(responses);
+  gateway = await startServer(current, responses);
   session = await TmuxSession.create({
     cmd: shellQuote(JUNKET_BIN),
     cwd: current.workspace,
-    env: mockFxEnvironment(current, gateway, extraEnv),
+    env: mockFxEnvironment(current, extraEnv),
     width: 112,
     height: 32,
     stderrPath: current.stderrPath,
@@ -236,15 +246,10 @@ async function startMockFx(
 
 function mockFxEnvironment(
   current: Fixture,
-  activeGateway: ReturnType<typeof startFakeGateway>,
   extraEnv: Record<string, string | undefined> = {},
 ): Record<string, string | undefined> {
   return {
     HOME: current.home,
-    AI_GATEWAY_API_KEY: "fake-file-picker-key",
-    VERCEL_OIDC_TOKEN: undefined,
-    JUNKET_GATEWAY_BASE_URL: activeGateway.baseUrl,
-    JUNKET_GATEWAY_CHAT_URL: activeGateway.chatUrl,
     JUNKET_MODEL: FAKE_GATEWAY_MODEL,
     JUNKET_TRACE_LOG: current.tracePath,
     JUNKET_TRACE_SCOPES: "input,core,prompt,gateway,resize",
@@ -494,9 +499,9 @@ describe("@ file picker", () => {
       const current = createFixture("fx-file-picker-rows-");
       const names = Array.from({ length: 30 }, (_, i) => `item-${String(i).padStart(2, "0")}.txt`);
       for (const name of names) writeFileSync(join(current.workspace, name), "x");
-      gateway = startFakeGateway([]);
+      gateway = await startServer(current);
       session = await TmuxSession.create({
-        cmd: shellQuote(JUNKET_BIN), cwd: current.workspace, env: mockFxEnvironment(current, gateway),
+        cmd: shellQuote(JUNKET_BIN), cwd: current.workspace, env: mockFxEnvironment(current),
         isolated: true, width: 112, height: 40, stderrPath: current.stderrPath,
       });
       const active = session;
@@ -1847,9 +1852,9 @@ describe("@ file picker", () => {
       mkdirSync(join(current.workspace, "second"));
       writeFileSync(join(current.workspace, "first", "alpha.txt"), "first");
       writeFileSync(join(current.workspace, "second", "beta.txt"), "second");
-      gateway = startFakeGateway([]);
+      gateway = await startServer(current);
       session = await TmuxSession.create({
-        cmd: shellQuote(JUNKET_BIN), cwd: current.workspace, env: mockFxEnvironment(current, gateway),
+        cmd: shellQuote(JUNKET_BIN), cwd: current.workspace, env: mockFxEnvironment(current),
         isolated: true, width: 112, height: 32, stderrPath: current.stderrPath,
       });
       const active = session;
@@ -1904,9 +1909,9 @@ describe("@ file picker", () => {
       writeFileSync(join(current.workspace, "b.txt"), "b");
       writeFileSync(join(current.workspace, "c.txt"), "c");
       git(current.workspace, "add", "b.txt", "c.txt");
-      gateway = startFakeGateway([fakeGatewayFinalText("PRESENTED_PICKER_OK")]);
+      gateway = await startServer(current, [fakeGatewayFinalText("PRESENTED_PICKER_OK")]);
       session = await TmuxSession.create({
-        cmd: shellQuote(JUNKET_BIN), cwd: current.workspace, env: mockFxEnvironment(current, gateway),
+        cmd: shellQuote(JUNKET_BIN), cwd: current.workspace, env: mockFxEnvironment(current),
         isolated: true, width: 112, height: 32, stderrPath: current.stderrPath,
       });
       const active = session;
@@ -1999,9 +2004,9 @@ describe("@ file picker", () => {
       mkdirSync(join(current.home, "other"));
       writeFileSync(join(current.home, "Desktop", "note.txt"), "DO_NOT_ATTACH_DESKTOP_CONTENT");
       writeFileSync(join(current.home, "other", "ktop.txt"), "not an immediate child");
-      gateway = startFakeGateway([fakeGatewayFinalText("FUZZY_HOME_OK")]);
+      gateway = await startServer(current, [fakeGatewayFinalText("FUZZY_HOME_OK")]);
       session = await TmuxSession.create({
-        cmd: shellQuote(JUNKET_BIN), cwd: current.workspace, env: mockFxEnvironment(current, gateway),
+        cmd: shellQuote(JUNKET_BIN), cwd: current.workspace, env: mockFxEnvironment(current),
         isolated: true, width: 112, height: 32, stderrPath: current.stderrPath,
       });
       const active = session;
@@ -2048,11 +2053,11 @@ describe("@ file picker", () => {
       writeFileSync(join(current.workspace, ".gitignore"), "ignored/\n");
       writeFileSync(join(current.root, "parent-target.txt"), "parent");
       git(current.workspace, "add", "local-target.txt", ".gitignore");
-      gateway = startFakeGateway([fakeGatewayFinalText("SHORTCUT_FLOW_OK")]);
+      gateway = await startServer(current, [fakeGatewayFinalText("SHORTCUT_FLOW_OK")]);
       session = await TmuxSession.create({
         cmd: shellQuote(JUNKET_BIN),
         cwd: current.workspace,
-        env: mockFxEnvironment(current, gateway),
+        env: mockFxEnvironment(current),
         isolated: true,
         width: 112,
         height: 32,
@@ -2105,10 +2110,12 @@ describe("@ file picker", () => {
       await active.waitForText("SHORTCUT_FLOW_OK", TIMEOUT);
       await active.waitForStableComposer(TIMEOUT);
       expect(gateway?.requests).toHaveLength(1);
-      const request = JSON.parse(gateway!.requests[0]!.body);
-      expect(request.prompt.at(-1)).toEqual({
+      const request = JSON.parse(gateway!.requests[0]!.body) as {
+        messages: Array<{ role: string; content: unknown }>;
+      };
+      expect(request.messages.at(-1)).toEqual({
         role: "user",
-        content: [{ type: "text", text: "@~/home-target.txt Reply with the words SHORTCUT, FLOW, and OK joined by underscores." }],
+        content: "@~/home-target.txt Reply with the words SHORTCUT, FLOW, and OK joined by underscores.",
       });
       expect(gateway!.requests[0]!.body).not.toContain("DO_NOT_ATTACH_HOME_CONTENT");
       const scrollback = await active.captureFullScrollbackEscapes();
@@ -2244,14 +2251,11 @@ describe("@ file picker", () => {
 
       expect(gateway?.requests).toHaveLength(1);
       const request = JSON.parse(gateway!.requests[0]!.body) as {
-        prompt: Array<{ role: string; content: unknown }>;
+        messages: Array<{ role: string; content: unknown }>;
       };
-      expect(request.prompt.at(-1)).toEqual({
+      expect(request.messages.at(-1)).toEqual({
         role: "user",
-        content: [{
-          type: "text",
-          text: '@"~/space dir/item.txt" Reply with FILESYSTEM_PATH_PROMPT_OK.',
-        }],
+        content: '@"~/space dir/item.txt" Reply with FILESYSTEM_PATH_PROMPT_OK.',
       });
       expect(gateway?.requests[0]?.body).not.toContain(
         "FILE_CONTENT_MUST_NOT_BE_ATTACHED_7C91",
@@ -2386,7 +2390,7 @@ describe("@ file picker", () => {
         session = await TmuxSession.create({
           cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
           cwd: current.workspace,
-          env: mockFxEnvironment(current, activeGateway, {
+          env: mockFxEnvironment(current, {
             JUNKET_RECORD: join(current.root, `resume-${cycle}.fxtape`),
           }),
           width: cycle === 1 ? 48 : 160,
@@ -2535,11 +2539,11 @@ function savedSnapshot(current: Fixture): string | null {
 
 /// Starts the TUI without waiting for anything; its file index starts at launch.
 async function launchFileIndex(current: Fixture): Promise<TmuxSession> {
-  gateway = startFakeGateway([]);
+  gateway = await startServer(current);
   session = await TmuxSession.create({
     cmd: shellQuote(JUNKET_BIN),
     cwd: current.workspace,
-    env: mockFxEnvironment(current, gateway, { JUNKET_HOME: join(current.home, ".junket") }),
+    env: mockFxEnvironment(current, { JUNKET_HOME: join(current.home, ".junket") }),
     width: 112,
     height: 32,
     stderrPath: current.stderrPath,
@@ -2632,11 +2636,12 @@ function toolResultText(body: string, callId: string): string {
     }
     return "";
   };
-  const prompt = (JSON.parse(body) as { prompt: Array<{ content: unknown }> }).prompt;
-  const parts = prompt.flatMap((message) => Array.isArray(message.content) ? message.content : []) as Array<Record<string, unknown>>;
-  const result = parts.find((part) => part.type === "tool-result" && part.toolCallId === callId);
+  // A configured connection carries the result as a tool message, not as a
+  // tool-result part in the gateway prompt.
+  const messages = (JSON.parse(body) as { messages: Array<{ role?: string; tool_call_id?: string; content: unknown }> }).messages;
+  const result = messages.find((message) => message.role === "tool" && message.tool_call_id === callId);
   if (!result) throw new Error(`Missing tool result for ${callId}`);
-  return text(result.output);
+  return text(result.content);
 }
 
 /// One `junket ask` turn that runs each search, with the tool results and
@@ -2649,19 +2654,13 @@ async function runSearches(
   const tracePath = join(current.root, `${label}.trace.log`);
   const responses = searches.map((search, index) => fakeGatewayToolCall(`search_${index}`, search.name, search.input));
   responses.push(fakeGatewayFinalText("searched"));
-  const searchGateway = startFakeGateway(responses);
+  const searchGateway = await startServer(current, responses);
   try {
     const result = await runFx(["ask", "--auto", "--json", "--no-save", "Search the folder."], {
       cwd: current.workspace,
       env: {
         HOME: current.home,
         JUNKET_HOME: join(current.home, ".junket"),
-        AI_GATEWAY_API_KEY: "fake-file-picker-key",
-        VERCEL_OIDC_TOKEN: undefined,
-        JUNKET_GATEWAY_BASE_URL: searchGateway.baseUrl,
-        JUNKET_GATEWAY_CHAT_URL: searchGateway.chatUrl,
-        JUNKET_TEST_GATEWAY_CHAT_URL: searchGateway.chatUrl,
-        JUNKET_TEST_GATEWAY_MODELS_URL: `${searchGateway.baseUrl}/coding-agent/v1/models`,
         JUNKET_MODEL: FAKE_GATEWAY_MODEL,
         JUNKET_TRACE_LOG: tracePath,
         JUNKET_TRACE_SCOPES: "core",
