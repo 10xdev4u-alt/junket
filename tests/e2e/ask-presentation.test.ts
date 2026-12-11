@@ -1,3 +1,4 @@
+// e2e-matrix
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   chmodSync,
@@ -29,12 +30,11 @@ import {
   fakeShellRun,
   heldFakeGatewayFinalText,
   shellQuote,
-  startDynamicFakeGateway,
-  startFakeGateway,
   terminalFixtureShell,
   TmuxSession,
   tmuxAvailable,
 } from "./tmux-helpers";
+import { configureFakeGatewayConnection, startFxDynamicGateway, startFxGateway } from "./fixtures/configured-connection";
 
 const TIMEOUT = 30_000;
 const TERMINAL_FIXTURE_SHELL = terminalFixtureShell();
@@ -108,22 +108,38 @@ function createShortRoot() {
   return { root, home: realpathSync(home), workspace: realpathSync(workspace) };
 }
 
-function gatewayEnv(
-  home: string,
-  gateway: ReturnType<typeof startFakeGateway>,
-): Record<string, string | undefined> {
+function gatewayEnv(home: string): Record<string, string | undefined> {
   return {
     HOME: home,
-    AI_GATEWAY_API_KEY: "fake-ask-presentation-key",
     VERCEL_OIDC_TOKEN: undefined,
     JUNKET_DISABLE_KEYCHAIN: "1",
     JUNKET_TEST_SKIP_ONBOARDING: "1",
     JUNKET_MODEL: FAKE_GATEWAY_MODEL,
     JUNKET_PERMISSION_MODE: "auto",
-    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
+}
+
+/// Starts a fake server and points this root's profile at it: the built-in
+/// gateway route is host-only (D-20), so a run reaches the server through a
+/// configured connection.
+async function startServer(
+  root: ReturnType<typeof createRoot>,
+  responses: NonNullable<Parameters<typeof startFxGateway>[0]> = [],
+  options: NonNullable<Parameters<typeof startFxGateway>[1]> = {},
+) {
+  const started = startFxGateway(responses, options);
+  await configureFakeGatewayConnection(join(root.home, ".junket"), started.baseUrl, undefined, { replace: true });
+  return started;
+}
+
+async function startDynamicServer(
+  root: ReturnType<typeof createRoot>,
+  response: Parameters<typeof startFxDynamicGateway>[0],
+  options: NonNullable<Parameters<typeof startFxDynamicGateway>[1]> = {},
+) {
+  const started = startFxDynamicGateway(response, options);
+  await configureFakeGatewayConnection(join(root.home, ".junket"), started.baseUrl, undefined, { replace: true });
+  return started;
 }
 
 function terminalCommand(args: string[], stdinFrom?: string): string {
@@ -247,13 +263,13 @@ function createMcpFormRoot(field: Record<string, unknown>) {
   return root;
 }
 
-function mcpFormEnv(home: string, gateway: ReturnType<typeof startFakeGateway>) {
-  return { ...gatewayEnv(home, gateway), JUNKET_MODEL: MCP_MODEL, NO_COLOR: undefined };
+function mcpFormEnv(home: string) {
+  return { ...gatewayEnv(home), JUNKET_MODEL: MCP_MODEL, NO_COLOR: undefined };
 }
 
 /** Real permission prompts: the settings file picks "ask", so the env must not override it. */
-function permissionAskEnv(home: string, gateway: ReturnType<typeof startFakeGateway>) {
-  return { ...gatewayEnv(home, gateway), JUNKET_PERMISSION_MODE: undefined, NO_COLOR: undefined };
+function permissionAskEnv(home: string) {
+  return { ...gatewayEnv(home), JUNKET_PERMISSION_MODE: undefined, NO_COLOR: undefined };
 }
 
 function createAskPermissionRoot() {
@@ -276,11 +292,11 @@ describe("junket ask presentation", () => {
   // even when the base URL is refused and junket falls back to the default gateway.
   function envWithBaseUrl(
     home: string,
-    gateway: ReturnType<typeof startFakeGateway>,
+    gateway: ReturnType<typeof startFxGateway>,
     base: string | undefined,
   ): Record<string, string | undefined> {
     return {
-      ...gatewayEnv(home, gateway),
+      ...gatewayEnv(home),
       JUNKET_GATEWAY_BASE_URL: base,
       JUNKET_TEST_GATEWAY_CREDITS_URL: "http://127.0.0.1:9/coding-agent/v1/credits",
     };
@@ -288,7 +304,7 @@ describe("junket ask presentation", () => {
 
   test("a refused JUNKET_GATEWAY_BASE_URL warns once on stderr and the ask still answers", async () => {
     const root = createRoot();
-    const gateway = startFakeGateway([fakeGatewayFinalText("Still answering.\n")]);
+    const gateway = await startServer(root, [fakeGatewayFinalText("Still answering.\n")]);
     gateways.push(gateway);
 
     const result = await runFx(
@@ -303,14 +319,14 @@ describe("junket ask presentation", () => {
     expect(result.code).toBe(0);
     const warnings = result.stderr.split("\n").filter((line) => line.includes("JUNKET_GATEWAY_BASE_URL="));
     expect(warnings).toEqual([
-      "junket ask: warning: JUNKET_GATEWAY_BASE_URL=https://example.com/v1 is ignored: it is not an http:// address. junket uses the default gateway; this variable takes only a loopback http:// address with a port, such as http://127.0.0.1:8080.",
+      "junket ask: warning: JUNKET_GATEWAY_BASE_URL=https://example.com/v1 is ignored: it is not an http:// address. This variable takes only a loopback http:// address with a port, such as http://127.0.0.1:8080.",
     ]);
     expect(JSON.parse(result.stdout).output).toBe("Still answering.\n");
   }, TIMEOUT);
 
   test("an ignored proxy variable warns on stderr as a warning and the ask still answers", async () => {
     const root = createRoot();
-    const gateway = startFakeGateway([fakeGatewayFinalText("Still answering.\n")]);
+    const gateway = await startServer(root, [fakeGatewayFinalText("Still answering.\n")]);
     gateways.push(gateway);
 
     const result = await runFx(
@@ -340,7 +356,7 @@ describe("junket ask presentation", () => {
 
   test("a JUNKET_GATEWAY_BASE_URL whose password holds a slash shows no part of the credentials", async () => {
     const root = createRoot();
-    const gateway = startFakeGateway([fakeGatewayFinalText("Still answering.\n")]);
+    const gateway = await startServer(root, [fakeGatewayFinalText("Still answering.\n")]);
     gateways.push(gateway);
 
     const result = await runFx(
@@ -369,7 +385,7 @@ describe("junket ask presentation", () => {
   // A `://` later in a password or a query is no scheme: the warning still hides everything up to the last `@`.
   test("a JUNKET_GATEWAY_BASE_URL with no scheme shows no credentials or query before a later ://", async () => {
     const root = createRoot();
-    const gateway = startFakeGateway([fakeGatewayFinalText("Still answering.\n")]);
+    const gateway = await startServer(root, [fakeGatewayFinalText("Still answering.\n")]);
     gateways.push(gateway);
 
     const result = await runFx(
@@ -398,7 +414,7 @@ describe("junket ask presentation", () => {
   ] as const) {
     test(`a loopback JUNKET_GATEWAY_BASE_URL with ${name} in its path warns once and the ask still answers`, async () => {
       const root = createRoot();
-      const gateway = startFakeGateway([fakeGatewayFinalText("Still answering.\n")]);
+      const gateway = await startServer(root, [fakeGatewayFinalText("Still answering.\n")]);
       gateways.push(gateway);
 
       const result = await runFx(
@@ -414,16 +430,16 @@ describe("junket ask presentation", () => {
       const warnings = result.stderr.split("\n").filter((line) => line.includes("JUNKET_GATEWAY_BASE_URL="));
       expect(warnings).toHaveLength(1);
       expect(warnings[0]).toStartWith(`junket ask: warning: JUNKET_GATEWAY_BASE_URL=${gateway.baseUrl}/v1`);
-      expect(warnings[0]).toContain(" is ignored: it is not a valid URL. junket uses the default gateway;");
+      expect(warnings[0]).toContain(" is ignored: it is not a valid URL.");
       expect(result.stderr).not.toContain("\r");
       expect(result.stderr.split("\n").some((line) => line.startsWith("X-Injected"))).toBe(false);
       expect(JSON.parse(result.stdout).output).toBe("Still answering.\n");
     }, TIMEOUT);
   }
 
-  async function askWithBaseUrl(base: (gateway: ReturnType<typeof startFakeGateway>) => string | undefined) {
+  async function askWithBaseUrl(base: (gateway: ReturnType<typeof startFxGateway>) => string | undefined) {
     const root = createRoot();
-    const gateway = startFakeGateway([fakeGatewayFinalText("Quiet.\n")]);
+    const gateway = await startServer(root, [fakeGatewayFinalText("Quiet.\n")]);
     gateways.push(gateway);
 
     const result = await runFx(
@@ -450,7 +466,7 @@ describe("junket ask presentation", () => {
 
   test("redirected command output separates the next tool header", async () => {
     const root = createRoot();
-    const gateway = startFakeGateway([
+    const gateway = await startServer(root, [
       fakeGatewaySse([
         {
           type: "tool-call",
@@ -477,7 +493,7 @@ describe("junket ask presentation", () => {
       ["ask", "--json", "--yolo", "--no-save", "--no-color", "Run both commands."],
       {
         cwd: root.workspace,
-        env: gatewayEnv(root.home, gateway),
+        env: gatewayEnv(root.home),
         timeoutMs: TIMEOUT,
       },
     );
@@ -522,7 +538,7 @@ describe("junket ask presentation", () => {
       "if alias fx_profile_alias >/dev/null 2>&1; then fx_profile_alias; else printf no-alias; fi; printf ':'; " +
       "if command -v fx_profile_function >/dev/null; then fx_profile_function; else printf no-function; fi";
     const nestedExecMarker = join(root.workspace, "nested-no-save-ran");
-    const gateway = startFakeGateway([
+    const gateway = await startServer(root, [
       fakeGatewayToolCall("shell-omitted", "shell", {
         request: { action: "run", command: profileCommand, yield_time_ms: 30_000 },
       }),
@@ -558,7 +574,7 @@ describe("junket ask presentation", () => {
       ["ask", "--json", "--yolo", "--no-save", "Verify shell run profiles."],
       {
         cwd: root.workspace,
-        env: gatewayEnv(root.home, gateway),
+        env: gatewayEnv(root.home),
         timeoutMs: TIMEOUT,
       },
     );
@@ -582,8 +598,8 @@ describe("junket ask presentation", () => {
     const firstRequest = JSON.parse(gateway.requests[0]!.body) as {
       tools: Array<any>;
     };
-    const shellTool = firstRequest.tools.find(({ name }) => name === "shell");
-    const shellSchema = shellTool?.inputSchema;
+    const shellTool = firstRequest.tools.find((tool) => tool?.function?.name === "shell")?.function;
+    const shellSchema = shellTool?.parameters;
     // No-save asks advertise the process-only fields, flat with one action enum.
     expect(Object.keys(shellSchema?.properties ?? {})).toEqual([
       "action",
@@ -629,7 +645,7 @@ describe("junket ask presentation", () => {
 
   test("a shell tty run under JUNKET_HOME whose parent is a symlink runs and answers", async () => {
     const root = createRoot();
-    const gateway = startFakeGateway([
+    const gateway = await startServer(root, [
       fakeGatewayToolCall("shell-tty-linked-home", "shell", {
         request: { action: "run", command: "printf 'TTY_%s_HOME' LINKED", tty: true, yield_time_ms: 30_000 },
       }),
@@ -639,9 +655,10 @@ describe("junket ask presentation", () => {
     // The folder above JUNKET_HOME is a symlink to a real folder, as macOS's /tmp is to /private/tmp.
     mkdirSync(join(root.root, "real"));
     symlinkSync(join(root.root, "real"), join(root.root, "link"));
+    await configureFakeGatewayConnection(join(root.root, "link", "home"), gateway.baseUrl, undefined, { replace: true });
     const result = await runFx(["ask", "--json", "--yolo", "Run a tty command under a linked JUNKET_HOME."], {
       cwd: root.workspace,
-      env: { ...gatewayEnv(root.home, gateway), JUNKET_HOME: join(root.root, "link", "home") },
+      env: { ...gatewayEnv(root.home), JUNKET_HOME: join(root.root, "link", "home") },
       timeoutMs: TIMEOUT,
     });
     expect(result.code).toBe(0);
@@ -657,7 +674,7 @@ describe("junket ask presentation", () => {
 
   test("a shell run returns a 35-second command as completed when it waits 45 seconds", async () => {
     const root = createRoot();
-    const gateway = startFakeGateway([
+    const gateway = await startServer(root, [
       fakeGatewayToolCall("shell-slow", "shell", {
         request: { action: "run", command: "sleep 35; printf waited-done", yield_time_ms: 45_000 },
       }),
@@ -667,7 +684,7 @@ describe("junket ask presentation", () => {
 
     const result = await runFx(["ask", "--json", "--yolo", "--no-save", "Run the slow fixture."], {
       cwd: root.workspace,
-      env: { ...gatewayEnv(root.home, gateway), JUNKET_SOUND: "0" },
+      env: { ...gatewayEnv(root.home), JUNKET_SOUND: "0" },
       timeoutMs: 150_000,
     });
 
@@ -683,11 +700,11 @@ describe("junket ask presentation", () => {
 
   test("redirected and JSON stdout preserve raw assistant Markdown", async () => {
     const root = createRoot();
-    const rawGateway = startFakeGateway([fakeGatewayFinalText(MARKDOWN)]);
+    const rawGateway = await startServer(root, [fakeGatewayFinalText(MARKDOWN)]);
     gateways.push(rawGateway);
     const raw = await runFx(["ask", "--no-save", "Render the fixture."], {
       cwd: root.workspace,
-      env: gatewayEnv(root.home, rawGateway),
+      env: gatewayEnv(root.home),
       timeoutMs: TIMEOUT,
     });
 
@@ -696,13 +713,13 @@ describe("junket ask presentation", () => {
     expect(raw.stdout).not.toContain("\x1b");
     expect(raw.stderr).toBe("");
 
-    const jsonGateway = startFakeGateway([fakeGatewayFinalText(MARKDOWN)]);
+    const jsonGateway = await startServer(root, [fakeGatewayFinalText(MARKDOWN)]);
     gateways.push(jsonGateway);
     const json = await runFx(
       ["ask", "--json", "--no-save", "Render the fixture."],
       {
         cwd: root.workspace,
-        env: gatewayEnv(root.home, jsonGateway),
+        env: gatewayEnv(root.home),
         timeoutMs: TIMEOUT,
       },
     );
@@ -718,7 +735,7 @@ describe("junket ask presentation", () => {
     writeFileSync(join(root.workspace, "fixture.txt"), "fixture contents\n");
     const intermediate = "I will inspect the fixture first.\n";
     const final = "The fixture inspection is complete.";
-    const gateway = startFakeGateway([
+    const gateway = await startServer(root, [
       fakeGatewaySerializedToolCall(
         "read_fixture_for_final_output",
         "read_file",
@@ -733,7 +750,7 @@ describe("junket ask presentation", () => {
       ["ask", "--json", "--auto", "--no-save", "Inspect fixture.txt."],
       {
         cwd: root.workspace,
-        env: gatewayEnv(root.home, gateway),
+        env: gatewayEnv(root.home),
         timeoutMs: TIMEOUT,
       },
     );
@@ -764,7 +781,7 @@ describe("junket ask presentation", () => {
     const initial = "I will inspect the requested file first.";
     const recovery = "The requested file was missing, so I will inspect fallback.txt next.";
     const final = "The fallback inspection is complete.";
-    const gateway = startFakeGateway([
+    const gateway = await startServer(root, [
       fakeGatewaySerializedToolCall(
         "read_missing_for_progress",
         "read_file",
@@ -785,15 +802,15 @@ describe("junket ask presentation", () => {
       ["ask", "--json", "--auto", "--no-save", "Inspect missing.txt and recover with fallback.txt."],
       {
         cwd: root.workspace,
-        env: gatewayEnv(root.home, gateway),
+        env: gatewayEnv(root.home),
         timeoutMs: TIMEOUT,
       },
     );
 
     expect(result.code).toBe(0);
     expect(gateway.requests).toHaveLength(3);
-    const firstPrompt = (JSON.parse(gateway.requests[0]!.body) as GatewayRequestBody)
-      .prompt
+    const firstPrompt = (JSON.parse(gateway.requests[0]!.body) as { messages: Array<{ role: string; content: unknown }> })
+      .messages
       .filter((message) => message.role === "system")
       .map((message) => typeof message.content === "string" ? message.content : "")
       .join("\n");
@@ -840,7 +857,7 @@ describe("junket ask presentation", () => {
       const finalReady = new Promise<void>((resolve) => {
         releaseFinal = resolve;
       });
-      const gateway = startFakeGateway([
+      const gateway = await startServer(root, [
         fakeGatewayToolCall("read_fixture", "read_file", { path: "fixture.txt" }),
         fakeGatewaySerializedToolCall(
           "read_missing",
@@ -864,7 +881,7 @@ describe("junket ask presentation", () => {
           "Inspect fixture.txt and render the response.",
         ]),
         cwd: root.workspace,
-        env: { ...gatewayEnv(root.home, gateway), NO_COLOR: undefined },
+        env: { ...gatewayEnv(root.home), NO_COLOR: undefined },
         width: 120,
         height: 40,
         remainOnExit: true,
@@ -878,7 +895,7 @@ describe("junket ask presentation", () => {
       const pane = await session.capturePane();
       const scrollback = await session.captureFullScrollback();
       const escaped = await session.captureFullScrollbackEscapes();
-      expect(scrollback).toContain("𝒇x v");
+      expect(scrollback).toContain("Junket v");
       expect(scrollback).toContain(FAKE_GATEWAY_MODEL);
       expect(scrollback).not.toContain("Run /help for commands");
       expect(scrollback).not.toContain("Inspect fixture.txt and render the response.");
@@ -911,7 +928,7 @@ describe("junket ask presentation", () => {
         const root = createRoot();
         mkdirSync(join(root.workspace, "rexboard"));
         writeFileSync(join(root.workspace, "rexboard", "send.sh"), 'echo "sent to $1"\n');
-        const gateway = startFakeGateway([
+        const gateway = await startServer(root, [
           fakeGatewayToolCall("send_message", "shell", {
             action: "run",
             command: `sh ./rexboard/send.sh 925 "${message}" | tail -1;`,
@@ -927,7 +944,7 @@ describe("junket ask presentation", () => {
           isolated: true,
           cmd: terminalCommand(["ask", "--yolo", "--no-save", "Send both messages."]),
           cwd: root.workspace,
-          env: gatewayEnv(root.home, gateway),
+          env: gatewayEnv(root.home),
           width,
           height: 40,
           remainOnExit: true,
@@ -954,7 +971,7 @@ describe("junket ask presentation", () => {
       // do.
       const secret = "FAKEVALUE" + "1234567890".repeat(5);
       const root = createRoot();
-      const gateway = startFakeGateway([
+      const gateway = await startServer(root, [
         fakeGatewayToolCall("start_sleep", "shell", { action: "run", command: `API_KEY=${secret} sleep 30`, yield_time_ms: 500 }),
         fakeGatewayToolCall("check_sleep", "shell", { action: "interact", session_id: "shell-1", yield_time_ms: 200 }),
         fakeGatewayToolCall("stop_sleep", "shell", { action: "stop", session_id: "shell-1" }),
@@ -965,7 +982,7 @@ describe("junket ask presentation", () => {
         isolated: true,
         cmd: terminalCommand(["ask", "--yolo", "--no-save", "Start a sleep, then stop it."]),
         cwd: root.workspace,
-        env: gatewayEnv(root.home, gateway),
+        env: gatewayEnv(root.home),
         width: 100,
         height: 40,
         remainOnExit: true,
@@ -992,7 +1009,7 @@ describe("junket ask presentation", () => {
       // calls act on the session as the ones above do.
       const secret = "FAKEVALUE" + "1234567890".repeat(5);
       const root = createRoot();
-      const gateway = startFakeGateway([
+      const gateway = await startServer(root, [
         fakeGatewayToolCall("start_sleep", "shell", { action: "run", command: `API_KEY=${secret} sleep 30`, yield_time_ms: 500 }),
         fakeGatewayToolCall("check_null", "shell", { action: "interact", session_id: "shell-1", command: null, yield_time_ms: 200 }),
         fakeGatewayToolCall("check_empty", "shell", { action: "interact", session_id: "shell-1", command: "", yield_time_ms: 200 }),
@@ -1004,7 +1021,7 @@ describe("junket ask presentation", () => {
         isolated: true,
         cmd: terminalCommand(["ask", "--yolo", "--no-save", "Start a sleep, then stop it."]),
         cwd: root.workspace,
-        env: gatewayEnv(root.home, gateway),
+        env: gatewayEnv(root.home),
         width: 40,
         height: 40,
         remainOnExit: true,
@@ -1026,32 +1043,32 @@ describe("junket ask presentation", () => {
     "ask in a terminal stream error after a partial line keeps the committed text once",
     async () => {
       const root = createRoot();
-      const finalText = "A complete replacement response.";
-      const gateway = startFakeGateway([
+      const gateway = await startServer(root, [
+        // Chat Completions ends a failed stream with an error frame and has no
+        // retryable `error` finish reason (src/gateway/chat_completions_protocol.zig:706),
+        // so the partial text is committed once and the failure is reported.
         fakeGatewaySse([
           { type: "text-delta", id: "answer_1", delta: "Streaming **bold" },
-          { type: "finish", finishReason: { unified: "error", raw: "provider_error" } },
+          { type: "error", error: { code: "provider_error", message: "provider_error" } },
         ]),
-        fakeGatewayFinalText(finalText),
       ]);
       gateways.push(gateway);
       const session = await TmuxSession.create({
         isolated: true,
         cmd: terminalCommand(["ask", "--auto", "--no-save", "Fail mid line."]),
         cwd: root.workspace,
-        env: { ...gatewayEnv(root.home, gateway), NO_COLOR: undefined },
+        env: { ...gatewayEnv(root.home), NO_COLOR: undefined },
         width: 120,
         height: 40,
         remainOnExit: true,
       });
       sessions.push(session);
-      await session.waitForText(finalText, TIMEOUT);
-      await session.waitForText("__FX_EXIT_0__", TIMEOUT);
+      await session.waitForText("__FX_EXIT_1__", TIMEOUT);
       const scrollback = await session.captureFullScrollback();
 
-      expect(scrollback.split(finalText).length - 1).toBe(1);
       expect(scrollback.split("Streaming **bold").length - 1).toBe(1);
       expect(scrollback).not.toContain("Streaming bold");
+      expect(scrollback).toContain("provider error");
     },
     TIMEOUT * 2,
   );
@@ -1061,7 +1078,7 @@ describe("junket ask presentation", () => {
     async () => {
       const root = createRoot();
       const held = heldFakeGatewayFinalText();
-      const gateway = startFakeGateway([() => held.response]);
+      const gateway = await startServer(root, [() => held.response]);
       gateways.push(gateway);
       // The terminal's own `^C` echo lands at the cursor, in a cell junket thinks
       // is blank, and stays there (FXC-2858). This test is about junket's rows, so
@@ -1071,7 +1088,7 @@ describe("junket ask presentation", () => {
         isolated: true,
         cmd: `/bin/sh -c ${shellQuote(`stty -echoctl; exec ${junket}`)}`,
         cwd: root.workspace,
-        env: { ...gatewayEnv(root.home, gateway), NO_COLOR: undefined },
+        env: { ...gatewayEnv(root.home), NO_COLOR: undefined },
         width: 120,
         height: 40,
         remainOnExit: true,
@@ -1146,7 +1163,7 @@ describe("junket ask presentation", () => {
     async () => {
       const root = createRoot();
       const reply = "Pane is dead is a row junket wrote.";
-      const gateway = startFakeGateway([fakeGatewayFinalText(`First row.\n\n${reply}\n`)]);
+      const gateway = await startServer(root, [fakeGatewayFinalText(`First row.\n\n${reply}\n`)]);
       gateways.push(gateway);
       const stderrPath = join(root.root, "stderr.log");
       writeFileSync(stderrPath, "");
@@ -1154,7 +1171,7 @@ describe("junket ask presentation", () => {
         isolated: true,
         cmd: terminalCommand(["ask", "--auto", "--no-save", "Write the row."]),
         cwd: root.workspace,
-        env: { ...gatewayEnv(root.home, gateway), NO_COLOR: undefined },
+        env: { ...gatewayEnv(root.home), NO_COLOR: undefined },
         width: 120,
         height: 40,
         remainOnExit: true,
@@ -1193,7 +1210,7 @@ describe("junket ask presentation", () => {
       const sgrBeforeBold = (row: string) =>
         row.slice(0, row.indexOf("bold")).match(/(?:\x1b\[[0-9;]*m)+$/)?.[0] ?? "";
       const startAsk = async (
-        gateway: ReturnType<typeof startFakeGateway>,
+        gateway: ReturnType<typeof startFxGateway>,
         label: string,
       ) => {
         const stderrPath = join(root.root, `${label}-stderr.log`);
@@ -1202,7 +1219,7 @@ describe("junket ask presentation", () => {
           isolated: true,
           cmd: terminalCommand(["ask", "--auto", "--no-save", prompt]),
           cwd: root.workspace,
-          env: { ...gatewayEnv(root.home, gateway), NO_COLOR: undefined },
+          env: { ...gatewayEnv(root.home), NO_COLOR: undefined },
           width: 120,
           height: 40,
           remainOnExit: true,
@@ -1213,7 +1230,7 @@ describe("junket ask presentation", () => {
       };
 
       const held = heldFakeGatewayFinalText();
-      const heldGateway = startFakeGateway([() => held.response]);
+      const heldGateway = await startServer(root, [() => held.response]);
       gateways.push(heldGateway);
       const { session, stderrPath } = await startAsk(heldGateway, "streamed");
       held.send(calibration);
@@ -1254,7 +1271,7 @@ describe("junket ask presentation", () => {
       const streamed = await session.captureFullScrollback();
       expect(readFileSync(stderrPath, "utf8")).toBe("");
 
-      const onePieceGateway = startFakeGateway([fakeGatewayFinalText(fullReply)]);
+      const onePieceGateway = await startServer(root, [fakeGatewayFinalText(fullReply)]);
       gateways.push(onePieceGateway);
       const onePiece = await startAsk(onePieceGateway, "one-piece");
       await waitForExit(onePiece.session);
@@ -1270,7 +1287,7 @@ describe("junket ask presentation", () => {
     async () => {
       const root = createRoot();
       const url = "http://localhost:3210/bench?run=https://github.com/vercel/e/actions/runs/36247033515";
-      const gateway = startFakeGateway([fakeGatewayFinalText(`Open \`${url}.\`\n`)]);
+      const gateway = await startServer(root, [fakeGatewayFinalText(`Open \`${url}.\`\n`)]);
       gateways.push(gateway);
       const stderrPath = join(root.root, "stderr.log");
       writeFileSync(stderrPath, "");
@@ -1279,7 +1296,7 @@ describe("junket ask presentation", () => {
         isolated: true,
         cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
-        env: { ...gatewayEnv(root.home, gateway), NO_COLOR: undefined },
+        env: { ...gatewayEnv(root.home), NO_COLOR: undefined },
         width: 82,
         height: 24,
         stderrPath,
@@ -1308,7 +1325,7 @@ describe("junket ask presentation", () => {
     "--no-color keeps the TTY layout without junket styles or hyperlinks",
     async () => {
       const root = createRoot();
-      const gateway = startFakeGateway([fakeGatewayFinalText(MARKDOWN)]);
+      const gateway = await startServer(root, [fakeGatewayFinalText(MARKDOWN)]);
       gateways.push(gateway);
 
       const session = await TmuxSession.create({
@@ -1320,7 +1337,7 @@ describe("junket ask presentation", () => {
           "Render the no-color fixture.",
         ]),
         cwd: root.workspace,
-        env: { ...gatewayEnv(root.home, gateway), NO_COLOR: undefined },
+        env: { ...gatewayEnv(root.home), NO_COLOR: undefined },
         width: 120,
         height: 40,
         remainOnExit: true,
@@ -1330,7 +1347,7 @@ describe("junket ask presentation", () => {
       await session.waitForText("__FX_EXIT_0__", TIMEOUT);
       const pane = await session.captureFullScrollback();
       const escaped = await session.captureFullScrollbackEscapes();
-      expect(pane).toContain("𝒇x v");
+      expect(pane).toContain("Junket v");
       expect(pane).toContain(FAKE_GATEWAY_MODEL);
       expect(pane).not.toContain("Run /help for commands");
       expect(pane).not.toContain("Render the no-color fixture.");
@@ -1349,14 +1366,14 @@ describe("junket ask presentation", () => {
       // Both standard variables turn junket ask's color off.
       for (const env of [{ NO_COLOR: "1" }, { NO_COLOR: undefined, TERM: "dumb" }]) {
         const root = createRoot();
-        const gateway = startFakeGateway([fakeGatewayFinalText(MARKDOWN)]);
+        const gateway = await startServer(root, [fakeGatewayFinalText(MARKDOWN)]);
         gateways.push(gateway);
 
         const session = await TmuxSession.create({
           isolated: true,
           cmd: terminalCommand(["ask", "--no-save", "Render the standard no-color fixture."]),
           cwd: root.workspace,
-          env: { ...gatewayEnv(root.home, gateway), ...env },
+          env: { ...gatewayEnv(root.home), ...env },
           width: 120,
           height: 40,
           remainOnExit: true,
@@ -1378,7 +1395,7 @@ describe("junket ask presentation", () => {
     "light theme uses readable syntax colors in TTY code blocks with redirected stdin",
     async () => {
       const root = createRoot();
-      const gateway = startFakeGateway([fakeGatewayFinalText(MARKDOWN)]);
+      const gateway = await startServer(root, [fakeGatewayFinalText(MARKDOWN)]);
       gateways.push(gateway);
       const stderrPath = join(root.root, "stderr.log");
       writeFileSync(stderrPath, "");
@@ -1392,7 +1409,7 @@ describe("junket ask presentation", () => {
         ])} </dev/null`,
         cwd: root.workspace,
         env: {
-          ...gatewayEnv(root.home, gateway),
+          ...gatewayEnv(root.home),
           JUNKET_THEME: "light",
           NO_COLOR: undefined,
         },
@@ -1424,7 +1441,7 @@ describe("junket ask presentation", () => {
       scenario.name,
       async () => {
         const root = createRoot();
-        const gateway = startFakeGateway([fakeGatewayFinalText(MARKDOWN)]);
+        const gateway = await startServer(root, [fakeGatewayFinalText(MARKDOWN)]);
         gateways.push(gateway);
         const stderrPath = join(root.root, "stderr.log");
         writeFileSync(stderrPath, "");
@@ -1433,7 +1450,7 @@ describe("junket ask presentation", () => {
           isolated: true,
           cmd: terminalCommand(["ask", "--no-save", "Render the theme fixture."]),
           cwd: root.workspace,
-          env: { ...gatewayEnv(root.home, gateway), JUNKET_THEME: scenario.theme, NO_COLOR: undefined },
+          env: { ...gatewayEnv(root.home), JUNKET_THEME: scenario.theme, NO_COLOR: undefined },
           width: 120,
           height: 40,
           remainOnExit: true,
@@ -1464,7 +1481,7 @@ describe("junket ask presentation", () => {
     "TTY tables wider than the pane wrap cells inside the grid",
     async () => {
       const root = createRoot();
-      const gateway = startFakeGateway([fakeGatewayFinalText(WIDE_TABLE)]);
+      const gateway = await startServer(root, [fakeGatewayFinalText(WIDE_TABLE)]);
       gateways.push(gateway);
       const stderrPath = join(root.root, "stderr.log");
       writeFileSync(stderrPath, "");
@@ -1473,7 +1490,7 @@ describe("junket ask presentation", () => {
         isolated: true,
         cmd: terminalCommand(["ask", "--no-save", "Render the wide table fixture."]),
         cwd: root.workspace,
-        env: { ...gatewayEnv(root.home, gateway), NO_COLOR: undefined },
+        env: { ...gatewayEnv(root.home), NO_COLOR: undefined },
         width: 72,
         height: 40,
         remainOnExit: true,
@@ -1503,7 +1520,7 @@ describe("junket ask presentation", () => {
     "TTY tables break a long token instead of widening its column",
     async () => {
       const root = createRoot();
-      const gateway = startFakeGateway([fakeGatewayFinalText(TOKEN_BREAKS_TABLE)]);
+      const gateway = await startServer(root, [fakeGatewayFinalText(TOKEN_BREAKS_TABLE)]);
       gateways.push(gateway);
       const stderrPath = join(root.root, "stderr.log");
       writeFileSync(stderrPath, "");
@@ -1512,7 +1529,7 @@ describe("junket ask presentation", () => {
         isolated: true,
         cmd: terminalCommand(["ask", "--no-save", "Render the check table fixture."]),
         cwd: root.workspace,
-        env: { ...gatewayEnv(root.home, gateway), NO_COLOR: undefined },
+        env: { ...gatewayEnv(root.home), NO_COLOR: undefined },
         width: 100,
         height: 40,
         remainOnExit: true,
@@ -1539,7 +1556,7 @@ describe("junket ask presentation", () => {
     "TTY tables keep a path column's longest path whole beside wrapping prose",
     async () => {
       const root = createRoot();
-      const gateway = startFakeGateway([fakeGatewayFinalText(PATH_COLUMN_TABLE)]);
+      const gateway = await startServer(root, [fakeGatewayFinalText(PATH_COLUMN_TABLE)]);
       gateways.push(gateway);
       const stderrPath = join(root.root, "stderr.log");
       writeFileSync(stderrPath, "");
@@ -1548,7 +1565,7 @@ describe("junket ask presentation", () => {
         isolated: true,
         cmd: terminalCommand(["ask", "--no-save", "Render the path table fixture."]),
         cwd: root.workspace,
-        env: { ...gatewayEnv(root.home, gateway), NO_COLOR: undefined },
+        env: { ...gatewayEnv(root.home), NO_COLOR: undefined },
         width: 241,
         height: 40,
         remainOnExit: true,
@@ -1581,7 +1598,7 @@ describe("junket ask presentation", () => {
     "TTY tables on a phone-width pane show each row as fields with whole words",
     async () => {
       const root = createRoot();
-      const gateway = startFakeGateway([fakeGatewayFinalText(RISK_TABLE)]);
+      const gateway = await startServer(root, [fakeGatewayFinalText(RISK_TABLE)]);
       gateways.push(gateway);
       const stderrPath = join(root.root, "stderr.log");
       writeFileSync(stderrPath, "");
@@ -1590,7 +1607,7 @@ describe("junket ask presentation", () => {
         isolated: true,
         cmd: terminalCommand(["ask", "--no-save", "Render the risk table fixture."]),
         cwd: root.workspace,
-        env: { ...gatewayEnv(root.home, gateway), NO_COLOR: undefined },
+        env: { ...gatewayEnv(root.home), NO_COLOR: undefined },
         width: 44,
         height: 40,
         remainOnExit: true,
@@ -1638,7 +1655,7 @@ describe("junket ask presentation", () => {
         "",
         "After3",
       ].join("\n");
-      const gateway = startFakeGateway([fakeGatewayFinalText(answer)]);
+      const gateway = await startServer(root, [fakeGatewayFinalText(answer)]);
       gateways.push(gateway);
       const stderrPath = join(root.root, "stderr.log");
       writeFileSync(stderrPath, "");
@@ -1647,7 +1664,7 @@ describe("junket ask presentation", () => {
         isolated: true,
         cmd: terminalCommand(["ask", "--no-save", "Render the narrow styled tables."]),
         cwd: root.workspace,
-        env: { ...gatewayEnv(root.home, gateway), NO_COLOR: undefined },
+        env: { ...gatewayEnv(root.home), NO_COLOR: undefined },
         width: 4,
         height: 8,
         remainOnExit: true,
@@ -1675,7 +1692,7 @@ describe("junket ask presentation", () => {
     "TTY tables drop the frame when only the frame keeps many short columns from fitting",
     async () => {
       const root = createRoot();
-      const gateway = startFakeGateway([fakeGatewayFinalText(SHORT_COLUMNS_TABLE)]);
+      const gateway = await startServer(root, [fakeGatewayFinalText(SHORT_COLUMNS_TABLE)]);
       gateways.push(gateway);
       const stderrPath = join(root.root, "stderr.log");
       writeFileSync(stderrPath, "");
@@ -1684,7 +1701,7 @@ describe("junket ask presentation", () => {
         isolated: true,
         cmd: terminalCommand(["ask", "--no-save", "Render the short columns fixture."]),
         cwd: root.workspace,
-        env: { ...gatewayEnv(root.home, gateway), NO_COLOR: undefined },
+        env: { ...gatewayEnv(root.home), NO_COLOR: undefined },
         width: 72,
         height: 40,
         remainOnExit: true,
@@ -1712,7 +1729,7 @@ describe("junket ask presentation", () => {
         { length: 60 },
         (_, index) => `ANSWER_LINE_${String(index + 1).padStart(2, "0")}`,
       );
-      const gateway = startFakeGateway([
+      const gateway = await startServer(root, [
         fakeGatewaySse([
           ...answerLines.map((line) => ({
             type: "text-delta",
@@ -1741,7 +1758,7 @@ describe("junket ask presentation", () => {
           "Render every answer line.",
         ]),
         cwd: root.workspace,
-        env: gatewayEnv(root.home, gateway),
+        env: gatewayEnv(root.home),
         width: 80,
         height: 12,
         minimumHistoryLines: 200,
@@ -1779,7 +1796,7 @@ describe("junket ask presentation", () => {
       const responseGate = new Promise<void>((resolve) => {
         releaseResponse = resolve;
       });
-      const gateway = startDynamicFakeGateway(() => {
+      const gateway = await startDynamicServer(root, () => {
         const encoder = new TextEncoder();
         return new Response(
           new ReadableStream<Uint8Array>({
@@ -1823,7 +1840,7 @@ describe("junket ask presentation", () => {
           "Stream every answer line.",
         ]),
         cwd: root.workspace,
-        env: gatewayEnv(root.home, gateway),
+        env: gatewayEnv(root.home),
         width: 80,
         height: 12,
         minimumHistoryLines: 200,
@@ -1844,13 +1861,13 @@ describe("junket ask presentation", () => {
         while (Date.now() < headerDeadline) {
           initialScrollback = await session.captureFullScrollback();
           if (
-            initialScrollback.includes("𝒇x v") &&
+            initialScrollback.includes("Junket v") &&
             initialScrollback.includes(`${FAKE_GATEWAY_MODEL} · junket ask --help`) &&
             initialScrollback.includes("• Thinking")
           ) break;
           await Bun.sleep(25);
         }
-        expect(initialScrollback).toContain("𝒇x v");
+        expect(initialScrollback).toContain("Junket v");
         expect(initialScrollback).toContain(`${FAKE_GATEWAY_MODEL} · junket ask --help`);
         expect(initialScrollback).toContain("• Thinking");
         expect(initialScrollback).not.toContain("Run /help for commands");
@@ -1894,7 +1911,7 @@ describe("junket ask presentation", () => {
         (_, index) =>
           `WRAPPED_LINE_${String(index + 1).padStart(2, "0")} ${"x".repeat(190)}`,
       );
-      const gateway = startFakeGateway([
+      const gateway = await startServer(root, [
         () => fakeGatewayStreamingText(answerLines, 3),
       ]);
       gateways.push(gateway);
@@ -1909,7 +1926,7 @@ describe("junket ask presentation", () => {
           "Render every wrapped answer line.",
         ]),
         cwd: root.workspace,
-        env: gatewayEnv(root.home, gateway),
+        env: gatewayEnv(root.home),
         width: 100,
         height: 20,
         minimumHistoryLines: 100,
@@ -1941,7 +1958,7 @@ describe("junket ask presentation", () => {
       const instructions = join(root.root, "instructions.md");
       writeFileSync(instructions, "# Fixture instructions\n");
       symlinkSync(instructions, join(root.workspace, "AGENTS.md"));
-      const gateway = startFakeGateway(
+      const gateway = await startServer(root, 
         [
           fakeShellRun("write_fixture", "printf notice-test > ask-notice.txt", {
             timeout_ms: 600_000,
@@ -1961,7 +1978,7 @@ describe("junket ask presentation", () => {
           "Run the notice filtering fixture.",
         ]),
         cwd: root.workspace,
-        env: { ...gatewayEnv(root.home, gateway), NO_COLOR: undefined },
+        env: { ...gatewayEnv(root.home), NO_COLOR: undefined },
         width: 120,
         height: 40,
         remainOnExit: true,
@@ -1970,7 +1987,7 @@ describe("junket ask presentation", () => {
 
       await session.waitForText("__FX_EXIT_0__", TIMEOUT);
       const scrollback = await session.captureFullScrollback();
-      expect(scrollback).toContain("𝒇x v");
+      expect(scrollback).toContain("Junket v");
       expect(scrollback).toContain(FAKE_GATEWAY_MODEL);
       expect(scrollback).not.toContain("Run /help for commands");
       expect(scrollback).not.toContain("Run the notice filtering fixture.");
@@ -1987,7 +2004,7 @@ describe("junket ask presentation", () => {
     "TTY header shows plain white version and resolved CLI model, effort, and fast settings without echoing the prompt",
     async () => {
       const root = createRoot();
-      const gateway = startFakeGateway([fakeGatewayFinalText("Header verified.\n")], {
+      const gateway = await startServer(root, [fakeGatewayFinalText("Header verified.\n")], {
         models: [
           {
             id: "anthropic/claude-sonnet-5.5",
@@ -2015,7 +2032,7 @@ describe("junket ask presentation", () => {
           "Secret prompt text that must not echo.",
         ]),
         cwd: root.workspace,
-        env: { ...gatewayEnv(root.home, gateway), NO_COLOR: undefined },
+        env: { ...gatewayEnv(root.home), NO_COLOR: undefined },
         width: 120,
         height: 30,
         remainOnExit: true,
@@ -2026,7 +2043,7 @@ describe("junket ask presentation", () => {
       await session.waitForText("__FX_EXIT_0__", TIMEOUT);
       const scrollback = await session.captureFullScrollback();
       const escaped = await session.captureFullScrollbackEscapes();
-      expect(scrollback).toContain("𝒇x v");
+      expect(scrollback).toContain("Junket v");
       expect(scrollback).toContain("· anthropic/claude-sonnet-5.5 · high · fast · junket ask --help");
       expect(scrollback).toContain("Header verified.");
       expect(scrollback).not.toContain("Run /help for commands");
@@ -2034,7 +2051,7 @@ describe("junket ask presentation", () => {
       // The mark is bold in the terminal's own color, as on the welcome line;
       // the version carries the bright hint style and model metadata the dim style.
       expect(escaped).toMatch(
-        /\x1b\[1m𝒇x\x1b\[0m \x1b\[38;5;255mv[^\x1b]+\x1b\[38;5;245m · anthropic\/claude-sonnet-5\.5 · high · fast · junket ask --help/,
+        /\x1b\[1mJunket\x1b\[0m \x1b\[38;5;255mv[^\x1b]+\x1b\[38;5;245m · anthropic\/claude-sonnet-5\.5 · high · fast · junket ask --help/,
       );
       expect(readFileSync(stderrPath, "utf8")).toBe("");
     },
@@ -2051,7 +2068,7 @@ describe("junket ask presentation", () => {
         "alias fxbig=\"$(head -c 9000000 /dev/zero | tr '\\0' x)\"\n" +
           "alias fxsmall='printf JUNKET_FULL_STARTUP_ALIAS'\n",
       );
-      const gateway = startFakeGateway([
+      const gateway = await startServer(root, [
         userShellRun("first", "fxsmall"),
         fakeGatewayFinalText("Fallback checked.\n"),
       ]);
@@ -2061,7 +2078,7 @@ describe("junket ask presentation", () => {
         isolated: true,
         cmd: terminalCommand(["ask", "--yolo", "--no-save", "Check the fallback."]),
         cwd: root.workspace,
-        env: { ...gatewayEnv(root.home, gateway), NO_COLOR: undefined },
+        env: { ...gatewayEnv(root.home), NO_COLOR: undefined },
         width: 120,
         height: 40,
         remainOnExit: true,
@@ -2086,7 +2103,7 @@ describe("junket ask presentation", () => {
       const finalGate = new Promise<void>((resolve) => {
         releaseFinal = resolve;
       });
-      const gateway = startFakeGateway([
+      const gateway = await startServer(root, [
         fakeGatewayToolCall("read_resize", "read_file", { path: "resize-fixture.txt" }),
         async () => {
           await finalGate;
@@ -2105,7 +2122,7 @@ describe("junket ask presentation", () => {
         isolated: true,
         cmd: `/bin/sh -c ${shellQuote(script)}`,
         cwd: root.workspace,
-        env: { ...gatewayEnv(root.home, gateway), NO_COLOR: undefined },
+        env: { ...gatewayEnv(root.home), NO_COLOR: undefined },
         width: 100,
         height: 24,
         minimumHistoryLines: 200,
@@ -2139,7 +2156,7 @@ describe("junket ask presentation", () => {
     async () => {
       const root = createRoot();
       const message = "The gateway refused this request for a test reason.";
-      const gateway = startFakeGateway([
+      const gateway = await startServer(root, [
         () => Response.json({ error: { message, type: "invalid_request_error" } }, { status: 400 }),
       ]);
       gateways.push(gateway);
@@ -2148,7 +2165,7 @@ describe("junket ask presentation", () => {
         isolated: true,
         cmd: terminalCommand(["ask", "--yolo", "--no-save", "Trigger the gateway error."]),
         cwd: root.workspace,
-        env: { ...gatewayEnv(root.home, gateway), NO_COLOR: undefined },
+        env: { ...gatewayEnv(root.home), NO_COLOR: undefined },
         width: 120,
         height: 40,
         remainOnExit: true,
@@ -2173,7 +2190,7 @@ describe("junket ask presentation", () => {
       const errorGate = new Promise<void>((resolve) => {
         releaseError = resolve;
       });
-      const gateway = startDynamicFakeGateway(async () => {
+      const gateway = await startDynamicServer(root, async () => {
         await errorGate;
         return new Response(
           JSON.stringify({ error: { message: "bad request test" } }),
@@ -2199,7 +2216,7 @@ describe("junket ask presentation", () => {
         isolated: true,
         cmd: `/bin/sh -c ${shellQuote(script)}`,
         cwd: root.workspace,
-        env: { ...gatewayEnv(root.home, gateway), NO_COLOR: undefined },
+        env: { ...gatewayEnv(root.home), NO_COLOR: undefined },
         width: 96,
         height: 24,
         minimumHistoryLines: 200,
@@ -2216,9 +2233,9 @@ describe("junket ask presentation", () => {
       }
 
       const scrollback = await session.captureFullScrollback();
-      expect(scrollback).toContain("𝒇x v");
+      expect(scrollback).toContain("Junket v");
       expect(scrollback).toContain(
-        "\nfx ask: API request failed · HTTP 400 · bad request test\n",
+        "\njunket ask: API request failed · HTTP 400 · bad request test\n",
       );
       expect(scrollback).not.toContain("• Thinking");
     },
@@ -2238,7 +2255,7 @@ describe("junket ask presentation", () => {
         const root = createShortRoot();
         mkdirSync(join(root.home, ".junket"), { recursive: true });
         writeFileSync(join(root.home, ".junket", "settings.json"), JSON.stringify(settings));
-        const gateway = startFakeGateway([
+        const gateway = await startServer(root, [
           fakeGatewaySse([
             { type: "text-delta", id: "prose_1", delta: "One question first." },
             { type: "tool-call", toolCallId: "ask_1", toolName: call.name, input: call.input },
@@ -2252,7 +2269,7 @@ describe("junket ask presentation", () => {
           isolated: true,
           cmd: terminalCommand(["ask", "--no-save", "Ask me, then finish."]),
           cwd: root.workspace,
-          env: { ...gatewayEnv(root.home, gateway), NO_COLOR: "1" },
+          env: { ...gatewayEnv(root.home), NO_COLOR: "1" },
           width: 100,
           height: 30,
           remainOnExit: true,
@@ -2283,7 +2300,7 @@ describe("junket ask presentation", () => {
           { const: "acme-playground", title: "Acme Playground" },
         ],
       });
-      const gateway = startFakeGateway([
+      const gateway = await startServer(root, [
         fakeGatewayToolCall("select_mcp", "toolbox", { open: MCP_TOOL }),
         fakeGatewayToolCall("call_mcp", "toolbox", { run: MCP_TOOL, arguments: { text: "hello" } }),
         fakeGatewayFinalText("Team saved.\n"),
@@ -2294,7 +2311,7 @@ describe("junket ask presentation", () => {
         isolated: true,
         cmd: terminalCommand(["ask", "--auto", "--no-save", "Choose the team."]),
         cwd: root.workspace,
-        env: { ...gatewayEnv(root.home, gateway), JUNKET_MODEL: MCP_MODEL, NO_COLOR: undefined },
+        env: { ...gatewayEnv(root.home), JUNKET_MODEL: MCP_MODEL, NO_COLOR: undefined },
         width: 100,
         height: 40,
         minimumHistoryLines: 200,
@@ -2337,7 +2354,7 @@ describe("junket ask presentation", () => {
           { const: "d", title: "Decline (c)" },
         ],
       });
-      const gateway = startFakeGateway([
+      const gateway = await startServer(root, [
         fakeGatewayToolCall("select_mcp", "toolbox", { open: MCP_TOOL }),
         fakeGatewayToolCall("call_mcp", "toolbox", { run: MCP_TOOL, arguments: { text: "hello" } }),
         fakeGatewayFinalText("Team saved.\n"),
@@ -2350,7 +2367,7 @@ describe("junket ask presentation", () => {
         cmd: terminalCommand(["ask", "--auto", "--no-save", "Choose the team."]),
         cwd: root.workspace,
         env: {
-          ...gatewayEnv(root.home, gateway),
+          ...gatewayEnv(root.home),
           JUNKET_MODEL: MCP_MODEL,
           NO_COLOR: undefined,
           JUNKET_TRACE_LOG: tracePath,
@@ -2394,7 +2411,7 @@ describe("junket ask presentation", () => {
           { const: "b", title: "Beta" },
         ],
       });
-      const gateway = startFakeGateway([
+      const gateway = await startServer(root, [
         fakeGatewayToolCall("select_mcp", "toolbox", { open: MCP_TOOL }),
         fakeGatewayToolCall("call_mcp", "toolbox", { run: MCP_TOOL, arguments: { text: "hello" } }),
         fakeGatewayFinalText("Team saved.\n"),
@@ -2405,7 +2422,7 @@ describe("junket ask presentation", () => {
         isolated: true,
         cmd: terminalCommand(["ask", "--auto", "--no-save", "Choose the team."]),
         cwd: root.workspace,
-        env: { ...gatewayEnv(root.home, gateway), JUNKET_MODEL: MCP_MODEL, NO_COLOR: undefined },
+        env: { ...gatewayEnv(root.home), JUNKET_MODEL: MCP_MODEL, NO_COLOR: undefined },
         width: 100,
         height: 40,
         minimumHistoryLines: 200,
@@ -2432,7 +2449,7 @@ describe("junket ask presentation", () => {
     "junket ask in a terminal answers ask_user_question as unavailable and opens no choice prompt",
     async () => {
       const root = createRoot();
-      const gateway = startFakeGateway([
+      const gateway = await startServer(root, [
         fakeGatewayToolCall("question", "ask_user_question", {
           questions: [{
             question: "Pick one",
@@ -2447,7 +2464,7 @@ describe("junket ask presentation", () => {
         isolated: true,
         cmd: terminalCommand(["ask", "--auto", "--no-save", "Ask me a question."]),
         cwd: root.workspace,
-        env: { ...gatewayEnv(root.home, gateway), NO_COLOR: undefined },
+        env: { ...gatewayEnv(root.home), NO_COLOR: undefined },
         width: 100,
         height: 40,
         minimumHistoryLines: 200,
@@ -2469,7 +2486,7 @@ describe("junket ask presentation", () => {
     "an MCP form answered mid-turn keeps its lines, and the next tool and the final reply stay visible",
     async () => {
       const root = createMcpFormRoot({ type: "string", title: "Release note" });
-      const gateway = startFakeGateway([
+      const gateway = await startServer(root, [
         fakeGatewayToolCall("select_mcp", "toolbox", { open: MCP_TOOL }),
         fakeGatewayToolCall("call_mcp", "toolbox", { run: MCP_TOOL, arguments: { text: "hello" } }),
         fakeGatewayToolCall("after_form", "shell", {
@@ -2483,7 +2500,7 @@ describe("junket ask presentation", () => {
         isolated: true,
         cmd: terminalCommand(["ask", "--auto", "--no-save", "Fill the form, then run a command."]),
         cwd: root.workspace,
-        env: mcpFormEnv(root.home, gateway),
+        env: mcpFormEnv(root.home),
         width: 120,
         height: 40,
         remainOnExit: true,
@@ -2512,7 +2529,7 @@ describe("junket ask presentation", () => {
         "Describe the release note for the ask presentation fix, keeping every word of this long prompt line " +
         "visible across the wrapped rows until the tail LONG_PROMPT_TAIL is printed.";
       const root = createMcpFormRoot({ type: "string", title: question });
-      const gateway = startFakeGateway([
+      const gateway = await startServer(root, [
         fakeGatewayToolCall("select_mcp", "toolbox", { open: MCP_TOOL }),
         fakeGatewayToolCall("call_mcp", "toolbox", { run: MCP_TOOL, arguments: { text: "hello" } }),
         fakeGatewayFinalText("Long prompt answered.\n"),
@@ -2523,7 +2540,7 @@ describe("junket ask presentation", () => {
         isolated: true,
         cmd: terminalCommand(["ask", "--auto", "--no-save", "Answer the long prompt."]),
         cwd: root.workspace,
-        env: mcpFormEnv(root.home, gateway),
+        env: mcpFormEnv(root.home),
         width: 120,
         height: 40,
         remainOnExit: true,
@@ -2549,7 +2566,7 @@ describe("junket ask presentation", () => {
       const root = createAskPermissionRoot();
       writeFileSync(join(root.workspace, "approval-fixture.txt"), "approval fixture contents\n");
       const marker = join(root.workspace, "approved-marker.txt");
-      const gateway = startFakeGateway([
+      const gateway = await startServer(root, [
         fakeShellRun("approve_shell", `touch ${JSON.stringify(marker)}`, { timeout_ms: 600_000 }),
         fakeGatewayToolCall("after_approval", "read_file", { path: "approval-fixture.txt" }),
         fakeGatewayFinalText("Approval flow complete.\n"),
@@ -2560,7 +2577,7 @@ describe("junket ask presentation", () => {
         isolated: true,
         cmd: terminalCommand(["ask", "--no-save", "Touch the marker, then read the fixture."]),
         cwd: root.workspace,
-        env: permissionAskEnv(root.home, gateway),
+        env: permissionAskEnv(root.home),
         width: 120,
         height: 40,
         remainOnExit: true,
@@ -2595,7 +2612,7 @@ describe("junket ask presentation", () => {
       );
       // The answer after the prompt is an error junket does not retry, so junket ask
       // ends without drawing its live area again.
-      const gateway = startFakeGateway([
+      const gateway = await startServer(root, [
         fakeShellRun("deny_shell", "echo hi"),
         new Response(JSON.stringify({ error: { message: "stop after the prompt" } }), {
           status: 400,
@@ -2614,7 +2631,7 @@ describe("junket ask presentation", () => {
         isolated: true,
         cmd: `/bin/sh -c ${shellQuote(script)}`,
         cwd: root.workspace,
-        env: { ...permissionAskEnv(root.home, gateway), COLORTERM: "truecolor", COLORFGBG: "15;0" },
+        env: { ...permissionAskEnv(root.home), COLORTERM: "truecolor", COLORFGBG: "15;0" },
         width: 120,
         height: 40,
         remainOnExit: true,
@@ -2645,7 +2662,7 @@ describe("junket ask presentation", () => {
     "a blocked tool in terminal mode shows its guidance on its own line",
     async () => {
       const root = createAskPermissionRoot();
-      const gateway = startFakeGateway([
+      const gateway = await startServer(root, [
         fakeGatewayToolCall("blocked_install", "install_skill", { source: "owner/repo@blocked-skill" }),
         fakeGatewayFinalText("Blocked action handled.\n"),
       ]);
@@ -2656,7 +2673,7 @@ describe("junket ask presentation", () => {
         isolated: true,
         cmd: terminalCommand(["ask", "--no-save", "Install the blocked skill."], "/dev/null"),
         cwd: root.workspace,
-        env: permissionAskEnv(root.home, gateway),
+        env: permissionAskEnv(root.home),
         width: 120,
         height: 40,
         remainOnExit: true,
@@ -2679,7 +2696,7 @@ describe("junket ask presentation", () => {
     "Ctrl-C while an MCP form is open ends junket and turns autowrap back on",
     async () => {
       const root = createMcpFormRoot({ type: "string", title: "Release note" });
-      const gateway = startFakeGateway([
+      const gateway = await startServer(root, [
         fakeGatewayToolCall("select_mcp", "toolbox", { open: MCP_TOOL }),
         fakeGatewayToolCall("call_mcp", "toolbox", { run: MCP_TOOL, arguments: { text: "hello" } }),
         fakeGatewayFinalText("Form was not answered.\n"),
@@ -2691,7 +2708,7 @@ describe("junket ask presentation", () => {
         isolated: true,
         cmd: directCommand(["ask", "--auto", "--no-save", "Fill the form, then cancel it."]),
         cwd: root.workspace,
-        env: mcpFormEnv(root.home, gateway),
+        env: mcpFormEnv(root.home),
         width: 120,
         height: 40,
         remainOnExit: true,
@@ -2763,7 +2780,7 @@ describe("junket ask shell startup files", () => {
     );
     const edit = "for f in ~/.zshrc ~/.bash_profile; do " +
       "printf '%s\\n' \"alias fxlate='printf JUNKET_RELOADED_ALIAS'\" >> \"$f\"; done";
-    const gateway = startFakeGateway([
+    const gateway = await startServer(root, [
       userShellRun("path-0", "echo \"PATH=$PATH\""),
       userShellRun("path-1", "echo \"PATH=$PATH\""),
       userShellRun("path-2", "echo \"PATH=$PATH\""),
@@ -2775,7 +2792,7 @@ describe("junket ask shell startup files", () => {
 
     const result = await runFx(
       ["ask", "--json", "--yolo", "--no-save", "Check the startup files."],
-      { cwd: root.workspace, env: gatewayEnv(root.home, gateway), timeoutMs: TIMEOUT },
+      { cwd: root.workspace, env: gatewayEnv(root.home), timeoutMs: TIMEOUT },
     );
 
     expect(result.code).toBe(0);
@@ -2799,7 +2816,7 @@ describe("junket ask shell startup files", () => {
         "_fx_wrap_helper() { printf 'JUNKET_WRAPPED_HELPER_OK %s\\n' \"$*\"; }\n" +
         "fxwrapped() { _fx_wrap_helper fxwrapped \"$@\"; }\n",
     );
-    const gateway = startFakeGateway([
+    const gateway = await startServer(root, [
       userShellRun("wrapped", "fxwrapped install"),
       fakeGatewayFinalText("Wrapper checked.\n"),
     ]);
@@ -2807,7 +2824,7 @@ describe("junket ask shell startup files", () => {
 
     const result = await runFx(
       ["ask", "--json", "--yolo", "--no-save", "Run the wrapped command."],
-      { cwd: root.workspace, env: { ...gatewayEnv(root.home, gateway), JUNKET_SOUND: "0" }, timeoutMs: TIMEOUT },
+      { cwd: root.workspace, env: { ...gatewayEnv(root.home), JUNKET_SOUND: "0" }, timeoutMs: TIMEOUT },
     );
 
     expect(result.code).toBe(0);
@@ -2820,7 +2837,7 @@ describe("junket ask shell startup files", () => {
 
   test("a user-profile command with a quoting error carries rewrite guidance", async () => {
     const root = createRoot();
-    const gateway = startFakeGateway([
+    const gateway = await startServer(root, [
       userShellRun("unmatched", "echo \"oops"),
       fakeGatewayFinalText("Guidance checked.\n"),
     ]);
@@ -2828,7 +2845,7 @@ describe("junket ask shell startup files", () => {
 
     const result = await runFx(
       ["ask", "--json", "--yolo", "--no-save", "Check the guidance."],
-      { cwd: root.workspace, env: { ...gatewayEnv(root.home, gateway), JUNKET_SOUND: "0" }, timeoutMs: TIMEOUT },
+      { cwd: root.workspace, env: { ...gatewayEnv(root.home), JUNKET_SOUND: "0" }, timeoutMs: TIMEOUT },
     );
 
     expect(result.code).toBe(0);
@@ -2849,7 +2866,7 @@ describe("junket ask shell startup files", () => {
         "alias fxbig=\"$(head -c 9000000 /dev/zero | tr '\\0' x)\"\n" +
         "alias fxsmall='printf JUNKET_FULL_STARTUP_ALIAS'\n",
     );
-    const gateway = startFakeGateway([
+    const gateway = await startServer(root, [
       userShellRun("first", "fxsmall"),
       userShellRun("second", "fxsmall"),
       fakeGatewayFinalText("Fallback checked.\n"),
@@ -2858,7 +2875,7 @@ describe("junket ask shell startup files", () => {
 
     const result = await runFx(
       ["ask", "--json", "--yolo", "--no-save", "Check the fallback."],
-      { cwd: root.workspace, env: gatewayEnv(root.home, gateway), timeoutMs: TIMEOUT },
+      { cwd: root.workspace, env: gatewayEnv(root.home), timeoutMs: TIMEOUT },
     );
 
     expect(result.code).toBe(0);
@@ -2880,7 +2897,7 @@ describe("junket ask shell startup files", () => {
       "if [ ! -e \"$HOME/fault-fired\" ]; then : > \"$HOME/fault-fired\"; kill -9 $$; fi\n" +
         "alias fxa='printf JUNKET_RECOVERY_ALIAS'\n",
     );
-    const gateway = startFakeGateway([
+    const gateway = await startServer(root, [
       userShellRun("fallback", "fxa"),
       userShellRun("edit", "printf '# edited\\n' >> ~/.zshrc; printf '# edited\\n' >> ~/.bash_profile"),
       userShellRun("recovered", "fxa"),
@@ -2890,7 +2907,7 @@ describe("junket ask shell startup files", () => {
 
     const result = await runFx(
       ["ask", "--json", "--yolo", "--no-save", "Check recovery."],
-      { cwd: root.workspace, env: gatewayEnv(root.home, gateway), timeoutMs: TIMEOUT },
+      { cwd: root.workspace, env: gatewayEnv(root.home), timeoutMs: TIMEOUT },
     );
 
     expect(result.code).toBe(0);
@@ -2911,7 +2928,7 @@ describe("junket ask shell startup files", () => {
       writeFileSync(join(clipboardBin, "osascript"), "#!/bin/sh\nexit 1\n");
       chmodSync(join(clipboardBin, "osascript"), 0o755);
       const tracePath = join(root.root, "fx-trace.log");
-      const gateway = startFakeGateway([
+      const gateway = await startServer(root, [
         userShellRun("secret", "test -n \"$JUNKET_E2E_SECRET\" && printf JUNKET_SECRET_VISIBLE"),
         fakeGatewayFinalText("SECRET_CHECK_DONE"),
       ]);
@@ -2922,7 +2939,7 @@ describe("junket ask shell startup files", () => {
         height: 34,
         stderrPath: join(root.root, "stderr.log"),
         env: {
-          ...gatewayEnv(root.home, gateway),
+          ...gatewayEnv(root.home),
           JUNKET_PERMISSION_MODE: "full-access",
           JUNKET_SOUND: "0",
           JUNKET_TRACE_LOG: tracePath,
