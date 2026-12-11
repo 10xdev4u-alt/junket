@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { JUNKET_BIN } from "../evals/eval-helpers";
 import { replayGrids } from "./info-panel";
 import { readTapeFrames } from "./render-lab/tape";
+import { configureFakeGatewayConnection, startFxDynamicGateway } from "./fixtures/configured-connection";
 import {
   FAKE_GATEWAY_MODEL,
   TmuxSession,
@@ -30,6 +31,28 @@ export const DONE = "RESUME_FILL_DONE_7d1";
 /// One resumed frame's byte budget (128 KiB) plus the screen and footer.
 export const FRAME_BYTES = 160 * 1024;
 const LINE_FILL = "alpha beta gamma delta ".repeat(15).trimEnd();
+/// A configured protocol caps one assistant message at 8 MiB content_bytes
+/// (src/gateway/chat_completions_protocol.zig), so the seed writes its history
+/// as several resumed messages, each under 6 MB. The session keeps them all.
+const SEED_CHUNK_LINES = 15_000;
+
+/// The seed reply is megabytes, and both configured protocols refuse a data
+/// event over 1 MiB (chat_completions_protocol.zig `event_bytes`), so it goes
+/// out in chunks that end on a line boundary.
+function textDeltaEvents(text: string, maxBytes = 32 * 1024): object[] {
+  const events: object[] = [];
+  let start = 0;
+  while (start < text.length) {
+    let end = Math.min(start + maxBytes, text.length);
+    if (end < text.length) {
+      const newline = text.lastIndexOf("\n", end);
+      if (newline > start) end = newline + 1;
+    }
+    events.push({ type: "text-delta", id: "answer_1", delta: text.slice(start, end) });
+    start = end;
+  }
+  return events;
+}
 const HISTORY_ROW = /^ {2}history line (\d{5}) /;
 const SYNC_END = "\x1b[?2026l";
 /// How a cut frame's cleanup starts: CAN, then the hyperlink and style reset.
@@ -238,15 +261,20 @@ export async function resumeWithLiveTurn(scenario: Scenario) {
   const bin = scenario.bin ?? JUNKET_BIN;
   const hold = heldFakeGatewayFinalText();
   let seeding = true;
+  let seedPart = 0;
   let steps = 0;
   let held = false;
   let terminalRefused: () => void = () => {};
   const refused = new Promise<void>((resolve) => { terminalRefused = resolve; });
-  const gateway = startDynamicFakeGateway((raw) => {
+  const gateway = startFxDynamicGateway((raw) => {
     if (seeding) {
-      if (!raw.includes('"seed-read"')) return fakeGatewayToolCall("seed-read", "read_file", { path: "seed-notes.txt" });
+      if (!raw.includes(`"seed-read-${seedPart}"`)) {
+        return fakeGatewayToolCall(`seed-read-${seedPart}`, "read_file", { path: "seed-notes.txt" });
+      }
+      const start = seedPart * SEED_CHUNK_LINES;
+      seedPart += 1;
       return fakeGatewaySse([
-        { type: "text-delta", id: "answer_1", delta: `${history.join("\n")}\nSEED_DONE` },
+        ...textDeltaEvents(`${history.slice(start, start + SEED_CHUNK_LINES).join("\n")}\nSEED_DONE_${seedPart}`),
         { type: "finish", finishReason: { unified: "stop", raw: "stop" } },
       ]);
     }
@@ -267,13 +295,14 @@ export async function resumeWithLiveTurn(scenario: Scenario) {
       { type: "finish", finishReason: { unified: "stop", raw: "stop" } },
     ]);
   }, { models: [{ id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use"], context_window: 8_000_000, max_tokens: 8192 }] });
+  // The built-in gateway route is host-only (D-20), so the seed and the
+  // terminal reach this server through a configured connection.
+  await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL);
   const env = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root, TERM: "xterm-256color",
-    AI_GATEWAY_API_KEY: "fake-resume-fill-key", JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
+    JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
     JUNKET_TEST_SKIP_ONBOARDING: "1", JUNKET_SOUND: "0", JUNKET_MODEL: FAKE_GATEWAY_MODEL,
     JUNKET_PERMISSION_MODE: "full-access",
-    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
   const tracePath = join(root, "resume.trace");
   const tapePath = join(root, "resume.fxtape");
@@ -282,11 +311,16 @@ export async function resumeWithLiveTurn(scenario: Scenario) {
   let terminal: TmuxSession | undefined;
   let passed = false;
   try {
-    const seed = Bun.spawn([bin, "ask", "--json", "--auto", "Seed one turn."], { cwd: workspace, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
-    const [code, out] = await Promise.all([seed.exited, new Response(seed.stdout).text()]);
-    if (code !== 0) throw new Error(`Seeding the session exited with ${code}.`);
+    let sessionId: string | undefined;
+    for (let start = 0; start < history.length; start += SEED_CHUNK_LINES) {
+      const part = start / SEED_CHUNK_LINES + 1;
+      const args = [bin, "ask", "--json", "--auto", ...(sessionId ? ["--resume", sessionId] : []), `Seed part ${part}.`];
+      const seed = Bun.spawn(args, { cwd: workspace, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+      const [code, out, err] = await Promise.all([seed.exited, new Response(seed.stdout).text(), new Response(seed.stderr).text()]);
+      if (code !== 0) throw new Error(`Seeding part ${part} exited with ${code}. ${out} ${err}`);
+      sessionId = JSON.parse(out).session_id;
+    }
     seeding = false;
-    const sessionId = JSON.parse(out).session_id;
     const terminalEnv = {
       ...env,
       JUNKET_TRACE_LOG: tracePath,

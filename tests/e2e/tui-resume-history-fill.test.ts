@@ -1,3 +1,4 @@
+// e2e-matrix
 // A resumed session's history fills scrollback a byte budget a frame while
 // the live turn stays on screen (`tests/tla/flow_ledger/FlowLedger.tla`).
 // Each test checks what the person sees, frame by frame, from junket's own
