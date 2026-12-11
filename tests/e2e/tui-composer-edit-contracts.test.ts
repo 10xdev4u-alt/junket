@@ -1,3 +1,4 @@
+// e2e-matrix
 import { afterEach, expect, test } from "bun:test";
 import {
   chmodSync,
@@ -19,14 +20,13 @@ import {
   fakeGatewayFinalText,
   fakeGatewayToolCall,
   hasEmptyComposer,
-  startDynamicFakeGateway,
-  startFakeGateway,
   TmuxSession,
   tmuxAvailable,
   tmuxRawPasteFlags,
   turnSettled,
   shellQuote,
 } from "./tmux-helpers";
+import { configureFakeGatewayConnection, startFxDynamicGateway, startFxGateway } from "./fixtures/configured-connection";
 import { catalogMenuItemCount } from "./tui-render-assertions";
 
 const HAS_TMUX = tmuxAvailable();
@@ -48,7 +48,7 @@ const WORKSPACE_REVIEW_BODY = "GROUP_C_WORKSPACE_REVIEW_BODY";
 let session: TmuxSession | null = null;
 let root: string | null = null;
 let stderrPath: string | null = null;
-let gateway: ReturnType<typeof startFakeGateway> | null = null;
+let gateway: ReturnType<typeof startFxGateway> | null = null;
 let fixtureImagePath: string | null = null;
 let ptyFx: ReturnType<typeof Bun.spawn> | null = null;
 
@@ -127,7 +127,7 @@ async function startFx(
   }
 
   if (withGateway) {
-    gateway = startFakeGateway(
+    gateway = startFxGateway(
       Array.from(
         { length: responseCount },
         (_, index) => fakeGatewayFinalText(`edit contract complete ${index + 1}`),
@@ -143,6 +143,9 @@ async function startFx(
         }],
       },
     );
+    // The built-in gateway route is host-only (D-20), so the run reaches this
+    // server through the profile's configured connection.
+    await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
   }
 
   session = await TmuxSession.create({
@@ -150,13 +153,7 @@ async function startFx(
     cwd: workspace,
     env: {
       HOME: home,
-      AI_GATEWAY_API_KEY: withGateway ? "fake-edit-contract-key" : undefined,
       VERCEL_OIDC_TOKEN: undefined,
-      JUNKET_GATEWAY_BASE_URL: gateway?.baseUrl,
-      JUNKET_GATEWAY_CHAT_URL: gateway?.chatUrl,
-      JUNKET_TEST_GATEWAY_MODELS_URL: gateway
-        ? `${gateway.baseUrl}/coding-agent/v1/models`
-        : undefined,
       JUNKET_MODEL: withGateway ? FAKE_GATEWAY_MODEL : undefined,
       JUNKET_TRACE_LOG: tracePath,
       JUNKET_TRACE_SCOPES: traceScopes,
@@ -261,13 +258,15 @@ function userParts(requestIndex = 0): Array<{
   text?: string;
 }> {
   const body = JSON.parse(gateway!.requests[requestIndex]!.body) as {
-    prompt: Array<{
+    messages: Array<{
       role: string;
-      content: Array<{ type: string; text?: string }>;
+      content: string | Array<{ type: string; text?: string }>;
     }>;
   };
-  const message = body.prompt.findLast((entry) => entry.role === "user");
-  return message?.content ?? [];
+  const message = body.messages.findLast((entry) => entry.role === "user");
+  const content = message?.content;
+  if (typeof content === "string") return [{ type: "text", text: content }];
+  return content ?? [];
 }
 
 // The request names each attached image's saved file ahead of the prompt.
@@ -306,9 +305,9 @@ function nestedText(content: unknown): string {
 
 function gatewayPromptText(requestIndex = 0): string {
   const body = JSON.parse(gateway!.requests[requestIndex]!.body) as {
-    prompt: Array<{ content: unknown }>;
+    messages: Array<{ content: unknown }>;
   };
-  return body.prompt.map((message) => nestedText(message.content)).join("\n");
+  return body.messages.map((message) => nestedText(message.content)).join("\n");
 }
 
 function expectCleanRuntime(active: TmuxSession): void {
@@ -918,7 +917,7 @@ tmuxTest(
     expect(finalUserText()).toBe(prompt);
     expect(gateway!.modelRequests).toHaveLength(1);
     expect(JSON.parse(gateway!.requests[0]!.body)).toMatchObject({
-      maxOutputTokens: 64_000,
+      max_tokens: 64_000,
     });
     expect(await active.captureFullScrollback()).not.toContain(
       "local prompt safety limit",
@@ -949,7 +948,7 @@ tmuxTest(
     expect(finalUserText()).toBe(`HEAD-EDIT-${prompt}-TAIL-EDIT`);
     expect(gateway!.modelRequests).toHaveLength(1);
     expect(JSON.parse(gateway!.requests[0]!.body)).toMatchObject({
-      maxOutputTokens: 64_000,
+      max_tokens: 64_000,
     });
     expectCleanRuntime(active);
   },
@@ -1034,7 +1033,7 @@ tmuxTest(
       { length: 240 },
       (_, index) => `FILLER_ANSWER_LINE_${String(index).padStart(3, "0")}`,
     ).join("\n");
-    const dynamicGateway = startDynamicFakeGateway((body) => {
+    const dynamicGateway = startFxDynamicGateway((body) => {
       writeFileSync(join(root!, `request-${dynamicGateway.requests.length}.json`), body);
       return fakeGatewayFinalText(
         dynamicGateway.requests.length === 1 ? filler : "SECOND_ANSWER_OK",
@@ -1045,6 +1044,9 @@ tmuxTest(
       pasteLines.push(`- probe line ${String(index).padStart(3, "0")}`);
     }
     pasteLines.push("", "- PENDING_PROBE_LAST_LINE");
+
+    // Each home reaches its server through the profile's connection (D-20).
+    await configureFakeGatewayConnection(join(home, ".junket"), dynamicGateway.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
 
     session = await TmuxSession.create({
       cmd: shellQuote(JUNKET_BIN),
@@ -1058,7 +1060,6 @@ tmuxTest(
       env: {
         PATH: process.env.PATH ?? "/usr/bin:/bin",
         HOME: home,
-        AI_GATEWAY_API_KEY: "fake-paste-submit-key",
         VERCEL_OIDC_TOKEN: undefined,
         JUNKET_DISABLE_KEYCHAIN: "1",
         JUNKET_E2E_DISABLE_DOTENV: "1",
@@ -1066,10 +1067,6 @@ tmuxTest(
         JUNKET_SOUND: "0",
         JUNKET_TEST_SKIP_ONBOARDING: "1",
         JUNKET_PERMISSION_MODE: "full-access",
-        JUNKET_GATEWAY_BASE_URL: dynamicGateway.baseUrl,
-        JUNKET_GATEWAY_CHAT_URL: dynamicGateway.chatUrl,
-        JUNKET_TEST_GATEWAY_CHAT_URL: dynamicGateway.chatUrl,
-        JUNKET_TEST_GATEWAY_MODELS_URL: `${dynamicGateway.baseUrl}/coding-agent/v1/models`,
       },
     });
     try {
@@ -1243,7 +1240,7 @@ tmuxTest(
     await waitForGatewayRequest();
 
     expect(finalUserText()).toBe("[Image #2][Image #3]");
-    expect(userParts().filter((part) => part.type === "file")).toHaveLength(2);
+    expect(userParts().filter((part) => part.type === "image_url")).toHaveLength(2);
     expectCleanRuntime(active);
   },
   TIMEOUT,
@@ -1262,7 +1259,7 @@ tmuxTest(
     await waitForGatewayRequest();
 
     expect(finalUserText()).toBe("[Image #2]");
-    expect(userParts().filter((part) => part.type === "file")).toHaveLength(1);
+    expect(userParts().filter((part) => part.type === "image_url")).toHaveLength(1);
     expectCleanRuntime(active);
   },
   TIMEOUT,
@@ -1344,8 +1341,8 @@ tmuxTest(
 
     expect(finalUserText(0)).toBe("[Image #1] describe history image");
     expect(finalUserText(1)).toBe("[Image #2] describe history image");
-    expect(userParts(0).filter((part) => part.type === "file")).toHaveLength(1);
-    expect(userParts(1).filter((part) => part.type === "file")).toHaveLength(1);
+    expect(userParts(0).filter((part) => part.type === "image_url")).toHaveLength(1);
+    expect(userParts(1).filter((part) => part.type === "image_url")).toHaveLength(1);
     // Each turn names the session copy of its image, not the pasted path.
     const savedPaths = [0, 1].map((requestIndex) => {
       const note = imageLocationNotes(requestIndex).match(
@@ -1509,7 +1506,7 @@ tmuxTest(
     await waitForGatewayRequest();
 
     expect(finalUserText()).toBe("inspect [Image #1],");
-    expect(userParts().filter((part) => part.type === "file")).toHaveLength(1);
+    expect(userParts().filter((part) => part.type === "image_url")).toHaveLength(1);
     expectCleanRuntime(active);
   },
   TIMEOUT,
@@ -1527,7 +1524,7 @@ tmuxTest(
     await waitForGatewayRequest();
 
     expect(finalUserText()).toBe("[Image #2] duplicate [Image #1]");
-    expect(userParts().filter((part) => part.type === "file")).toHaveLength(1);
+    expect(userParts().filter((part) => part.type === "image_url")).toHaveLength(1);
     expectCleanRuntime(active);
   },
   TIMEOUT,
@@ -1546,7 +1543,7 @@ tmuxTest(
     await waitForGatewayRequest();
 
     expect(finalUserText()).toBe("[Image #1] TAIL");
-    expect(userParts().filter((part) => part.type === "file")).toHaveLength(1);
+    expect(userParts().filter((part) => part.type === "image_url")).toHaveLength(1);
     expectCleanRuntime(active);
   },
   TIMEOUT,
@@ -1652,8 +1649,11 @@ async function startFxOnPty(answer?: (body: string) => Response | Promise<Respon
     }],
   };
   gateway = answer
-    ? startDynamicFakeGateway(answer, options)
-    : startFakeGateway([fakeGatewayFinalText("clipboard image received")], options);
+    ? startFxDynamicGateway(answer, options)
+    : startFxGateway([fakeGatewayFinalText("clipboard image received")], options);
+  // The built-in gateway route is host-only (D-20), so the run reaches this
+  // server through the profile's configured connection.
+  await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
 
   ptyOutput = "";
   ptyFx = Bun.spawn([JUNKET_BIN], {
@@ -1665,10 +1665,6 @@ async function startFxOnPty(answer?: (body: string) => Response | Promise<Respon
       // junket is on the far side of SSH, so the terminal must send the image.
       SSH_CONNECTION: "203.0.113.7 52144 198.51.100.9 22",
       TMUX: undefined,
-      AI_GATEWAY_API_KEY: "fake-terminal-clipboard-key",
-      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-      JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
       JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       JUNKET_SOUND: "0",
     }),
@@ -1716,7 +1712,7 @@ test(
     await waitForGatewayRequest();
 
     expect(finalUserText()).toBe("[Image #1] describe");
-    expect(userParts().filter((part) => part.type === "file")).toHaveLength(1);
+    expect(userParts().filter((part) => part.type === "image_url")).toHaveLength(1);
     // No byte of the reply reached the composer or the screen.
     expect(visibleText(ptyOutput)).not.toContain("status=");
     expect(visibleText(ptyOutput)).not.toContain(ONE_PIXEL_PNG_BASE64.slice(0, 16));
