@@ -1,3 +1,6 @@
+// e2e-matrix
+// e2e-matrix
+// e2e-matrix
 import { afterEach, describe, expect, test } from "bun:test";
 import { processAlive as processExists } from "./process-alive";
 import {
@@ -13,6 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { JUNKET_BIN, runFx } from "../evals/eval-helpers";
+import { configureFakeGatewayConnection, startFxGateway } from "./fixtures/configured-connection";
 import { loadsPreloadedLibraries } from "./preloaded-libraries";
 import { findFooterBlocks, readTrace } from "./tui-render-assertions";
 import { parseCompleteJsonlLines, savedSessionIds, sessionDir, storeRoot } from "./saved-sessions";
@@ -23,7 +27,6 @@ import {
   fakeShellRun,
   heldFakeGatewayFinalText,
   shellQuote,
-  startFakeGateway,
   TmuxSession,
   tmuxAvailable,
 } from "./tmux-helpers";
@@ -42,7 +45,7 @@ const VISIBLE_PARTIAL_CHUNKS = PARTIAL_CHUNKS.slice(0, 2);
 const FOLLOW_UP_RESPONSE = "INTERRUPT_FOLLOW_UP_COMPLETE";
 const FOLLOW_UP_MODEL = "google/gemini-3.1-flash-lite";
 
-type GatewayHandle = ReturnType<typeof startFakeGateway>;
+type GatewayHandle = ReturnType<typeof startFxGateway>;
 type HoldState = {
   started: boolean;
   cancelled: boolean;
@@ -68,6 +71,19 @@ afterEach(async () => {
   }
 });
 
+/// Starts a fake server and points this home at it: the built-in gateway route
+/// is host-only (D-20), so the run reaches the server through a configured
+/// connection.
+async function startServer(
+  home: string,
+  responses: NonNullable<Parameters<typeof startFxGateway>[0]> = [],
+  options: NonNullable<Parameters<typeof startFxGateway>[1]> = {},
+) {
+  const started = startFxGateway(responses, options);
+  await configureFakeGatewayConnection(join(home, ".junket"), started.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
+  return started;
+}
+
 describe.skipIf(SKIP)("tui: interrupt recovery", () => {
   for (const inject of [false, true]) test.skipIf(inject && !PRELOADS_LIBRARIES)(`quit reports final history persistence failure with fault=${inject}`, async () => {
     root = realpathSync(mkdtempSync(join(tmpdir(), "fx-shutdown-save-")));
@@ -81,14 +97,13 @@ describe.skipIf(SKIP)("tui: interrupt recovery", () => {
     expect(compiled.exitCode).toBe(0);
     const held = heldFakeGatewayFinalText();
     let requestHeld = false;
-    gateway = startFakeGateway([
+    gateway = await startServer(home, [
       fakeGatewayFinalText("SHUTDOWN_SAVED_FACT_281"),
       () => { requestHeld = true; return held.response; },
       fakeGatewayFinalText("SHUTDOWN_RESUMED_281"),
     ]);
-    const env = { HOME: home, AI_GATEWAY_API_KEY: "fake-shutdown-save", VERCEL_OIDC_TOKEN: undefined,
-      JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_TEST_SKIP_ONBOARDING: "1", JUNKET_SOUND: "0",      JUNKET_MODEL: FAKE_GATEWAY_MODEL, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-      JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models` };
+    const env = { HOME: home, VERCEL_OIDC_TOKEN: undefined,
+      JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_TEST_SKIP_ONBOARDING: "1", JUNKET_SOUND: "0", JUNKET_MODEL: FAKE_GATEWAY_MODEL };
     try {
       const seeded = await runFx(["ask", "--json", "Save the first fact."], { cwd: workspace, env, timeoutMs: TIMEOUT });
       expect(seeded.code).toBe(0); expect(seeded.stderr).toBe("");
@@ -142,7 +157,7 @@ describe.skipIf(SKIP)("tui: interrupt recovery", () => {
       writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ shortcuts }));
 
       const held: HoldState = { started: false, cancelled: false, cancelCount: 0, released: false };
-      gateway = startFakeGateway([
+      gateway = await startServer(home, [
         () => heldUntilReleasedResponse(held),
         fakeGatewayFinalText("COMPOSER_INTERRUPT_RECOVERED"),
       ]);
@@ -153,11 +168,7 @@ describe.skipIf(SKIP)("tui: interrupt recovery", () => {
         env: {
           HOME: home,
           JUNKET_HOME: join(home, ".junket"),
-          AI_GATEWAY_API_KEY: "fake-composer-interrupt-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           JUNKET_TRACE_SCOPES: `${TRACE_SCOPES},input`,
           JUNKET_TRACE_LOG: tracePath,
@@ -229,7 +240,7 @@ describe.skipIf(SKIP)("tui: interrupt recovery", () => {
 
       const held: HoldState = { started: false, cancelled: false, cancelCount: 0, released: false };
       const followUp: HoldState = { started: false, cancelled: false, cancelCount: 0, released: false };
-      gateway = startFakeGateway([
+      gateway = await startServer(home, [
         () => heldUntilReleasedResponse(held, ""),
         fakeGatewayToolCall("read-probe", "read_file", { path: "probe.txt" }),
         () => heldUntilReleasedResponse(followUp, ""),
@@ -243,11 +254,7 @@ describe.skipIf(SKIP)("tui: interrupt recovery", () => {
         isolated: true,
         env: {
           HOME: home,
-          AI_GATEWAY_API_KEY: "fake-cancel-next-prompt-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           JUNKET_TRACE_SCOPES: `${TRACE_SCOPES},input`,
           JUNKET_TRACE_LOG: tracePath,
@@ -321,7 +328,7 @@ describe.skipIf(SKIP)("tui: interrupt recovery", () => {
         released: false,
       };
       const steeringText = "What are you doing right now?";
-      gateway = startFakeGateway([
+      gateway = await startServer(home, [
         () => heldUntilReleasedResponse(held),
         fakeGatewayFinalText("STEERING_STATUS_PROMPT_COMPLETE"),
       ]);
@@ -332,11 +339,7 @@ describe.skipIf(SKIP)("tui: interrupt recovery", () => {
         height: 40,
         env: {
           HOME: home,
-          AI_GATEWAY_API_KEY: "fake-text-queues-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           JUNKET_TRACE_SCOPES: TRACE_SCOPES,
           JUNKET_TRACE_LOG: tracePath,
@@ -358,10 +361,10 @@ describe.skipIf(SKIP)("tui: interrupt recovery", () => {
       expect(held.cancelCount).toBe(1);
       expect(gateway.requests).toHaveLength(2);
       const steeringRequest = JSON.parse(gateway.requests[1]!.body) as {
-        prompt: unknown;
+        messages: unknown;
         tools: unknown[];
       };
-      const steeringPrompt = JSON.stringify(steeringRequest.prompt);
+      const steeringPrompt = JSON.stringify(steeringRequest.messages);
       expect(steeringPrompt).toContain(steeringText);
       expect(steeringRequest.tools.length).toBeGreaterThan(0);
       expect(gateway.requests[1]!.body).not.toContain(
@@ -423,7 +426,7 @@ describe.skipIf(SKIP)("tui: interrupt recovery", () => {
 
       const steerText = "change the header tone";
       const editSuffix = " and keep it short";
-      gateway = startFakeGateway([
+      gateway = await startServer(home, [
         fakeShellRun("steer_retract_command", "sh check.sh"),
         fakeGatewayFinalText("STEER_RETRACT_COMPLETE"),
       ]);
@@ -434,15 +437,11 @@ describe.skipIf(SKIP)("tui: interrupt recovery", () => {
         height: 40,
         env: {
           HOME: home,
-          AI_GATEWAY_API_KEY: "fake-steer-retract-key",
           VERCEL_OIDC_TOKEN: undefined,
           // Holds the steer behind the running command so it can be taken back.
           JUNKET_TEST_STEER_YIELD_GRACE_MS: "600000",
           JUNKET_SOUND: "0",
           JUNKET_PERMISSION_MODE: "yolo",
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           JUNKET_TRACE_SCOPES: TRACE_SCOPES,
           JUNKET_TRACE_LOG: tracePath,
@@ -505,7 +504,7 @@ describe.skipIf(SKIP)("tui: interrupt recovery", () => {
         cancelCount: 0,
         released: false,
       };
-      gateway = startFakeGateway([
+      gateway = await startServer(home, [
         () => heldPartialResponse(held),
         () => providerPortableResponse(FOLLOW_UP_RESPONSE),
       ], {
@@ -521,12 +520,7 @@ describe.skipIf(SKIP)("tui: interrupt recovery", () => {
         height: 40,
         env: {
           HOME: home,
-          AI_GATEWAY_API_KEY: "fake-interrupt-recovery-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
           JUNKET_TRACE_SCOPES: TRACE_SCOPES,
           JUNKET_TRACE_LOG: tracePath,
         },
@@ -557,7 +551,7 @@ describe.skipIf(SKIP)("tui: interrupt recovery", () => {
       );
       await session.sendText(`/model ${FOLLOW_UP_MODEL}`);
       await waitForCondition(
-        () => JSON.parse(readFileSync(settingsPath, "utf8")).models?.gateway === FOLLOW_UP_MODEL,
+        () => JSON.parse(readFileSync(settingsPath, "utf8")).models?.local === FOLLOW_UP_MODEL,
         "follow-up model persistence",
       );
       await session.sendText("Confirm that the next prompt still works.");
@@ -591,18 +585,18 @@ describe.skipIf(SKIP)("tui: interrupt recovery", () => {
       expect(held.cancelCount).toBe(1);
       expect(countOccurrences(readTrace(tracePath), "event=interrupt_persisted")).toBe(1);
       const followUpRequest = JSON.parse(gateway.requests[1]!.body) as {
-        prompt: Array<{ role: string }>;
+        messages: Array<{ role: string }>;
         tools: unknown[];
       };
-      const followUpPrompt = JSON.stringify(followUpRequest.prompt);
-      expect(gateway.requests[0]!.headers.get("ai-language-model-id")).toBe(
+      const followUpPrompt = JSON.stringify(followUpRequest.messages);
+      expect(JSON.parse(gateway.requests[0]!.body).model).toBe(
         FAKE_GATEWAY_MODEL,
       );
-      expect(gateway.requests[1]!.headers.get("ai-language-model-id")).toBe(
+      expect(JSON.parse(gateway.requests[1]!.body).model).toBe(
         FOLLOW_UP_MODEL,
       );
       expect(
-        followUpRequest.prompt
+        followUpRequest.messages
           .filter((entry) => entry.role !== "system")
           .map((entry) => entry.role),
       ).toEqual([
@@ -682,7 +676,7 @@ while :; do sleep 1; done
       );
       chmodSync(scriptPath, 0o755);
 
-      gateway = startFakeGateway([
+      gateway = await startServer(home, [
         fakeShellRun("workspace-cancel-hold", "./hold-workspace-cancel.sh", {
           timeout_ms: 600_000,
         }),
@@ -694,11 +688,7 @@ while :; do sleep 1; done
         height: 40,
         env: {
           HOME: home,
-          AI_GATEWAY_API_KEY: "fake-workspace-cancel-unwind-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           JUNKET_TRACE_SCOPES: `${TRACE_SCOPES},core`,
           JUNKET_TRACE_LOG: tracePath,
@@ -806,7 +796,7 @@ while :; do sleep 1; done
       );
       chmodSync(scriptPath, 0o755);
 
-      gateway = startFakeGateway([
+      gateway = await startServer(home, [
         fakeShellRun("exit-hold", "./hold-exit.sh", { timeout_ms: 600_000 }),
       ]);
       session = await TmuxSession.create({
@@ -818,12 +808,8 @@ while :; do sleep 1; done
         height: 40,
         env: {
           HOME: home,
-          AI_GATEWAY_API_KEY: "fake-exit-running-command-key",
           VERCEL_OIDC_TOKEN: undefined,
           JUNKET_PERMISSION_MODE: "full-access",
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           JUNKET_TRACE_SCOPES: `${TRACE_SCOPES},core,shutdown`,
           JUNKET_TRACE_LOG: tracePath,
@@ -870,7 +856,7 @@ while :; do sleep 1; done
         writeFileSync(join(corpus, `candidate-${index}.txt`), "ordinary corpus text\n");
       }
 
-      gateway = startFakeGateway([
+      gateway = await startServer(home, [
         fakeGatewayToolCall(callId, "grep_files", {
           path: "corpus",
           pattern,
@@ -884,11 +870,7 @@ while :; do sleep 1; done
         height: 40,
         env: {
           HOME: home,
-          AI_GATEWAY_API_KEY: "fake-late-tool-success-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           JUNKET_TRACE_SCOPES: `${TRACE_SCOPES},tool,ui_activity`,
           JUNKET_TRACE_LOG: tracePath,
@@ -962,7 +944,7 @@ while :; do sleep 1; done
         cancelCount: 0,
         released: false,
       };
-      gateway = startFakeGateway([
+      gateway = await startServer(home, [
         () => heldPartialResponse(held),
         fakeGatewayFinalText("SEND_AFTER_CANCEL_ACCEPTED"),
       ]);
@@ -973,11 +955,7 @@ while :; do sleep 1; done
         height: 40,
         env: {
           HOME: home,
-          AI_GATEWAY_API_KEY: "fake-cancel-send-window-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           JUNKET_TRACE_SCOPES: TRACE_SCOPES,
           JUNKET_TRACE_LOG: tracePath,
@@ -1037,9 +1015,9 @@ function heldPartialResponse(state: HoldState): Response {
 function providerPortableResponse(text: string): Response {
   const request = gateway?.requests.at(-1);
   if (!request) return new Response("missing captured request", { status: 500 });
-  const payload = JSON.parse(request.body) as { prompt: Array<{ role: string }> };
+  const payload = JSON.parse(request.body) as { messages: Array<{ role: string }> };
   let sawNonSystem = false;
-  for (const entry of payload.prompt) {
+  for (const entry of payload.messages) {
     if (entry.role === "system") {
       if (sawNonSystem) {
         return new Response("system role must remain in the leading prefix", {
