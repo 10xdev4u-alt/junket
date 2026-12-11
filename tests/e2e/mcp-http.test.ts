@@ -1,3 +1,4 @@
+// e2e-matrix
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   mkdirSync,
@@ -24,11 +25,10 @@ import {
   structuredDuplicateResult,
   type ModernHttpMode,
 } from "./fixtures/mcp-modern-http";
+import { configureFakeGatewayConnection, startFxGateway } from "./fixtures/configured-connection";
 import {
   fakeGatewayFinalText,
   fakeGatewayToolCall,
-  startDynamicFakeGateway,
-  startFakeGateway,
   TmuxSession,
   tmuxAvailable,
 } from "./tmux-helpers";
@@ -43,7 +43,7 @@ let fixture: ReturnType<typeof startModernMcpHttpFixture> | null = null;
 let contentLengthFixture: Awaited<
   ReturnType<typeof startContentLengthMcpHttpFixture>
 > | null = null;
-let gateway: ReturnType<typeof startFakeGateway> | null = null;
+let gateway: ReturnType<typeof startFxGateway> | null = null;
 let tui: TmuxSession | null = null;
 let proxy: Awaited<ReturnType<typeof startIdleDropProxy>> | null = null;
 
@@ -117,26 +117,34 @@ function createEmptyRoot(label: string) {
   return { root, home, workspace, traceLogPath: join(root, "fx-trace.log") };
 }
 
+/// Starts a fake server and points the fixture's profile at it: the built-in
+/// gateway route is host-only (D-20), so the run reaches the server through a
+/// configured connection.
+async function startServer(
+  root: ReturnType<typeof createRoot>,
+  responses: NonNullable<Parameters<typeof startFxGateway>[0]> = [],
+  options: NonNullable<Parameters<typeof startFxGateway>[1]> = {},
+) {
+  const started = startFxGateway(responses, options);
+  await configureFakeGatewayConnection(join(root.home, ".junket"), started.baseUrl, MODEL, { replace: true });
+  return started;
+}
+
 function fixtureEnv(
   root: ReturnType<typeof createRoot>,
-  activeGateway: ReturnType<typeof startFakeGateway>,
+  activeGateway: ReturnType<typeof startFxGateway>,
 ) {
   return {
     HOME: root.home,
-    AI_GATEWAY_API_KEY: "fake-mcp-http-key",
-    VERCEL_OIDC_TOKEN: undefined,
     JUNKET_PERMISSION_MODE: "auto",
-    JUNKET_GATEWAY_BASE_URL: activeGateway.baseUrl,
-    JUNKET_GATEWAY_CHAT_URL: activeGateway.chatUrl,
-    JUNKET_TEST_GATEWAY_CHAT_URL: activeGateway.chatUrl,
     JUNKET_MODEL: MODEL,
     JUNKET_TRACE_LOG: root.traceLogPath,
     JUNKET_TRACE_SCOPES: "mcp",
   };
 }
 
-function startToolGateway(finalText: string) {
-  return startFakeGateway([
+async function startToolGateway(root: ReturnType<typeof createRoot>, finalText: string) {
+  return startServer(root, [
     fakeGatewayToolCall("select_mcp", "toolbox", { open: TOOL_NAME }),
     fakeGatewayToolCall("call_mcp", "toolbox", { run: TOOL_NAME, arguments: { text: "hello" } }),
     fakeGatewayFinalText(finalText),
@@ -150,20 +158,35 @@ function toolResultText(
   toolCallId: string,
   outputType: "text" | "error-text" = "text",
 ): string {
-  const request = JSON.parse(body) as {
-    prompt?: Array<{ content?: Array<Record<string, unknown>> }>;
+  const contentText = (content: unknown): string => {
+    if (typeof content === "string") return content;
+    if (Array.isArray(content)) {
+      return content
+        .map((part) => (part && typeof part.text === "string" ? part.text : ""))
+        .join("");
+    }
+    return JSON.stringify(content);
   };
-  const result = (request.prompt ?? [])
-    .flatMap((message) => message.content ?? [])
-    .find((part) =>
-      part.type === "tool-result" && part.toolCallId === toolCallId
-    );
-  if (!result) throw new Error(`Missing tool result for ${toolCallId}`);
-  const output = result.output as Record<string, unknown>;
-  if (output.type !== outputType || typeof output.value !== "string") {
-    throw new Error(`Invalid tool result for ${toolCallId}`);
+  // A configured connection carries the result as a tool message, not as a
+  // tool-result part in a gateway prompt.
+  const messages = (JSON.parse(body) as {
+    messages?: Array<{ role?: string; tool_call_id?: string; content?: unknown }>;
+  }).messages ?? [];
+  const message = messages.find((entry) =>
+    entry.role === "tool" && entry.tool_call_id === toolCallId
+  );
+  if (!message) throw new Error(`Missing tool result for ${toolCallId}`);
+  const content = contentText(message.content);
+  if (outputType === "text") return content;
+  // A failed result is the tool failure envelope; its message is the text the
+  // gateway shows as an error-text output.
+  try {
+    const parsed = JSON.parse(content) as { error?: { message?: unknown } };
+    if (typeof parsed.error?.message === "string") return parsed.error.message;
+  } catch {
+    // Not an envelope: the content is already the error text.
   }
-  return output.value;
+  return content;
 }
 
 /** The most a tool result gives the model when the workspace sets no `max_tool_result_bytes`. */
@@ -187,7 +210,7 @@ function preserveHttpFailure(
   root: ReturnType<typeof createRoot>,
   result: Awaited<ReturnType<typeof runFx>>,
   activeFixture: ReturnType<typeof startModernMcpHttpFixture>,
-  activeGateway: ReturnType<typeof startFakeGateway>,
+  activeGateway: ReturnType<typeof startFxGateway>,
   force = false,
 ): void {
   if (result.code === 0 && !force) return;
@@ -262,7 +285,7 @@ describe("modern MCP Streamable HTTP", () => {
         },
       },
     }));
-    gateway = startFakeGateway([
+    gateway = await startServer(root, [
       fakeGatewayToolCall("search_fixture", "toolbox", { search: "fixture", server: "fixture" }),
       fakeGatewayFinalText("Server failure observed."),
     ], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
@@ -274,11 +297,7 @@ describe("modern MCP Streamable HTTP", () => {
           JUNKET_DISABLE_KEYCHAIN: "1",
           JUNKET_TEST_SKIP_ONBOARDING: "1",
           JUNKET_SOUND: "0",
-          AI_GATEWAY_API_KEY: "local-fixture-key",
-          VERCEL_OIDC_TOKEN: undefined,
           JUNKET_MODEL: MODEL,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
         },
         timeoutMs: 15_000,
       });
@@ -449,7 +468,7 @@ describe("modern MCP Streamable HTTP", () => {
     expect(fixture.requests).toHaveLength(atAdd);
     expect((await runFx(["mcp", "remove", "quiet"], { cwd: root.workspace, env: { HOME: root.home } })).code).toBe(0);
 
-    gateway = startFakeGateway([
+    gateway = await startServer(root, [
       fakeGatewayToolCall("top_level_select", "toolbox", { open: TOOL_NAME }),
       fakeGatewayToolCall("top_level_call", "toolbox", { run: TOOL_NAME, arguments: { text: "hello" } }),
       fakeGatewayFinalText("TOP_LEVEL_HTTP_MCP_READY"),
@@ -475,7 +494,7 @@ describe("modern MCP Streamable HTTP", () => {
     test(`fixed-length ${responseType} responses complete without waiting for the connection to close`, async () => {
       contentLengthFixture = await startContentLengthMcpHttpFixture(responseType);
       const root = createRoot(`content-length-${responseType}`, contentLengthFixture);
-      gateway = startToolGateway(`Fixed-length ${responseType} complete.`);
+      gateway = await startToolGateway(root, `Fixed-length ${responseType} complete.`);
 
       const result = await runFx(
         [
@@ -527,7 +546,7 @@ describe("modern MCP Streamable HTTP", () => {
         await Bun.sleep(600);
         return fakeGatewayToolCall(id, "toolbox", { run: TOOL_NAME, arguments: { text } });
       };
-      gateway = startFakeGateway([
+      gateway = await startServer(root, [
         fakeGatewayToolCall("select_mcp", "toolbox", { open: TOOL_NAME }),
         later("call_one", "one"),
         later("call_two", "two"),
@@ -561,7 +580,7 @@ describe("modern MCP Streamable HTTP", () => {
     fixture = startModernMcpHttpFixture("cache_subscription");
     const root = createRoot("cache-subscription", fixture);
     const freshTool = "mcp_fixture_fresh";
-    gateway = startFakeGateway([
+    gateway = await startServer(root, [
       fakeGatewayToolCall("activate_subscription", "toolbox", { search: "echo" }),
       async () => {
         await Bun.sleep(100);
@@ -609,7 +628,7 @@ describe("modern MCP Streamable HTTP", () => {
   test("failed subscription refresh retains the last valid stale snapshot", async () => {
     fixture = startModernMcpHttpFixture("cache_failed_refresh");
     const root = createRoot("cache-failed-refresh", fixture);
-    gateway = startFakeGateway([
+    gateway = await startServer(root, [
       fakeGatewayToolCall("activate_failed_refresh", "toolbox", { search: "echo" }),
       async () => {
         await Bun.sleep(100);
@@ -655,7 +674,7 @@ describe("modern MCP Streamable HTTP", () => {
     fixture = startModernMcpHttpFixture("cache_partial_ack");
     const root = createRoot("cache-partial-ack", fixture);
     let callsAfterFirstSearch = 0;
-    gateway = startFakeGateway([
+    gateway = await startServer(root, [
       fakeGatewayToolCall("activate_partial_ack", "toolbox", { search: "echo" }),
       async () => {
         callsAfterFirstSearch = fixture!.toolsListCalls;
@@ -686,7 +705,7 @@ describe("modern MCP Streamable HTTP", () => {
     fixture = startModernMcpHttpFixture("cache_server_cancel");
     const root = createRoot("cache-server-cancel", fixture);
     let callsAfterFirstSearch = 0;
-    gateway = startFakeGateway([
+    gateway = await startServer(root, [
       fakeGatewayToolCall("activate_server_cancel", "toolbox", { search: "echo" }),
       async () => {
         callsAfterFirstSearch = fixture!.toolsListCalls;
@@ -720,7 +739,7 @@ describe("modern MCP Streamable HTTP", () => {
     fixture = startModernMcpHttpFixture("cache_unexpected_ack");
     const root = createRoot("cache-unexpected-ack", fixture);
     let callsAfterFirstSearch = 0;
-    gateway = startFakeGateway([
+    gateway = await startServer(root, [
       fakeGatewayToolCall("activate_unexpected_ack", "toolbox", { search: "echo" }),
       async () => {
         callsAfterFirstSearch = fixture!.toolsListCalls;
@@ -754,7 +773,7 @@ describe("modern MCP Streamable HTTP", () => {
     fixture = startModernMcpHttpFixture("cache_invalidate_before_send");
     const root = createRoot("cache-invalidate-before-send", fixture);
     const freshTool = "mcp_fixture_fresh";
-    gateway = startFakeGateway([
+    gateway = await startServer(root, [
       fakeGatewayToolCall("select_old", "toolbox", { open: TOOL_NAME }),
       async () => {
         await fixture!.waitForSubscription();
@@ -807,7 +826,7 @@ describe("modern MCP Streamable HTTP", () => {
     test(`${cacheCase.mode} uses the expected Tools cache snapshot`, async () => {
       fixture = startModernMcpHttpFixture(cacheCase.mode);
       const root = createRoot(cacheCase.mode, fixture);
-      gateway = startFakeGateway([
+      gateway = await startServer(root, [
         fakeGatewayToolCall("activate_cache", "toolbox", { search: "echo" }),
         // Servers start when first needed, so the first search loads the
         // list; the second shows whether it was kept.
@@ -845,7 +864,7 @@ describe("modern MCP Streamable HTTP", () => {
   test("delayed pagination preserves the first page absolute expiry", async () => {
     fixture = startModernMcpHttpFixture("cache_delayed_pagination");
     const root = createRoot("cache-delayed-pagination", fixture);
-    gateway = startFakeGateway([
+    gateway = await startServer(root, [
       fakeGatewayToolCall("search_delayed_catalog", "toolbox", { search: "second" }),
       // Right after the first list: fresh only if its expiry ran from the
       // last page, not the first (D42).
@@ -885,7 +904,7 @@ describe("modern MCP Streamable HTTP", () => {
   test("empty nextCursor is transmitted unchanged and completes pagination", async () => {
     fixture = startModernMcpHttpFixture("cache_empty_cursor");
     const root = createRoot("cache-empty-cursor", fixture);
-    gateway = startFakeGateway([
+    gateway = await startServer(root, [
       fakeGatewayToolCall("search_empty_cursor_catalog", "toolbox", { search: "second" }),
       fakeGatewayFinalText("Empty cursor pagination complete."),
     ], {
@@ -914,7 +933,7 @@ describe("modern MCP Streamable HTTP", () => {
     test(`fresh junket ask calls the request-scoped ${mode.toUpperCase()} fixture`, async () => {
       fixture = startModernMcpHttpFixture(mode);
       const root = createRoot(`ask-${mode}`, fixture);
-      gateway = startToolGateway(`${mode} MCP HTTP complete.`);
+      gateway = await startToolGateway(root, `${mode} MCP HTTP complete.`);
 
       const result = await runFx(
         ["ask", "--json", "--auto", "--no-save", `Call the ${mode} HTTP fixture.`],
@@ -939,7 +958,7 @@ describe("modern MCP Streamable HTTP", () => {
   test("fresh junket ask delegates unsupported input and output schema assertions", async () => {
     fixture = startModernMcpHttpFixture("server_authoritative_schema");
     const root = createRoot("server-authoritative-schema", fixture, 5_000, true);
-    gateway = startToolGateway("Server-authoritative schema complete.");
+    gateway = await startToolGateway(root, "Server-authoritative schema complete.");
 
     const result = await runFx(
       ["ask", "--json", "--auto", "--no-save", "Call the schema fixture."],
@@ -980,7 +999,7 @@ describe("modern MCP Streamable HTTP", () => {
   test("fresh junket ask sends a structured tool result once when its text repeats it", async () => {
     fixture = startModernMcpHttpFixture("structured_duplicate");
     const root = createRoot("structured-duplicate", fixture, 5_000, true);
-    gateway = startToolGateway("Structured duplicate complete.");
+    gateway = await startToolGateway(root, "Structured duplicate complete.");
 
     const result = await runFx(
       ["ask", "--json", "--auto", "--no-save", "Call the duplicate fixture."],
@@ -1006,7 +1025,7 @@ describe("modern MCP Streamable HTTP", () => {
   test("fresh junket ask keeps a text copy that carries annotations or _meta as the server sent it", async () => {
     fixture = startModernMcpHttpFixture("structured_duplicate_annotated");
     const root = createRoot("structured-duplicate-annotated", fixture, 5_000, true);
-    gateway = startToolGateway("Structured annotated complete.");
+    gateway = await startToolGateway(root, "Structured annotated complete.");
 
     const result = await runFx(
       ["ask", "--json", "--auto", "--no-save", "Call the duplicate fixture."],
@@ -1030,7 +1049,7 @@ describe("modern MCP Streamable HTTP", () => {
   test("fresh junket ask gives the model an error result whole when its text repeats its structured content", async () => {
     fixture = startModernMcpHttpFixture("structured_duplicate_error");
     const root = createRoot("structured-duplicate-error", fixture, 5_000, true);
-    gateway = startToolGateway("Structured error complete.");
+    gateway = await startToolGateway(root, "Structured error complete.");
 
     const result = await runFx(
       ["ask", "--json", "--auto", "--no-save", "Call the duplicate fixture."],
@@ -1054,7 +1073,7 @@ describe("modern MCP Streamable HTTP", () => {
   test("fresh junket ask keeps the text copy of a structured result too large to reach the model whole", async () => {
     fixture = startModernMcpHttpFixture("structured_duplicate_large");
     const root = createRoot("structured-duplicate-large", fixture, 5_000, true);
-    gateway = startToolGateway("Structured large complete.");
+    gateway = await startToolGateway(root, "Structured large complete.");
 
     const result = await runFx(
       ["ask", "--json", "--auto", "--no-save", "Call the duplicate fixture."],
@@ -1082,7 +1101,7 @@ describe("modern MCP Streamable HTTP", () => {
     async () => {
       fixture = startModernMcpHttpFixture("mrtr_form");
       const root = createRoot("tui-mrtr-form", fixture);
-      gateway = startToolGateway("HTTP form elicitation complete.");
+      gateway = await startToolGateway(root, "HTTP form elicitation complete.");
       const stderrPath = join(root.root, "stderr.log");
       tui = await TmuxSession.create({
         isolated: true,
@@ -1133,7 +1152,7 @@ describe("modern MCP Streamable HTTP", () => {
     async () => {
       fixture = startModernMcpHttpFixture("mrtr_raw", undefined, 0, [{ requests: rawRequests(RAW_KEYS), state: RAW_STATE }]);
       const root = createRoot("tui-mrtr-raw", fixture);
-      gateway = startToolGateway("HTTP raw round complete.");
+      gateway = await startToolGateway(root, "HTTP raw round complete.");
       tui = await TmuxSession.create({
         isolated: true,
         cwd: root.workspace,
@@ -1159,7 +1178,7 @@ describe("modern MCP Streamable HTTP", () => {
   test("mixed SSE delimiters complete across chunks without waiting for EOF", async () => {
     fixture = startModernMcpHttpFixture("sse_mixed_delimiters");
     const root = createRoot("mixed-sse-delimiters", fixture, 1_000);
-    gateway = startToolGateway("Mixed SSE delimiters complete.");
+    gateway = await startToolGateway(root, "Mixed SSE delimiters complete.");
 
     const result = await runFx(
       ["ask", "--json", "--auto", "--no-save", "Call the mixed SSE fixture."],
@@ -1200,7 +1219,7 @@ describe("modern MCP Streamable HTTP", () => {
         },
       }),
     );
-    gateway = startToolGateway("Environment-backed MCP complete.");
+    gateway = await startToolGateway(root, "Environment-backed MCP complete.");
 
     const result = await runFx(
       ["ask", "--json", "--auto", "--no-save", "Call the environment-backed fixture."],
@@ -1256,7 +1275,7 @@ describe("modern MCP Streamable HTTP", () => {
         },
       }),
     );
-    gateway = startToolGateway("Workspace-expanded HTTP MCP complete.");
+    gateway = await startToolGateway(root, "Workspace-expanded HTTP MCP complete.");
     const env = {
       ...fixtureEnv(root, gateway),
       WORKSPACE_HTTP_TOKEN: "workspace-http-secret",
@@ -1294,7 +1313,7 @@ describe("modern MCP Streamable HTTP", () => {
   test("modern HTTP excludes tools with invalid header projection schemas", async () => {
     fixture = startModernMcpHttpFixture("invalid_header_schema");
     const root = createRoot("invalid-header-schema", fixture);
-    gateway = startFakeGateway([
+    gateway = await startServer(root, [
       fakeGatewayToolCall("inspect_invalid_schema", "toolbox", { search: "echo" }),
       fakeGatewayFinalText("Invalid modern schema isolated."),
     ], {
@@ -1336,7 +1355,7 @@ describe("modern MCP Streamable HTTP", () => {
         },
       }),
     );
-    gateway = startFakeGateway([
+    gateway = await startServer(root, [
       fakeGatewayToolCall("lost_select", "toolbox", { open: TOOL_NAME }),
       fakeGatewayToolCall("lost_call_1", "toolbox", { run: TOOL_NAME, arguments: { text: lostArgument } }),
       fakeGatewayToolCall("lost_call_2", "toolbox", { run: TOOL_NAME, arguments: { text: lostArgument } }),
@@ -1392,7 +1411,7 @@ describe("modern MCP Streamable HTTP", () => {
   test("matching final SSE response closes a held-open response body", async () => {
     fixture = startModernMcpHttpFixture("held_open_final");
     const root = createRoot("held-open-final", fixture, 1_000);
-    gateway = startToolGateway("Held-open SSE complete.");
+    gateway = await startToolGateway(root, "Held-open SSE complete.");
 
     const result = await runFx(
       ["ask", "--json", "--auto", "--no-save", "Call the held-open HTTP fixture."],
@@ -1425,7 +1444,7 @@ describe("modern MCP Streamable HTTP", () => {
     // While the model answers, junket still runs and holds the tool's result: the
     // stream the server never ended must be closed by then, not at exit.
     let closedWhileRunning = -1;
-    gateway = startFakeGateway([
+    gateway = await startServer(root, [
       fakeGatewayToolCall("select_mcp", "toolbox", { open: TOOL_NAME }),
       fakeGatewayToolCall("call_mcp", "toolbox", { run: TOOL_NAME, arguments: { text: "hello" } }),
       async () => {
@@ -1457,7 +1476,7 @@ describe("modern MCP Streamable HTTP", () => {
     async () => {
       fixture = startModernMcpHttpFixture("stall_call");
       const root = createRoot("cancel", fixture, 30_000);
-      gateway = startToolGateway("Cancelled HTTP MCP complete.");
+      gateway = await startToolGateway(root, "Cancelled HTTP MCP complete.");
       tui = await TmuxSession.create({
         isolated: true,
         cwd: root.workspace,
