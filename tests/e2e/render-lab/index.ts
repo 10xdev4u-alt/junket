@@ -15,7 +15,9 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { JUNKET_BIN, REPO_ROOT, fxPaneEnvArgs } from "../../evals/eval-helpers";
 import { endPending, untilStopped } from "../fixtures/held-replies";
+import { configureFakeGatewayConnection } from "../fixtures/configured-connection";
 import {
+  asChatCompletions,
   fakeGatewayTitleDefault,
   fxChildEnv,
   isVolatileTokenStatusRow,
@@ -87,15 +89,11 @@ type ScenarioContext = {
 
 type FxLaunchOptions = {
   stderrPath?: string;
-  gatewayApiKey?: string;
-  gatewayChatUrl?: string;
-  gatewayModelsUrl?: string;
   permissionMode?: "ask" | "auto" | "yolo";
 };
 
 type LocalGatewayFixture = {
-  chatUrl: string;
-  modelsUrl: string;
+  baseUrl: string;
   requests: string[];
   releaseResponse(): void;
   stop(): void;
@@ -106,6 +104,19 @@ function gatewaySse(events: object[]): Response {
     `${events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("")}data: [DONE]\n\n`,
     { headers: { "content-type": "text/event-stream" } },
   );
+}
+
+function localGatewayModelsResponse(): Response {
+  return Response.json({
+    data: [
+      {
+        id: LOCAL_GATEWAY_MODEL,
+        type: "language",
+        released: 1,
+        tags: LOCAL_GATEWAY_MODEL_TAGS,
+      },
+    ],
+  });
 }
 
 function permissionDecisionResponse(): Response {
@@ -140,8 +151,11 @@ const OBSERVABILITY_FINAL_MARKER = "OBSERVABILITY_FINAL_RESPONSE";
 const OBSERVABILITY_PERMISSION_PROMPT = "Would you like to run the following command?";
 const OBSERVABILITY_PERMISSION_REVIEW = "Permission needed";
 const OBSERVABILITY_TOOL_COMMAND = "touch render-lab-observability-approved.txt";
-const LOCAL_GATEWAY_CHAT_PATH = "/v4/ai/language-model";
-const LOCAL_GATEWAY_MODELS_PATH = "/coding-agent/v1/models";
+const LOCAL_GATEWAY_TEST_MODELS_PATH = "/__junket-test-models";
+const LOCAL_GATEWAY_OPENAI_MODELS_PATH = "/v1/models";
+const LOCAL_GATEWAY_OPENAI_CHAT_PATH = "/v1/chat/completions";
+const LOCAL_GATEWAY_MODEL = "anthropic/claude-opus-4.7";
+const LOCAL_GATEWAY_MODEL_TAGS = ["tool-use"];
 const DEFAULT_BENCH_SIZES: RenderLabTerminalSize[] = [
   { cols: 80, rows: 24 },
   { cols: 120, rows: 40 },
@@ -444,11 +458,13 @@ async function runActiveToolPlacement(
     });
     const context = { fixture, manifest, binarySha256 };
 
+    await configureFakeGatewayConnection(
+      join(fixture.home, ".junket"),
+      gateway.baseUrl,
+      LOCAL_GATEWAY_MODEL,
+    );
     await launchFx(context, session, "active-tool", {
       stderrPath: join(artifactDir, "stderr.log"),
-      gatewayApiKey: "render-lab-local-gateway-key",
-      gatewayChatUrl: gateway.chatUrl,
-      gatewayModelsUrl: gateway.modelsUrl,
     });
     await submitSlashCommand(
       context,
@@ -461,7 +477,7 @@ async function runActiveToolPlacement(
     await session.sendText("exercise one active command placement");
     await waitForLocalGatewayRequest(
       gateway.requests,
-      `POST ${LOCAL_GATEWAY_CHAT_PATH}`,
+      `POST ${LOCAL_GATEWAY_OPENAI_CHAT_PATH}`,
       10_000,
     );
     await session.waitForPane(
@@ -503,7 +519,7 @@ async function runActiveToolPlacement(
 
     await waitForLocalGatewayRequestCount(
       gateway.requests,
-      `POST ${LOCAL_GATEWAY_CHAT_PATH}`,
+      `POST ${LOCAL_GATEWAY_OPENAI_CHAT_PATH}`,
       2,
       30_000,
     );
@@ -581,7 +597,7 @@ async function runActiveToolPlacement(
     session = null;
 
     const postRequests = gateway.requests.filter(
-      (request) => request === `POST ${LOCAL_GATEWAY_CHAT_PATH}`,
+      (request) => request === `POST ${LOCAL_GATEWAY_OPENAI_CHAT_PATH}`,
     );
     if (postRequests.length !== 2) {
       throw new Error(`expected two gateway chat requests, found ${postRequests.length}`);
@@ -687,16 +703,18 @@ async function runUserCardResizeReplayScrollback(
     });
     const context = { fixture, manifest, binarySha256 };
 
+    await configureFakeGatewayConnection(
+      join(fixture.home, ".junket"),
+      gateway.baseUrl,
+      LOCAL_GATEWAY_MODEL,
+    );
     await launchFx(context, session, "user-card", {
       stderrPath: join(artifactDir, "stderr.log"),
-      gatewayApiKey: "render-lab-local-gateway-key",
-      gatewayChatUrl: gateway.chatUrl,
-      gatewayModelsUrl: gateway.modelsUrl,
     });
     await session.sendText(prompt);
     await waitForLocalGatewayRequest(
       gateway.requests,
-      `POST ${LOCAL_GATEWAY_CHAT_PATH}`,
+      `POST ${LOCAL_GATEWAY_OPENAI_CHAT_PATH}`,
       10_000,
     );
     gateway.releaseResponse();
@@ -839,17 +857,19 @@ async function runTuiObservabilityGauntlet(
       "observability-shell-seed",
     );
 
+    await configureFakeGatewayConnection(
+      join(fixture.home, ".junket"),
+      gateway.baseUrl,
+      LOCAL_GATEWAY_MODEL,
+    );
     await launchFx(context, session, "observability", {
       stderrPath: join(artifactDir, "stderr.log"),
-      gatewayApiKey: "render-lab-local-gateway-key",
-      gatewayChatUrl: gateway.chatUrl,
-      gatewayModelsUrl: gateway.modelsUrl,
       permissionMode: "ask",
     });
     await session.sendText(prompt);
     await waitForLocalGatewayRequest(
       gateway.requests,
-      `POST ${LOCAL_GATEWAY_CHAT_PATH}`,
+      `POST ${LOCAL_GATEWAY_OPENAI_CHAT_PATH}`,
       10_000,
     );
     await session.waitForPane(
@@ -877,7 +897,7 @@ async function runTuiObservabilityGauntlet(
     await session.sendLiteral("1");
     await waitForLocalGatewayRequestCount(
       gateway.requests,
-      `POST ${LOCAL_GATEWAY_CHAT_PATH}`,
+      `POST ${LOCAL_GATEWAY_OPENAI_CHAT_PATH}`,
       2,
       20_000,
     );
@@ -927,7 +947,7 @@ async function runTuiObservabilityGauntlet(
     session = null;
 
     const postRequests = gateway.requests.filter(
-      (request) => request === `POST ${LOCAL_GATEWAY_CHAT_PATH}`,
+      (request) => request === `POST ${LOCAL_GATEWAY_OPENAI_CHAT_PATH}`,
     );
     if (postRequests.length !== 2) {
       throw new Error(`expected two gateway chat requests, found ${postRequests.length}`);
@@ -1112,11 +1132,13 @@ async function runStartupOverflow(outRoot: string, runNumber: number): Promise<R
       "overflow-shell-end",
     );
 
+    await configureFakeGatewayConnection(
+      join(fixture.home, ".junket"),
+      gateway.baseUrl,
+      LOCAL_GATEWAY_MODEL,
+    );
     await launchFx(context, session, "overflow", {
       stderrPath: join(artifactDir, "stderr.log"),
-      gatewayApiKey: "render-lab-local-gateway-key",
-      gatewayChatUrl: gateway.chatUrl,
-      gatewayModelsUrl: gateway.modelsUrl,
     });
     await capture(context, session, "overflow-initial-bottom-anchored-frame");
 
@@ -1134,7 +1156,7 @@ async function runStartupOverflow(outRoot: string, runNumber: number): Promise<R
     await capture(context, session, "overflow-long-prompt-editor-tail-visible");
 
     await session.sendKeys("Enter");
-    await waitForLocalGatewayRequest(gateway.requests, `POST ${LOCAL_GATEWAY_CHAT_PATH}`, 10_000);
+    await waitForLocalGatewayRequest(gateway.requests, `POST ${LOCAL_GATEWAY_OPENAI_CHAT_PATH}`, 10_000);
     await session.waitForPane(
       (pane) =>
         pane.includes(promptTail) &&
@@ -1619,9 +1641,6 @@ async function launchFx(
   options: FxLaunchOptions = {},
 ): Promise<void> {
   const environment = [
-    options.gatewayApiKey ? `AI_GATEWAY_API_KEY=${shellQuote(options.gatewayApiKey)}` : null,
-    options.gatewayChatUrl ? `JUNKET_TEST_GATEWAY_CHAT_URL=${shellQuote(options.gatewayChatUrl)}` : null,
-    options.gatewayModelsUrl ? `JUNKET_TEST_GATEWAY_MODELS_URL=${shellQuote(options.gatewayModelsUrl)}` : null,
     options.permissionMode ? `JUNKET_PERMISSION_MODE=${shellQuote(options.permissionMode)}` : null,
   ].filter((entry): entry is string => entry !== null).join(" ");
   const environmentPrefix = environment.length > 0 ? `${environment} ` : "";
@@ -1649,27 +1668,29 @@ function startLocalGatewayFixture(expectedPromptTail: string): LocalGatewayFixtu
     idleTimeout: 0,
     fetch: (request) => untilStopped(pending, (async () => {
       const url = new URL(request.url);
-      // Title generation side calls never count as scenario gateway traffic.
-      if (request.method === "POST" && url.pathname === LOCAL_GATEWAY_CHAT_PATH) {
+      // Title generation side calls never count as scenario gateway traffic;
+      // the configured connection only speaks the OpenAI Chat Completions
+      // path, so its title reply is a gateway frame rewritten below.
+      if (request.method === "POST" && url.pathname === LOCAL_GATEWAY_OPENAI_CHAT_PATH) {
         const bodyPeek = await request.clone().text();
-        if (bodyPeek.includes(TITLE_GENERATION_MARKER)) return fakeGatewayTitleDefault();
+        if (bodyPeek.includes(TITLE_GENERATION_MARKER)) {
+          return asChatCompletions(fakeGatewayTitleDefault(), LOCAL_GATEWAY_MODEL);
+        }
+      }
+      if (request.method === "GET" && url.pathname === LOCAL_GATEWAY_TEST_MODELS_PATH) {
+        // The static catalog `configureFakeGatewayConnection` reads to write
+        // the connection's model metadata, never scenario traffic.
+        return Response.json(
+          LOCAL_GATEWAY_MODEL_TAGS.map((tag) => ({ id: LOCAL_GATEWAY_MODEL, tags: [tag] })),
+        );
       }
       requests.push(`${request.method} ${url.pathname}`);
 
-      if (request.method === "GET" && url.pathname === LOCAL_GATEWAY_MODELS_PATH) {
-        return Response.json({
-          data: [
-            {
-              id: "anthropic/claude-opus-4.7",
-              type: "language",
-              released: 1,
-              tags: ["tool-use"],
-            },
-          ],
-        });
+      if (request.method === "GET" && url.pathname === LOCAL_GATEWAY_OPENAI_MODELS_PATH) {
+        return localGatewayModelsResponse();
       }
 
-      if (request.method === "POST" && url.pathname === LOCAL_GATEWAY_CHAT_PATH) {
+      if (request.method === "POST" && url.pathname === LOCAL_GATEWAY_OPENAI_CHAT_PATH) {
         const body = await request.text();
         if (!body.includes(expectedPromptTail)) {
           return new Response("prompt tail missing", { status: 422 });
@@ -1690,11 +1711,11 @@ function startLocalGatewayFixture(expectedPromptTail: string): LocalGatewayFixtu
           "data: [DONE]",
           "",
         ].join("\n");
-        return new Response(sse, {
+        return asChatCompletions(new Response(sse, {
           headers: {
             "content-type": "text/event-stream",
           },
-        });
+        }), LOCAL_GATEWAY_MODEL);
       }
 
       return new Response("not found", { status: 404 });
@@ -1702,8 +1723,7 @@ function startLocalGatewayFixture(expectedPromptTail: string): LocalGatewayFixtu
   });
   const baseUrl = `http://127.0.0.1:${server.port}`;
   return {
-    chatUrl: `${baseUrl}${LOCAL_GATEWAY_CHAT_PATH}`,
-    modelsUrl: `${baseUrl}${LOCAL_GATEWAY_MODELS_PATH}`,
+    baseUrl,
     requests,
     releaseResponse() {
       if (responseReleased) return;
@@ -1732,18 +1752,29 @@ function startActiveToolGatewayFixture(): LocalGatewayFixture {
     port: 0,
     fetch: (request) => untilStopped(pending, (async () => {
       const url = new URL(request.url);
-      if (request.method === "POST" && url.pathname === LOCAL_GATEWAY_CHAT_PATH) {
+      // Title generation side calls never count as scenario gateway traffic;
+      // the configured connection only speaks the OpenAI Chat Completions
+      // path, so its title reply is a gateway frame rewritten below.
+      if (request.method === "POST" && url.pathname === LOCAL_GATEWAY_OPENAI_CHAT_PATH) {
         const bodyPeek = await request.clone().text();
-        if (bodyPeek.includes(TITLE_GENERATION_MARKER)) return fakeGatewayTitleDefault();
+        if (bodyPeek.includes(TITLE_GENERATION_MARKER)) {
+          return asChatCompletions(fakeGatewayTitleDefault(), LOCAL_GATEWAY_MODEL);
+        }
       }
-      if (request.method === "GET" && url.pathname === LOCAL_GATEWAY_MODELS_PATH) {
-        requests.push(`${request.method} ${url.pathname}`);
-        return Response.json({ data: [{ id: "anthropic/claude-opus-4.7", type: "language", released: 1, tags: ["tool-use"] }] });
+      if (request.method === "GET" && url.pathname === LOCAL_GATEWAY_TEST_MODELS_PATH) {
+        // The static catalog `configureFakeGatewayConnection` reads to write
+        // the connection's model metadata.
+        return Response.json(
+          LOCAL_GATEWAY_MODEL_TAGS.map((tag) => ({ id: LOCAL_GATEWAY_MODEL, tags: [tag] })),
+        );
       }
-      if (request.method === "POST" && url.pathname === LOCAL_GATEWAY_CHAT_PATH) {
+      if (request.method === "GET" && url.pathname === LOCAL_GATEWAY_OPENAI_MODELS_PATH) {
+        return localGatewayModelsResponse();
+      }
+      if (request.method === "POST" && url.pathname === LOCAL_GATEWAY_OPENAI_CHAT_PATH) {
         const body = await request.text();
         if (body.includes("\"permission_decision\"")) {
-          return permissionDecisionResponse();
+          return asChatCompletions(permissionDecisionResponse(), LOCAL_GATEWAY_MODEL);
         }
         requests.push(`${request.method} ${url.pathname}`);
         chatRequestCount += 1;
@@ -1767,15 +1798,14 @@ function startActiveToolGatewayFixture(): LocalGatewayFixture {
               "data: [DONE]",
               "",
             ].join("\n");
-        return new Response(sse, { headers: { "content-type": "text/event-stream" } });
+        return asChatCompletions(new Response(sse, { headers: { "content-type": "text/event-stream" } }), LOCAL_GATEWAY_MODEL);
       }
       return new Response("not found", { status: 404 });
     })(), "fixture stopped"),
   });
   const baseUrl = `http://127.0.0.1:${server.port}`;
   return {
-    chatUrl: `${baseUrl}${LOCAL_GATEWAY_CHAT_PATH}`,
-    modelsUrl: `${baseUrl}${LOCAL_GATEWAY_MODELS_PATH}`,
+    baseUrl,
     requests,
     releaseResponse() {
       if (responseReleased) return;
@@ -1818,24 +1848,26 @@ function startObservabilityGatewayFixture(
     idleTimeout: 0,
     fetch: (request) => untilStopped(pending, (async () => {
       const url = new URL(request.url);
-      if (request.method === "POST" && url.pathname === LOCAL_GATEWAY_CHAT_PATH) {
+      // Title generation side calls never count as scenario gateway traffic;
+      // the configured connection only speaks the OpenAI Chat Completions
+      // path, so its title reply is a gateway frame rewritten below.
+      if (request.method === "POST" && url.pathname === LOCAL_GATEWAY_OPENAI_CHAT_PATH) {
         const bodyPeek = await request.clone().text();
-        if (bodyPeek.includes(TITLE_GENERATION_MARKER)) return fakeGatewayTitleDefault();
+        if (bodyPeek.includes(TITLE_GENERATION_MARKER)) {
+          return asChatCompletions(fakeGatewayTitleDefault(), LOCAL_GATEWAY_MODEL);
+        }
       }
-      if (request.method === "GET" && url.pathname === LOCAL_GATEWAY_MODELS_PATH) {
-        requests.push(`${request.method} ${url.pathname}`);
-        return Response.json({
-          data: [
-            {
-              id: "anthropic/claude-opus-4.7",
-              type: "language",
-              released: 1,
-              tags: ["tool-use"],
-            },
-          ],
-        });
+      if (request.method === "GET" && url.pathname === LOCAL_GATEWAY_TEST_MODELS_PATH) {
+        // The static catalog `configureFakeGatewayConnection` reads to write
+        // the connection's model metadata.
+        return Response.json(
+          LOCAL_GATEWAY_MODEL_TAGS.map((tag) => ({ id: LOCAL_GATEWAY_MODEL, tags: [tag] })),
+        );
       }
-      if (request.method === "POST" && url.pathname === LOCAL_GATEWAY_CHAT_PATH) {
+      if (request.method === "GET" && url.pathname === LOCAL_GATEWAY_OPENAI_MODELS_PATH) {
+        return localGatewayModelsResponse();
+      }
+      if (request.method === "POST" && url.pathname === LOCAL_GATEWAY_OPENAI_CHAT_PATH) {
         const body = await request.text();
         requests.push(`${request.method} ${url.pathname}`);
         chatRequestCount += 1;
@@ -1887,15 +1919,14 @@ function startObservabilityGatewayFixture(
                 },
               },
             ];
-        return gatewaySse(events);
+        return asChatCompletions(gatewaySse(events), LOCAL_GATEWAY_MODEL);
       }
       return new Response("not found", { status: 404 });
     })(), "fixture stopped"),
   });
   const baseUrl = `http://127.0.0.1:${server.port}`;
   return {
-    chatUrl: `${baseUrl}${LOCAL_GATEWAY_CHAT_PATH}`,
-    modelsUrl: `${baseUrl}${LOCAL_GATEWAY_MODELS_PATH}`,
+    baseUrl,
     requests,
     releaseResponse() {
       if (responseReleased) return;
@@ -1910,7 +1941,7 @@ function startObservabilityGatewayFixture(
 }
 
 function assertLocalGatewayRequests(requests: string[]): void {
-  for (const expected of [`GET ${LOCAL_GATEWAY_MODELS_PATH}`, `POST ${LOCAL_GATEWAY_CHAT_PATH}`]) {
+  for (const expected of [`GET ${LOCAL_GATEWAY_OPENAI_MODELS_PATH}`, `POST ${LOCAL_GATEWAY_OPENAI_CHAT_PATH}`]) {
     if (!requests.includes(expected)) {
       throw new Error(`local gateway request missing: ${expected}\n${requests.join("\n")}`);
     }

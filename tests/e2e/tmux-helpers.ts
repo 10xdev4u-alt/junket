@@ -669,7 +669,7 @@ export function fakeResponsesTitleDefault() {
 /// `openai-chat-completions` connection parses. The queued fixtures still
 /// describe gateway events, so a test written for the gateway protocol can run
 /// against a configured connection without rewriting its replies.
-async function asChatCompletions(response: Response, model: string): Promise<Response> {
+export async function asChatCompletions(response: Response, model: string): Promise<Response> {
   if (!(response.headers.get("content-type") ?? "").includes("text/event-stream")) {
     return response;
   }
