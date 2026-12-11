@@ -19,7 +19,6 @@ import {
   fakeShellRun,
   heldFakeGatewayFinalText,
   shellQuote,
-  startDynamicFakeGateway,
   tmuxRawPasteFlags,
 } from "./tmux-helpers";
 
