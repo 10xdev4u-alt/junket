@@ -1,3 +1,4 @@
+// e2e-matrix
 import { afterEach, expect, test } from "bun:test";
 import { processAlive } from "./process-alive";
 import { execFileSync } from "node:child_process";
@@ -18,17 +19,17 @@ import {
   FAKE_GATEWAY_MODEL,
   fakeGatewayFinalText,
   fakeGatewayToolCall,
-  startFakeGateway,
   terminalFixtureShell,
   TmuxSession,
   tmuxAvailable,
   shellQuote,
 } from "./tmux-helpers";
+import { configureFakeGatewayConnection, startFxGateway } from "./fixtures/configured-connection";
 
 const TIMEOUT = 30_000;
 const sessions: TmuxSession[] = [];
 const roots: string[] = [];
-const gateways: Array<ReturnType<typeof startFakeGateway>> = [];
+const gateways: Array<ReturnType<typeof startFxGateway>> = [];
 
 afterEach(async () => {
   for (const session of sessions.splice(0)) await session.kill();
@@ -65,9 +66,21 @@ function createFixture(prefix: string) {
   };
 }
 
+/// Starts a fake server and points this fixture at it: the built-in gateway
+/// route is host-only (D-20), so a run reaches the server through a
+/// configured connection.
+async function startServer(
+  fixture: ReturnType<typeof createFixture>,
+  responses: NonNullable<Parameters<typeof startFxGateway>[0]> = [],
+  options: NonNullable<Parameters<typeof startFxGateway>[1]> = {},
+) {
+  const gateway = startFxGateway(responses, options);
+  await configureFakeGatewayConnection(join(fixture.home, ".junket"), gateway.baseUrl, undefined, { replace: true });
+  return gateway;
+}
+
 async function launch(
   fixture: ReturnType<typeof createFixture>,
-  gateway: ReturnType<typeof startFakeGateway>,
   cmd = shellQuote(JUNKET_BIN),
 ) {
   const session = await TmuxSession.create({
@@ -77,12 +90,9 @@ async function launch(
     env: {
       HOME: fixture.home,
       SHELL: terminalFixtureShell(),
-      AI_GATEWAY_API_KEY: "fake-shell-tool-key",
       VERCEL_OIDC_TOKEN: undefined,
       JUNKET_PERMISSION_MODE: "yolo",
       JUNKET_MODEL: FAKE_GATEWAY_MODEL,
-      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
       JUNKET_TRACE_LOG: fixture.tracePath,
       JUNKET_TRACE_SCOPES: "shell,terminal,terminal_client,terminal_host,tool,agent",
     },
@@ -140,10 +150,10 @@ function toolResultEnvelope(body: string, toolCallId: string): string {
 
 function schemaFromRequest(body: string): Record<string, unknown> {
   const parsed = JSON.parse(body) as Record<string, unknown>;
-  const tools = parsed.tools as Array<Record<string, unknown>>;
-  const shell = tools.find((tool) => tool.name === "shell");
+  const tools = parsed.tools as Array<Record<string, any>>;
+  const shell = tools.find((tool) => tool?.function?.name === "shell")?.function;
   if (!shell) throw new Error("missing shell schema");
-  return shell.inputSchema as Record<string, unknown>;
+  return shell.parameters as Record<string, unknown>;
 }
 
 /// Every hosted terminal's record; their state lives under `~/.junket/terminal`
@@ -162,21 +172,15 @@ function terminalRecords(home: string): Array<Record<string, unknown>> {
   });
 }
 
-function askEnv(
-  fixture: ReturnType<typeof createFixture>,
-  gateway: ReturnType<typeof startFakeGateway>,
-): Record<string, string | undefined> {
+function askEnv(fixture: ReturnType<typeof createFixture>): Record<string, string | undefined> {
   return {
     HOME: fixture.home,
     SHELL: terminalFixtureShell(),
-    AI_GATEWAY_API_KEY: "fake-shell-tool-key",
     VERCEL_OIDC_TOKEN: undefined,
     JUNKET_DISABLE_KEYCHAIN: "1",
     JUNKET_TEST_SKIP_ONBOARDING: "1",
     JUNKET_PERMISSION_MODE: "yolo",
     JUNKET_MODEL: FAKE_GATEWAY_MODEL,
-    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
     JUNKET_TRACE_LOG: fixture.tracePath,
     JUNKET_TRACE_SCOPES: "shell,terminal,terminal_client,terminal_host,terminal_store,shutdown",
   };
@@ -258,7 +262,7 @@ test.skipIf(!tmuxAvailable())(
   async () => {
     const fixture = createFixture("fx-shell-captured-");
     let sessionId = "";
-    const gateway = startFakeGateway([
+    const gateway = await startServer(fixture, [
       fakeGatewayToolCall("shell_run", "shell", {
         request: {
           action: "run",
@@ -281,7 +285,7 @@ test.skipIf(!tmuxAvailable())(
       fakeGatewayFinalText("SHELL_CAPTURED_OK"),
     ]);
     gateways.push(gateway);
-    const active = await launch(fixture, gateway);
+    const active = await launch(fixture);
     await active.sendText("Run the captured managed shell flow.");
     await active.sendKeys("Enter");
     await active.waitForText("SHELL_CAPTURED_OK", TIMEOUT);
@@ -341,7 +345,7 @@ test.skipIf(!tmuxAvailable())(
     const finalHeld = new Promise<void>((resolve) => {
       releaseFinal = resolve;
     });
-    const gateway = startFakeGateway([
+    const gateway = await startServer(fixture, [
       fakeGatewayToolCall("shell_check_run", "shell", {
         request: { action: "run", command, profile: "clean", yield_time_ms: 0 },
       }),
@@ -365,12 +369,9 @@ test.skipIf(!tmuxAvailable())(
       env: {
         HOME: fixture.home,
         SHELL: terminalFixtureShell(),
-        AI_GATEWAY_API_KEY: "fake-shell-tool-key",
         VERCEL_OIDC_TOKEN: undefined,
         JUNKET_PERMISSION_MODE: "yolo",
         JUNKET_MODEL: FAKE_GATEWAY_MODEL,
-        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
         PS1: "CHECK_SHELL> ",
       },
       width: 100,
@@ -431,7 +432,7 @@ test.skipIf(!tmuxAvailable())(
         request: { action: "interact", session_id: sessionId, yield_time_ms: wait },
       });
     };
-    const gateway = startFakeGateway([
+    const gateway = await startServer(fixture, [
       fakeGatewayToolCall("shell_recheck_run", "shell", {
         request: { action: "run", command: "sleep 1; printf done", profile: "clean", yield_time_ms: 0 },
       }),
@@ -448,12 +449,9 @@ test.skipIf(!tmuxAvailable())(
       env: {
         HOME: fixture.home,
         SHELL: terminalFixtureShell(),
-        AI_GATEWAY_API_KEY: "fake-shell-tool-key",
         VERCEL_OIDC_TOKEN: undefined,
         JUNKET_PERMISSION_MODE: "yolo",
         JUNKET_MODEL: FAKE_GATEWAY_MODEL,
-        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
         JUNKET_RECORD: tapePath,
       },
       width: 100,
@@ -498,7 +496,7 @@ test.skipIf(!tmuxAvailable())(
   async () => {
     const fixture = createFixture("fx-shell-cross-turn-");
     let sessionId = "";
-    const gateway = startFakeGateway([
+    const gateway = await startServer(fixture, [
       fakeGatewayToolCall("shell_cross_turn_run", "shell", {
         request: {
           action: "run",
@@ -524,7 +522,7 @@ test.skipIf(!tmuxAvailable())(
       fakeGatewayFinalText("PHASE_TWO_READY"),
     ]);
     gateways.push(gateway);
-    const active = await launch(fixture, gateway);
+    const active = await launch(fixture);
 
     await active.sendText("Start the command and return control while it remains active.");
     await active.sendKeys("Enter");
@@ -560,7 +558,7 @@ test.skipIf(!tmuxAvailable())(
     // place whole.
     const pidTempPath = `${pidPath}.$$.tmp`;
     let sessionId = "";
-    const gateway = startFakeGateway([
+    const gateway = await startServer(fixture, [
       fakeGatewayToolCall("shell_stubborn_run", "shell", {
         request: {
           action: "run",
@@ -595,7 +593,7 @@ test.skipIf(!tmuxAvailable())(
       fakeGatewayFinalText("SHELL_FORCE_STOP_OK"),
     ]);
     gateways.push(gateway);
-    const active = await launch(fixture, gateway);
+    const active = await launch(fixture);
     await active.sendText("Force-stop the stubborn command, then run the follow-up command.");
     await active.sendKeys("Enter");
     await active.waitForText("SHELL_FORCE_STOP_OK", TIMEOUT);
@@ -628,7 +626,7 @@ test.skipIf(!tmuxAvailable())(
     const fixture = createFixture("fx-shell-reused-call-id-");
     const firstMarker = join(fixture.workspace, "first-command.txt");
     const secondMarker = join(fixture.workspace, "second-command.txt");
-    const gateway = startFakeGateway([
+    const gateway = await startServer(fixture, [
       fakeGatewayToolCall("reused_shell_call", "shell", {
         request: {
           action: "run",
@@ -649,7 +647,7 @@ test.skipIf(!tmuxAvailable())(
       fakeGatewayFinalText("SECOND_REUSED_CALL_DONE"),
     ]);
     gateways.push(gateway);
-    const active = await launch(fixture, gateway);
+    const active = await launch(fixture);
 
     await active.sendText("Run the first captured command.");
     await active.sendKeys("Enter");
@@ -680,7 +678,7 @@ test.skipIf(!tmuxAvailable())(
     const fixture = createFixture("fx-shell-overlap-");
     let firstSessionId = "";
     let secondSessionId = "";
-    const gateway = startFakeGateway([
+    const gateway = await startServer(fixture, [
       fakeGatewayToolCall("shell_overlap_first", "shell", {
         request: {
           action: "run",
@@ -720,7 +718,7 @@ test.skipIf(!tmuxAvailable())(
       fakeGatewayFinalText("SHELL_OVERLAP_OK"),
     ]);
     gateways.push(gateway);
-    const active = await launch(fixture, gateway);
+    const active = await launch(fixture);
     await active.sendText("Run both overlapping managed shell commands.");
     await active.sendKeys("Enter");
     await active.waitForText("SHELL_OVERLAP_OK", TIMEOUT);
@@ -750,7 +748,7 @@ test.skipIf(!tmuxAvailable())(
   async () => {
     const fixture = createFixture("fx-shell-tty-");
     let sessionId = "";
-    const gateway = startFakeGateway([
+    const gateway = await startServer(fixture, [
       fakeGatewayToolCall("shell_tty_run", "shell", {
         request: {
           action: "run",
@@ -775,7 +773,7 @@ test.skipIf(!tmuxAvailable())(
       fakeGatewayFinalText("SHELL_TTY_OK"),
     ]);
     gateways.push(gateway);
-    const active = await launch(fixture, gateway);
+    const active = await launch(fixture);
     await active.sendText("Run the interactive managed shell flow.");
     await active.sendKeys("Enter");
     await active.waitForText("SHELL_TTY_OK", TIMEOUT);
@@ -803,7 +801,7 @@ test.skipIf(!tmuxAvailable())(
     const fixture = createFixture("fx-shell-session-width-");
     const launchCommand = `echo ${"f".repeat(100)} >/dev/null; sleep 60`;
     let sessionId = "";
-    const gateway = startFakeGateway([
+    const gateway = await startServer(fixture, [
       fakeGatewayToolCall("shell_width_run", "shell", {
         request: {
           action: "run",
@@ -835,12 +833,9 @@ test.skipIf(!tmuxAvailable())(
       env: {
         HOME: fixture.home,
         SHELL: terminalFixtureShell(),
-        AI_GATEWAY_API_KEY: "fake-shell-tool-key",
         VERCEL_OIDC_TOKEN: undefined,
         JUNKET_PERMISSION_MODE: "yolo",
         JUNKET_MODEL: FAKE_GATEWAY_MODEL,
-        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
         JUNKET_TRACE_LOG: fixture.tracePath,
         JUNKET_TRACE_SCOPES: "shell,terminal,terminal_client,terminal_host,tool,agent",
       },
@@ -877,7 +872,7 @@ test.skipIf(!tmuxAvailable())(
     const words = Array.from({ length: 30 }, (_, index) => `word${index}`).join(" ");
     const launchCommand = `echo ${words} FULL_LAUNCH_TAIL >/dev/null; sleep 60`;
     let sessionId = "";
-    const gateway = startFakeGateway([
+    const gateway = await startServer(fixture, [
       fakeGatewayToolCall("shell_full_width_run", "shell", {
         request: {
           action: "run",
@@ -909,12 +904,9 @@ test.skipIf(!tmuxAvailable())(
       env: {
         HOME: fixture.home,
         SHELL: terminalFixtureShell(),
-        AI_GATEWAY_API_KEY: "fake-shell-tool-key",
         VERCEL_OIDC_TOKEN: undefined,
         JUNKET_PERMISSION_MODE: "yolo",
         JUNKET_MODEL: FAKE_GATEWAY_MODEL,
-        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
       },
       width: 100,
       height: 72,
@@ -990,7 +982,7 @@ test.skipIf(!tmuxAvailable())(
     const fixture = createFixture("fx-shell-resume-width-");
     const launchCommand = `echo ${"r".repeat(100)} >/dev/null; sleep 60`;
     let sessionId = "";
-    const gateway = startFakeGateway([
+    const gateway = await startServer(fixture, [
       fakeGatewayToolCall("shell_resume_run", "shell", {
         request: {
           action: "run",
@@ -1023,12 +1015,9 @@ test.skipIf(!tmuxAvailable())(
       env: {
         HOME: fixture.home,
         SHELL: terminalFixtureShell(),
-        AI_GATEWAY_API_KEY: "fake-shell-tool-key",
         VERCEL_OIDC_TOKEN: undefined,
         JUNKET_PERMISSION_MODE: "yolo",
         JUNKET_MODEL: FAKE_GATEWAY_MODEL,
-        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
         JUNKET_TRACE_LOG: fixture.tracePath,
         JUNKET_TRACE_SCOPES: "shell,terminal,terminal_client,terminal_host,tool,agent",
         PS1: "RESUME_SHELL> ",
@@ -1073,7 +1062,7 @@ test.skipIf(!tmuxAvailable())(
   async () => {
     const fixture = createFixture("fx-shell-tty-cursor-");
     let sessionId = "";
-    const gateway = startFakeGateway([
+    const gateway = await startServer(fixture, [
       fakeGatewayToolCall("shell_tty_cursor_run", "shell", {
         request: {
           action: "run",
@@ -1106,7 +1095,7 @@ test.skipIf(!tmuxAvailable())(
       fakeGatewayFinalText("SHELL_TTY_CURSOR_OK"),
     ]);
     gateways.push(gateway);
-    const active = await launch(fixture, gateway);
+    const active = await launch(fixture);
     await active.sendText("Run the TTY cursor flow.");
     await active.sendKeys("Enter");
     await active.waitForText("SHELL_TTY_CURSOR_OK", TIMEOUT);
@@ -1133,7 +1122,7 @@ test.skipIf(!tmuxAvailable())(
   async () => {
     const fixture = createFixture("fx-shell-tty-control-");
     let sessionId = "";
-    const gateway = startFakeGateway([
+    const gateway = await startServer(fixture, [
       fakeGatewayToolCall("shell_tty_control_run", "shell", {
         request: {
           action: "run",
@@ -1168,7 +1157,7 @@ test.skipIf(!tmuxAvailable())(
       fakeGatewayFinalText("SHELL_TTY_CONTROL_OK"),
     ]);
     gateways.push(gateway);
-    const active = await launch(fixture, gateway);
+    const active = await launch(fixture);
     await active.sendText("Interrupt the exact managed TTY through Shell input.");
     await active.sendKeys("Enter");
     await active.waitForText("SHELL_TTY_CONTROL_OK", TIMEOUT);
@@ -1194,7 +1183,7 @@ test.skipIf(!tmuxAvailable())(
   async () => {
     const fixture = createFixture("fx-shell-tty-timeout-");
     let sessionId = "";
-    const gateway = startFakeGateway([
+    const gateway = await startServer(fixture, [
       fakeGatewayToolCall("shell_tty_timeout_run", "shell", {
         request: {
           action: "run",
@@ -1218,7 +1207,7 @@ test.skipIf(!tmuxAvailable())(
       fakeGatewayFinalText("SHELL_TTY_TIMEOUT_OK"),
     ]);
     gateways.push(gateway);
-    const active = await launch(fixture, gateway);
+    const active = await launch(fixture);
     await active.sendText("Run the managed TTY timeout flow.");
     await active.sendKeys("Enter");
     await active.waitForText("SHELL_TTY_TIMEOUT_OK", TIMEOUT);
@@ -1245,7 +1234,7 @@ test("shell TTY timeout stops a nested interactive shell before its next command
   const fixture = createFixture("fx-shell-tty-timeout-tree-");
   const pidFile = join(fixture.root, "nested-shell.pid");
   const marker = join(fixture.root, "after-timeout");
-  const gateway = startFakeGateway([
+  const gateway = await startServer(fixture, [
     // An interactive bash moves itself and its job out of the terminal's
     // process group, so killing only that group leaves it to run `touch`.
     ttyRun(
@@ -1259,7 +1248,7 @@ test("shell TTY timeout stops a nested interactive shell before its next command
 
   const result = await runFx(["ask", "--json", "Run the nested shell."], {
     cwd: fixture.workspace,
-    env: askEnv(fixture, gateway),
+    env: askEnv(fixture),
     timeoutMs: TIMEOUT,
   });
   expect(result.code).toBe(0);
@@ -1274,7 +1263,7 @@ test.skipIf(!tmuxAvailable())(
   async () => {
     const fixture = createFixture("fx-shell-tty-resume-");
     let sessionId = "";
-    const gateway = startFakeGateway([
+    const gateway = await startServer(fixture, [
       ttyRun(
         "shell_tty_resume_run",
         "printf 'TTY_RESUME_READY\\n'; sleep 37.25",
@@ -1294,7 +1283,7 @@ test.skipIf(!tmuxAvailable())(
     ]);
     gateways.push(gateway);
 
-    const first = await launch(fixture, gateway);
+    const first = await launch(fixture);
     await first.sendText("Start the managed TTY.");
     await first.waitForReplyAndTurnEnd("SHELL_TTY_RESUME_STARTED", TIMEOUT);
     expect(sessionId).toMatch(/^shell-[A-Za-z0-9_-]{22}$/);
@@ -1310,7 +1299,6 @@ test.skipIf(!tmuxAvailable())(
 
     const resumed = await launch(
       fixture,
-      gateway,
       `${shellQuote(JUNKET_BIN)} --resume last`,
     );
     await resumed.sendText("Use the earlier managed TTY.");
@@ -1337,7 +1325,7 @@ test.skipIf(!tmuxAvailable())(
 test("junket ask exit ends its TTY terminal within one second", async () => {
   const fixture = createFixture("fx-shell-tty-ask-exit-");
   let sessionId = "";
-  const gateway = startFakeGateway([
+  const gateway = await startServer(fixture, [
     ttyRun("shell_tty_ask_run", "sleep 37.25", { yield_time_ms: 0 }),
     (body) => {
       sessionId = findSessionId(JSON.parse(body)) ?? "";
@@ -1348,7 +1336,7 @@ test("junket ask exit ends its TTY terminal within one second", async () => {
 
   const result = await runFx(["ask", "--json", "Start a long TTY."], {
     cwd: fixture.workspace,
-    env: askEnv(fixture, gateway),
+    env: askEnv(fixture),
     timeoutMs: TIMEOUT,
   });
   const exitedAt = Date.now();
@@ -1377,7 +1365,7 @@ test("TTY runs in the requested cwd on a real PTY and reports the exact exit", a
   const fixture = createFixture("fx-shell-tty-pty-");
   const nested = join(fixture.workspace, "nested");
   mkdirSync(nested);
-  const gateway = startFakeGateway([
+  const gateway = await startServer(fixture, [
     ttyRun(
       "shell_tty_pty_run",
       "printf 'CWD:%s\\n' \"$PWD\"; " +
@@ -1391,7 +1379,7 @@ test("TTY runs in the requested cwd on a real PTY and reports the exact exit", a
 
   const result = await runFx(["ask", "--json", "Probe the PTY."], {
     cwd: fixture.workspace,
-    env: askEnv(fixture, gateway),
+    env: askEnv(fixture),
     timeoutMs: TIMEOUT,
   });
   expect(result.code).toBe(0);
@@ -1408,7 +1396,7 @@ test.skipIf(!tmuxAvailable())(
   async () => {
     const fixture = createFixture("fx-shell-tty-owner-");
     let ownerTerminal = "";
-    const ownerGateway = startFakeGateway([
+    const ownerGateway = await startServer(fixture, [
       ttyRun("shell_tty_owner_run", "sleep 41.5", { yield_time_ms: 0 }),
       (body) => {
         ownerTerminal = findSessionId(JSON.parse(body)) ?? "";
@@ -1416,12 +1404,12 @@ test.skipIf(!tmuxAvailable())(
       },
     ]);
     gateways.push(ownerGateway);
-    const owner = await launch(fixture, ownerGateway);
+    const owner = await launch(fixture);
     await owner.sendText("Start the owned TTY.");
     await owner.waitForText("OWNER_TTY_STARTED", TIMEOUT);
     const shellPid = await waitForRecordedPid(fixture.home, ownerTerminal);
 
-    const intruderGateway = startFakeGateway([
+    const intruderGateway = await startServer(fixture, [
       () => fakeGatewayToolCall("intruder_interact", "shell", {
         request: { action: "interact", session_id: ownerTerminal, chars: "exit\n" },
       }),
@@ -1433,7 +1421,7 @@ test.skipIf(!tmuxAvailable())(
     gateways.push(intruderGateway);
     const intruder = await runFx(["ask", "--json", "Touch the other terminal."], {
       cwd: fixture.workspace,
-      env: askEnv(fixture, intruderGateway),
+      env: askEnv(fixture),
       timeoutMs: TIMEOUT,
     });
     expect(intruder.code).toBe(0);
@@ -1459,7 +1447,7 @@ test("TTY stop reaches a background job the terminal started", async () => {
   const fixture = createFixture("fx-shell-tty-signal-");
   const pidFile = join(fixture.root, "background.pid");
   let sessionId = "";
-  const gateway = startFakeGateway([
+  const gateway = await startServer(fixture, [
     ttyRun(
       "shell_tty_signal_run",
       `sleep 43.5 & printf '%s' "$!" > ${JSON.stringify(`${pidFile}.$$.tmp`)} && mv ${JSON.stringify(`${pidFile}.$$.tmp`)} ${JSON.stringify(pidFile)}; printf 'BG_READY\\n'; wait`,
@@ -1478,7 +1466,7 @@ test("TTY stop reaches a background job the terminal started", async () => {
 
   const result = await runFx(["ask", "--json", "Stop the background job."], {
     cwd: fixture.workspace,
-    env: askEnv(fixture, gateway),
+    env: askEnv(fixture),
     timeoutMs: TIMEOUT,
   });
   expect(result.code).toBe(0);
@@ -1492,17 +1480,17 @@ test("TTY stop reaches a background job the terminal started", async () => {
 test("the full terminal budget starts, refuses one more, and ends together at exit", async () => {
   const fixture = createFixture("fx-shell-tty-capacity-");
   const budget = 64;
-  const responses: Parameters<typeof startFakeGateway>[0] = [];
+  const responses: Parameters<typeof startFxGateway>[0] = [];
   for (let index = 0; index <= budget; index += 1) {
     responses.push(ttyRun(`shell_tty_capacity_${index}`, "sleep 45.75", { yield_time_ms: 0 }));
   }
   responses.push(fakeGatewayFinalText("CAPACITY_DONE"));
-  const gateway = startFakeGateway(responses);
+  const gateway = await startServer(fixture, responses);
   gateways.push(gateway);
 
   const result = await runFx(["ask", "--json", "Fill the terminal budget."], {
     cwd: fixture.workspace,
-    env: { ...askEnv(fixture, gateway), JUNKET_MAX_AGENT_STEPS: "100" },
+    env: { ...askEnv(fixture), JUNKET_MAX_AGENT_STEPS: "100" },
     timeoutMs: 120_000,
   });
   const exitedAt = Date.now();
@@ -1529,7 +1517,7 @@ test("the full terminal budget starts, refuses one more, and ends together at ex
 
 test("JUNKET_SESSION_ID is exported in interactive terminals and cleared for unsaved runs, and the outer chat stays in JUNKET_PARENT_SESSION_ID", async () => {
   const fixture = createFixture("fx-session-id-tty-");
-  const ttyGateway = startFakeGateway([
+  const ttyGateway = await startServer(fixture, [
     ttyRun("shell_tty_sid", "printf 'TTY_SID=%s TTY_PARENT=%s\\n' \"$JUNKET_SESSION_ID\" \"${JUNKET_PARENT_SESSION_ID-unset}\""),
     fakeGatewayFinalText("TTY_SID_DONE"),
   ]);
@@ -1537,7 +1525,7 @@ test("JUNKET_SESSION_ID is exported in interactive terminals and cleared for uns
 
   const saved = await runFx(["ask", "--json", "Check TTY session id."], {
     cwd: fixture.workspace,
-    env: { ...askEnv(fixture, ttyGateway), JUNKET_SESSION_ID: "outer-inherited-session" },
+    env: { ...askEnv(fixture), JUNKET_SESSION_ID: "outer-inherited-session" },
     timeoutMs: TIMEOUT,
   });
   expect(saved.code).toBe(0);
@@ -1547,7 +1535,7 @@ test("JUNKET_SESSION_ID is exported in interactive terminals and cleared for uns
   expect(ttyOutput).toContain(`TTY_SID=${savedSessionId} TTY_PARENT=outer-inherited-session`);
   expect(ttyOutput).not.toContain("TTY_SID=outer-inherited-session");
 
-  const unsavedGateway = startFakeGateway([
+  const unsavedGateway = await startServer(fixture, [
     fakeGatewayToolCall("shell_unsaved_clean", "shell", {
       request: {
         action: "run",
@@ -1568,7 +1556,7 @@ test("JUNKET_SESSION_ID is exported in interactive terminals and cleared for uns
 
   const unsaved = await runFx(["ask", "--no-save", "--json", "Check unsaved session id."], {
     cwd: fixture.workspace,
-    env: { ...askEnv(fixture, unsavedGateway), JUNKET_SESSION_ID: "outer-inherited-session" },
+    env: { ...askEnv(fixture), JUNKET_SESSION_ID: "outer-inherited-session" },
     timeoutMs: TIMEOUT,
   });
   expect(unsaved.code).toBe(0);
