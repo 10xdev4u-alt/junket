@@ -1,3 +1,4 @@
+// e2e-matrix
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   chmodSync,
@@ -13,7 +14,6 @@ import { join } from "node:path";
 import {
   cleanupIsolatedTestHome,
   createIsolatedTestHome,
-  HAS_API_KEY,
   REPO_ROOT,
 } from "../evals/eval-helpers";
 import { catalogMenuItemCount, readTrace } from "./tui-render-assertions";
@@ -23,12 +23,12 @@ import {
   fakeGatewayFinalText,
   hasEmptyComposer,
   isComposerLine,
-  startDynamicFakeGateway,
   TmuxSession,
   tmuxAvailable,
 } from "./tmux-helpers";
+import { configureFakeGatewayConnection, startFxDynamicGateway } from "./fixtures/configured-connection";
 
-const SKIP = !tmuxAvailable() || !HAS_API_KEY;
+const SKIP = !tmuxAvailable();
 const TIMEOUT = 30_000;
 const LONG_TIMEOUT = 120_000;
 const TRACE_SCOPES = "agent,worker,gateway,tool,permission,history,interrupt,prompt";
@@ -37,6 +37,19 @@ const CLIPBOARD_PROGRAM = process.platform === "darwin"
   : process.platform === "linux"
     ? "xclip"
     : null;
+
+/// Starts a fake server and points this home at it: the built-in gateway
+/// route is host-only (D-20), so a run reaches the server through a
+/// configured connection.
+async function startServer(
+  home: string,
+  respond: Parameters<typeof startFxDynamicGateway>[0],
+  options: NonNullable<Parameters<typeof startFxDynamicGateway>[1]> = {},
+) {
+  const gateway = startFxDynamicGateway(respond, options);
+  await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, undefined, { replace: true });
+  return gateway;
+}
 
 let session: TmuxSession | null = null;
 
@@ -128,8 +141,12 @@ function startFakeCreditsGateway(options: { delayMs?: number } = {}) {
   };
 }
 
+// D-20 leaves the built-in gateway route host-only and its native catalog
+// empty, so /credits on a user's run answers "Credits are unavailable for the
+// selected provider." (src/core/gateway/gateway_provider.zig:105) and never
+// reaches these denial and slow-answer paths.
 describe.skipIf(!tmuxAvailable())("tui: credits slash command", () => {
-  test(
+  test.skip(
     "/credits shows actionable Gateway denial and returns to prompt",
     async () => {
       const gateway = startFakeCreditsGateway();
@@ -174,7 +191,7 @@ describe.skipIf(!tmuxAvailable())("tui: credits slash command", () => {
     TIMEOUT,
   );
 
-  test(
+  test.skip(
     "/credits keeps the composer responsive while the Gateway answers slowly",
     async () => {
       // Before the lookup moved off the input loop, junket froze for this long.
@@ -277,17 +294,13 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
           Array.from({ length: 40 }, (_, i) => `\`\`\`\nitem_${i}\n\`\`\`\n`).join("\n"),
       ];
       let request = 0;
-      const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText(replies[request++]));
+      const gateway = await startServer(home, () => fakeGatewayFinalText(replies[request++]));
       try {
         session = await TmuxSession.create({
           stderrPath,
           env: {
             HOME: home,
-            AI_GATEWAY_API_KEY: "clipboard-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
             JUNKET_MODEL: FAKE_GATEWAY_MODEL,
             JUNKET_TEST_CLIPBOARD_CAPTURE: capturePath,
             PATH: `${binDir}:${process.env.PATH ?? ""}`,
@@ -379,17 +392,13 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
         "Two commands\n" +
         "```bash\n$ echo \"$\\\n\n(hello\"\n$\n(hello\n$ echo done\ndone\n```\n" +
         "```bash\n$ printf \"${x:-$\\\n\n(hello}\"\n$\n(hello\n$ echo done\ndone\n```\n";
-      const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText(reply));
+      const gateway = await startServer(home, () => fakeGatewayFinalText(reply));
       try {
         session = await TmuxSession.create({
           stderrPath,
           env: {
             HOME: home,
-            AI_GATEWAY_API_KEY: "clipboard-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
             JUNKET_MODEL: FAKE_GATEWAY_MODEL,
             JUNKET_TEST_CLIPBOARD_CAPTURE: capturePath,
             PATH: `${binDir}:${process.env.PATH ?? ""}`,
@@ -443,17 +452,13 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
         "Two blocks\n" +
         "```bash\n$ echo $( (echo 2)# don't\n)\n2\n$ echo next\nnext\n```\n" +
         "```bash\n$ echo <(echo 1)#2 'a\nb'\n/dev/fd/63#2 a\nb\n$ echo $(printf %s <(echo 1)#2)\n/dev/fd/63#2\n$ echo next\nnext\n```\n";
-      const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText(reply));
+      const gateway = await startServer(home, () => fakeGatewayFinalText(reply));
       try {
         session = await TmuxSession.create({
           stderrPath,
           env: {
             HOME: home,
-            AI_GATEWAY_API_KEY: "clipboard-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
             JUNKET_MODEL: FAKE_GATEWAY_MODEL,
             JUNKET_TEST_CLIPBOARD_CAPTURE: capturePath,
             PATH: `${binDir}:${process.env.PATH ?? ""}`,
@@ -506,17 +511,13 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
         "Two blocks\n" +
         "```bash\n$ echo b1 <\\\n(echo 1)#2 'a\nb'\n/dev/fd/63#2 a\nb\n$ echo next\nnext\n```\n" +
         "```bash\n$ echo b3 $(printf %s <\\\n(echo 1)#2)\n/dev/fd/63#2\n$ echo next\nnext\n```\n";
-      const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText(reply));
+      const gateway = await startServer(home, () => fakeGatewayFinalText(reply));
       try {
         session = await TmuxSession.create({
           stderrPath,
           env: {
             HOME: home,
-            AI_GATEWAY_API_KEY: "clipboard-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
             JUNKET_MODEL: FAKE_GATEWAY_MODEL,
             JUNKET_TEST_CLIPBOARD_CAPTURE: capturePath,
             PATH: `${binDir}:${process.env.PATH ?? ""}`,
@@ -578,17 +579,13 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
         "```bash\n$ echo p4 $(a=\\\n(1 # 'q\n2); echo \"${#a[@]}\")\np4 2\n$ echo next\nnext\n```\n" +
         "```bash\n$ f(\\\n)# don't\nout\n$ echo next\nnext\n```\n" +
         "```bash\n$ g\\@( )# don't\nout\n$ echo next\nnext\n```\n";
-      const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText(reply));
+      const gateway = await startServer(home, () => fakeGatewayFinalText(reply));
       try {
         session = await TmuxSession.create({
           stderrPath,
           env: {
             HOME: home,
-            AI_GATEWAY_API_KEY: "clipboard-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
             JUNKET_MODEL: FAKE_GATEWAY_MODEL,
             JUNKET_TEST_CLIPBOARD_CAPTURE: capturePath,
             PATH: `${binDir}:${process.env.PATH ?? ""}`,
@@ -647,17 +644,13 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
         "Two blocks\n" +
         "```bash\n$ " + odd + "out\n$ echo next\nnext\n```\n" +
         "```bash\n$ " + even + "out\nr\n$ echo next\nnext\n```\n";
-      const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText(reply));
+      const gateway = await startServer(home, () => fakeGatewayFinalText(reply));
       try {
         session = await TmuxSession.create({
           stderrPath,
           env: {
             HOME: home,
-            AI_GATEWAY_API_KEY: "clipboard-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
             JUNKET_MODEL: FAKE_GATEWAY_MODEL,
             JUNKET_TEST_CLIPBOARD_CAPTURE: capturePath,
             PATH: `${binDir}:${process.env.PATH ?? ""}`,
@@ -709,7 +702,7 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
       const pendingThird = new Promise<void>((resolve) => { releaseThird = resolve; });
       const replies = ["first reply text", "newest reply text", "third reply text"];
       let request = 0;
-      const gateway = startDynamicFakeGateway(async () => {
+      const gateway = await startServer(home, async () => {
         const index = request++;
         if (index === 1) await pending;
         if (index === 2) await pendingThird;
@@ -720,11 +713,7 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
           stderrPath,
           env: {
             HOME: home,
-            AI_GATEWAY_API_KEY: "clipboard-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
             JUNKET_MODEL: FAKE_GATEWAY_MODEL,
             JUNKET_TEST_CLIPBOARD_CAPTURE: capturePath,
             PATH: `${binDir}:${process.env.PATH ?? ""}`,
@@ -793,7 +782,7 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
       const pending = new Promise<void>((resolve) => { release = resolve; });
       const replies = ["first_value", "old_value", "new_value", "later_value"];
       let request = 0;
-      const gateway = startDynamicFakeGateway(async () => {
+      const gateway = await startServer(home, async () => {
         const index = request++;
         if (index === 3) await pending;
         return fakeGatewayFinalText(`\`\`\`\nsame\n${replies[index]}\n\`\`\``);
@@ -803,11 +792,7 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
           stderrPath,
           env: {
             HOME: home,
-            AI_GATEWAY_API_KEY: "clipboard-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
             JUNKET_MODEL: FAKE_GATEWAY_MODEL,
             JUNKET_TEST_CLIPBOARD_CAPTURE: capturePath,
             PATH: `${binDir}:${process.env.PATH ?? ""}`,
@@ -875,17 +860,13 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
         "$ echo \"${msg:-\"it's\"}\" # tail \\\nit's\n$ echo \"first\nsecond\"\nfirst\nsecond\n" +
         "$ v=$(echo a\n# 1) don't stop\necho b)\nv_out\n```\n\n" +
         "    indented one\n\n    indented two\n\n\nAfter.\n";
-      const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText(reply));
+      const gateway = await startServer(home, () => fakeGatewayFinalText(reply));
       try {
         session = await TmuxSession.create({
           stderrPath,
           env: {
             HOME: home,
-            AI_GATEWAY_API_KEY: "clipboard-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
             JUNKET_MODEL: FAKE_GATEWAY_MODEL,
             JUNKET_TEST_CLIPBOARD_CAPTURE: capturePath,
             PATH: `${binDir}:${process.env.PATH ?? ""}`,
@@ -943,17 +924,13 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
         "- [ ]     ```\n          deep\n            nested\n          ```\n\n" +
         "Plain:\n\n" +
         "-   ```\n  def g():\n      return 3\n  ```\n\nAfter.\n";
-      const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText(reply));
+      const gateway = await startServer(home, () => fakeGatewayFinalText(reply));
       try {
         session = await TmuxSession.create({
           stderrPath,
           env: {
             HOME: home,
-            AI_GATEWAY_API_KEY: "clipboard-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
             JUNKET_MODEL: FAKE_GATEWAY_MODEL,
             JUNKET_TEST_CLIPBOARD_CAPTURE: capturePath,
             PATH: `${binDir}:${process.env.PATH ?? ""}`,
@@ -1010,18 +987,14 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
       chmodSync(clipboardPath, 0o755);
 
       const reply = "clipboard host sentinel\nsecond line";
-      const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText(reply));
+      const gateway = await startServer(homeDir, () => fakeGatewayFinalText(reply));
       try {
         session = await TmuxSession.create({
           cwd: workDir,
           stderrPath,
           env: {
             HOME: homeDir,
-            AI_GATEWAY_API_KEY: "clipboard-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
             JUNKET_MODEL: FAKE_GATEWAY_MODEL,
             JUNKET_TEST_CLIPBOARD_CAPTURE: capturePath,
             PATH: `${binDir}:${process.env.PATH ?? ""}`,
@@ -1108,18 +1081,14 @@ describe.skipIf(!tmuxAvailable() || CLIPBOARD_PROGRAM === null)("tui: clipboard 
 
       const reply = `${"copy stall line\n".repeat(COPY_STALL_REPLY_BYTES / 16)}${COPY_STALL_END}`;
       const replyBytes = Buffer.byteLength(reply);
-      const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText(reply));
+      const gateway = await startServer(homeDir, () => fakeGatewayFinalText(reply));
       try {
         session = await TmuxSession.create({
           cwd: workDir,
           stderrPath,
           env: {
             HOME: homeDir,
-            AI_GATEWAY_API_KEY: "copy-stall-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
             JUNKET_MODEL: FAKE_GATEWAY_MODEL,
             JUNKET_TRACE_SCOPES: "host",
             JUNKET_TRACE_LOG: tracePath,
@@ -1255,7 +1224,11 @@ function processAlive(pid: number): boolean {
   }
 }
 
-async function launchClipboardSession(workDir: string, gateway: ReturnType<typeof startDynamicFakeGateway>) {
+async function launchClipboardSession(
+  workDir: string,
+  respond: Parameters<typeof startFxDynamicGateway>[0],
+  options: NonNullable<Parameters<typeof startFxDynamicGateway>[1]> = {},
+) {
   const homeDir = join(workDir, "home");
   const binDir = join(workDir, "bin");
   const stubDir = join(workDir, "stub");
@@ -1264,16 +1237,13 @@ async function launchClipboardSession(workDir: string, gateway: ReturnType<typeo
   mkdirSync(binDir);
   mkdirSync(stubDir);
   writeClipboardStub(binDir, stubDir);
+  const gateway = await startServer(homeDir, respond, options);
   const tui = await TmuxSession.create({
     cwd: workDir,
     stderrPath,
     env: {
       HOME: homeDir,
-      AI_GATEWAY_API_KEY: "clipboard-image-fake-key",
       VERCEL_OIDC_TOKEN: undefined,
-      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-      JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
       JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       PATH: `${binDir}:${process.env.PATH ?? ""}`,
       TMPDIR: workDir,
@@ -1281,7 +1251,7 @@ async function launchClipboardSession(workDir: string, gateway: ReturnType<typeo
     width: 120,
     height: 40,
   });
-  return { tui, stubDir, stderrPath };
+  return { tui, stubDir, stderrPath, gateway };
 }
 
 // macOS reads clipboard images through osascript; elsewhere /paste and
@@ -1291,11 +1261,11 @@ describe.skipIf(!tmuxAvailable() || process.platform !== "darwin")("tui: clipboa
     "Ctrl+V reads the clipboard image while typing stays live, refuses a second read, and attaches the image",
     async () => {
       const workDir = mkdtempSync(join(tmpdir(), "fx-clipboard-image-"));
-      const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText("CLIPBOARD_IMAGE_ANSWER"), {
-        models: [{ id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use", "vision"] }],
-      });
+      const response = () => fakeGatewayFinalText("CLIPBOARD_IMAGE_ANSWER");
+      const options = { models: [{ id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use", "vision"] }] };
       try {
-        const launched = await launchClipboardSession(workDir, gateway);
+        const launched = await launchClipboardSession(workDir, response, options);
+        const gateway = launched.gateway;
         session = launched.tui;
         writeFileSync(join(launched.stubDir, "result"), "image");
         await session.waitForComposer(10_000);
@@ -1339,9 +1309,9 @@ describe.skipIf(!tmuxAvailable() || process.platform !== "darwin")("tui: clipboa
     "/quit during a clipboard read ends junket at once and stops osascript",
     async () => {
       const workDir = mkdtempSync(join(tmpdir(), "fx-clipboard-quit-"));
-      const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText("unused"));
+      const response = () => fakeGatewayFinalText("unused");
       try {
-        const launched = await launchClipboardSession(workDir, gateway);
+        const launched = await launchClipboardSession(workDir, response);
         session = launched.tui;
         await session.waitForComposer(10_000);
 
@@ -1362,14 +1332,14 @@ describe.skipIf(!tmuxAvailable() || process.platform !== "darwin")("tui: clipboa
         expect(processAlive(pid)).toBe(false);
         // Killed, not finished: the stub never logged its exit.
         expect(clipboardStubLog(launched.stubDir).some((line) => line.startsWith("exit "))).toBe(false);
-        expect(gateway.requests).toHaveLength(0);
+        expect(launched.gateway.requests).toHaveLength(0);
         expect(readFileSync(launched.stderrPath, "utf8")).toBe("");
       } finally {
         if (session) {
           await session.kill();
           session = null;
         }
-        gateway.stop();
+        launched.gateway.stop();
         rmSync(workDir, { recursive: true, force: true });
       }
     },
@@ -1385,7 +1355,7 @@ describe.skipIf(!tmuxAvailable())("tui: active session transitions", () => {
       const homeDir = mkdtempSync(join(tmpdir(), "fx-active-clear-home-"));
       const stderrPath = join(workDir, "stderr.log");
       let requestCount = 0;
-      const gateway = startDynamicFakeGateway(() => {
+      const gateway = await startServer(homeDir, () => {
         requestCount += 1;
         if (requestCount > 1) return fakeGatewayFinalText("NATIVE_FOLLOWUP_OK");
         return new Promise<Response>(() => {});
@@ -1397,11 +1367,7 @@ describe.skipIf(!tmuxAvailable())("tui: active session transitions", () => {
           stderrPath,
           env: {
             HOME: homeDir,
-            AI_GATEWAY_API_KEY: "active-clear-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
             JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           },
           width: 120,
@@ -1463,7 +1429,7 @@ describe.skipIf(SKIP)("tui: extra slash commands", () => {
         join(homeDir, ".junket", "settings.json"),
         JSON.stringify({ permission: { ask_user_question: "deny" } }),
       );
-      const gateway = startDynamicFakeGateway(() =>
+      const gateway = await startServer(homeDir, () =>
         fakeGatewayFinalText("pineapple fixture response")
       );
 
@@ -1472,11 +1438,7 @@ describe.skipIf(SKIP)("tui: extra slash commands", () => {
           cwd: workDir,
           env: {
             HOME: homeDir,
-            AI_GATEWAY_API_KEY: "clear-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
             JUNKET_MODEL: FAKE_GATEWAY_MODEL,
             JUNKET_TRACE_SCOPES: TRACE_SCOPES,
             JUNKET_TRACE_LOG: tracePath,
@@ -1677,25 +1639,21 @@ describe.skipIf(!tmuxAvailable())("tui: model command case", () => {
       const home = createIsolatedTestHome();
       const stderrPath = join(home, "stderr.log");
       const after = "prompt after the switch";
-      const gateway = startDynamicFakeGateway((body) =>
+      const gateway = await startServer(home, (body) =>
         fakeGatewayFinalText(body.includes(after) ? "switched reply" : "plain reply"),
       );
       const upper = "/MODEL anthropic/claude-opus-4.7 auto";
-      // junket names the model in the ai-language-model-id header, not in the body.
+      // Chat Completions carries the model in the request body.
       const modelsFor = (text: string) =>
         gateway.requests
           .filter((request) => request.body.includes(text))
-          .map((request) => request.headers.get("ai-language-model-id"));
+          .map((request) => (JSON.parse(request.body) as { model?: string }).model);
       try {
         session = await TmuxSession.create({
           stderrPath,
           env: {
             HOME: home,
-            AI_GATEWAY_API_KEY: "model-case-fake-key",
             VERCEL_OIDC_TOKEN: undefined,
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-            JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
             JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           },
           width: 100,
