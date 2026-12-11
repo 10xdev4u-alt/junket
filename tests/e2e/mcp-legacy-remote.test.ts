@@ -1,3 +1,4 @@
+// e2e-matrix
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   chmodSync,
@@ -16,10 +17,10 @@ import {
   startLegacyStreamableHttpFixture,
   type LegacyStreamableVersion,
 } from "./fixtures/mcp-legacy-remote";
+import { configureFakeGatewayConnection, startFxGateway } from "./fixtures/configured-connection";
 import {
   fakeGatewayFinalText,
   fakeGatewayToolCall,
-  startFakeGateway,
   TmuxSession,
   tmuxAvailable,
 } from "./tmux-helpers";
@@ -37,7 +38,7 @@ const VERSIONS: LegacyStreamableVersion[] = [
 
 let cleanupRoot: string | null = null;
 let streamable: ReturnType<typeof startLegacyStreamableHttpFixture> | null = null;
-let gateway: ReturnType<typeof startFakeGateway> | null = null;
+let gateway: ReturnType<typeof startFxGateway> | null = null;
 let tui: TmuxSession | null = null;
 
 afterEach(async () => {
@@ -95,26 +96,33 @@ function createRoot(
   return { root, home, workspace, traceLogPath: join(root, "fx-trace.log") };
 }
 
+/// Starts a fake server and gives the fixture's own profile a configured
+/// connection to it: the built-in gateway route is host-only (D-20).
+async function startServer(
+  root: ReturnType<typeof createRoot>,
+  responses: NonNullable<Parameters<typeof startFxGateway>[0]> = [],
+  options: NonNullable<Parameters<typeof startFxGateway>[1]> = {},
+) {
+  const started = startFxGateway(responses, options);
+  await configureFakeGatewayConnection(join(root.home, ".junket"), started.baseUrl, MODEL, { replace: true });
+  return started;
+}
+
 function fixtureEnv(
   root: ReturnType<typeof createRoot>,
-  activeGateway: ReturnType<typeof startFakeGateway>,
+  activeGateway: ReturnType<typeof startFxGateway>,
 ) {
   return {
     HOME: root.home,
-    AI_GATEWAY_API_KEY: "fake-mcp-legacy-key",
-    VERCEL_OIDC_TOKEN: undefined,
     JUNKET_PERMISSION_MODE: "auto",
-    JUNKET_GATEWAY_BASE_URL: activeGateway.baseUrl,
-    JUNKET_GATEWAY_CHAT_URL: activeGateway.chatUrl,
-    JUNKET_TEST_GATEWAY_CHAT_URL: activeGateway.chatUrl,
     JUNKET_MODEL: MODEL,
     JUNKET_TRACE_LOG: root.traceLogPath,
     JUNKET_TRACE_SCOPES: "mcp",
   };
 }
 
-function startToolGateway(finalText: string) {
-  return startFakeGateway([
+async function startToolGateway(root: ReturnType<typeof createRoot>, finalText: string) {
+  return startServer(root, [
     fakeGatewayToolCall("select_mcp", "toolbox", { open: TOOL_NAME }),
     fakeGatewayToolCall("call_mcp", "toolbox", { run: TOOL_NAME, arguments: { text: "hello" } }),
     fakeGatewayFinalText(finalText),
@@ -125,7 +133,7 @@ function startToolGateway(finalText: string) {
 
 async function runAsk(
   root: ReturnType<typeof createRoot>,
-  activeGateway: ReturnType<typeof startFakeGateway>,
+  activeGateway: ReturnType<typeof startFxGateway>,
   prompt: string,
   extraEnv: Record<string, string> = {},
   timeoutMs = 20_000,
@@ -145,13 +153,23 @@ async function runAsk(
 
 // The result the model got for call `callId`, as JSON text.
 function toolResultText(body: string, callId: string): string {
-  for (const message of JSON.parse(body).prompt as Array<{ content: unknown }>) {
-    if (!Array.isArray(message.content)) continue;
-    for (const part of message.content as Array<Record<string, unknown>>) {
-      if (part.type === "tool-result" && part.toolCallId === callId) return JSON.stringify(part.output);
+  const text = (value: unknown): string => {
+    if (typeof value === "string") return value;
+    if (Array.isArray(value)) return value.map(text).join("");
+    if (value && typeof value === "object") {
+      const record = value as Record<string, unknown>;
+      return [text(record.text), text(record.value), text(record.content)].join("");
     }
-  }
-  throw new Error(`Missing tool result for ${callId}`);
+    return "";
+  };
+  // A configured connection carries the result as a tool message, not as a
+  // tool-result part in a gateway prompt.
+  const messages = (JSON.parse(body) as {
+    messages: Array<{ role?: string; tool_call_id?: string; content: unknown }>;
+  }).messages;
+  const message = messages.find((entry) => entry.role === "tool" && entry.tool_call_id === callId);
+  if (!message) throw new Error(`Missing tool result for ${callId}`);
+  return text(message.content);
 }
 
 // GETs that resume a stream; the listener is a GET with no event id.
@@ -172,7 +190,7 @@ describe("version-scoped legacy MCP remote transports", () => {
         sdkDiscoveryError,
       });
       const root = createRoot(`sdk-discovery-${sdkDiscoveryError}`, "http", streamable.url);
-      gateway = startToolGateway("Stock SDK fallback complete.");
+      gateway = await startToolGateway(root, "Stock SDK fallback complete.");
 
       const result = await runAsk(root, gateway, "Use the legacy MCP tool.");
 
@@ -199,7 +217,7 @@ describe("version-scoped legacy MCP remote transports", () => {
       });
       const root = createRoot(`list-changed-${version}`, "http", streamable.url);
       const freshTool = "mcp_fixture_fresh";
-      gateway = startFakeGateway([
+      gateway = await startServer(root, [
         fakeGatewayToolCall("activate_listener", "toolbox", { search: "echo" }),
         async () => {
           await Bun.sleep(100);
@@ -251,7 +269,7 @@ describe("version-scoped legacy MCP remote transports", () => {
     test(`fresh junket ask calls Streamable HTTP ${version} with its lifecycle headers`, async () => {
       streamable = startLegacyStreamableHttpFixture(version);
       const root = createRoot(`ask-${version}`, "http", streamable.url);
-      gateway = startToolGateway(`${version} complete.`);
+      gateway = await startToolGateway(root, `${version} complete.`);
 
       const result = await runAsk(root, gateway, `Call the ${version} fixture.`);
 
@@ -296,7 +314,7 @@ describe("version-scoped legacy MCP remote transports", () => {
     test(`Streamable HTTP ${version} resumes by GET without replaying tools/call`, async () => {
       streamable = startLegacyStreamableHttpFixture(version, { mode: "resume" });
       const root = createRoot(`resume-${version}`, "http", streamable.url);
-      gateway = startToolGateway(`${version} resumed.`);
+      gateway = await startToolGateway(root, `${version} resumed.`);
 
       const result = await runAsk(root, gateway, `Resume the ${version} fixture.`);
 
@@ -328,7 +346,7 @@ describe("version-scoped legacy MCP remote transports", () => {
   test("Streamable HTTP ends a call whose answer is over junket's message limit at once, without resuming it", async () => {
     streamable = startLegacyStreamableHttpFixture("2025-06-18", { mode: "oversized_resumable" });
     const root = createRoot("oversized-answer", "http", streamable.url);
-    gateway = startToolGateway("Oversized answer handled.");
+    gateway = await startToolGateway(root, "Oversized answer handled.");
 
     const result = await runAsk(root, gateway, "Call the oversized fixture.");
 
@@ -348,7 +366,7 @@ describe("version-scoped legacy MCP remote transports", () => {
       session: false,
     });
     const root = createRoot("no-session", "http", streamable.url);
-    gateway = startToolGateway("No session complete.");
+    gateway = await startToolGateway(root, "No session complete.");
 
     const result = await runAsk(root, gateway, "Call the no-session fixture.");
 
@@ -366,7 +384,7 @@ describe("version-scoped legacy MCP remote transports", () => {
       session: false,
     });
     const root = createRoot("clerk-like-sse-no-session", "http", streamable.url);
-    gateway = startToolGateway("Clerk-like search complete.");
+    gateway = await startToolGateway(root, "Clerk-like search complete.");
 
     const result = await runAsk(
       root,
@@ -389,7 +407,7 @@ describe("version-scoped legacy MCP remote transports", () => {
       mode: "mixed_delimiters",
     });
     const root = createRoot("legacy-mixed-delimiters", "http", streamable.url, 1_000);
-    gateway = startToolGateway("Legacy mixed delimiters complete.");
+    gateway = await startToolGateway(root, "Legacy mixed delimiters complete.");
 
     const result = await runAsk(root, gateway, "Call the mixed delimiter fixture.");
 
@@ -409,7 +427,7 @@ describe("version-scoped legacy MCP remote transports", () => {
       mode: "unsafe_resume_id",
     });
     const root = createRoot("unsafe-resume-id", "http", streamable.url);
-    gateway = startToolGateway("Unsafe resumption ID rejected.");
+    gateway = await startToolGateway(root, "Unsafe resumption ID rejected.");
 
     const result = await runAsk(root, gateway, "Call the unsafe resumption fixture.");
 
@@ -428,7 +446,7 @@ describe("version-scoped legacy MCP remote transports", () => {
       mode: "poll",
     });
     const root = createRoot("poll", "http", streamable.url);
-    gateway = startToolGateway("Polling complete.");
+    gateway = await startToolGateway(root, "Polling complete.");
 
     const result = await runAsk(root, gateway, "Call the polling fixture.");
 
@@ -472,7 +490,7 @@ describe("version-scoped legacy MCP remote transports", () => {
           );
           chmodSync(openPath, 0o755);
         }
-        gateway = startFakeGateway([
+        gateway = await startServer(root, [
           fakeGatewayToolCall("select_mcp", "toolbox", { open: TOOL_NAME }),
           fakeGatewayToolCall("call_mcp", "toolbox", { run: TOOL_NAME, arguments: { text: "hello" } }),
           fakeGatewayFinalText("Legacy HTTP tools URL-required complete."),
@@ -574,7 +592,7 @@ describe("version-scoped legacy MCP remote transports", () => {
       elicitationUrl: "https://example.test/unsupported-version",
     });
     const root = createRoot("url-required-version-gate", "http", streamable.url);
-    gateway = startToolGateway("Legacy HTTP URL-required version gate complete.");
+    gateway = await startToolGateway(root, "Legacy HTTP URL-required version gate complete.");
 
     const result = await runAsk(root, gateway, "Call the version-gated legacy fixture.");
 
@@ -588,7 +606,7 @@ describe("version-scoped legacy MCP remote transports", () => {
       mode: "hold_open_call",
     });
     const root = createRoot("held-open-post", "http", streamable.url, 1_000);
-    gateway = startToolGateway("Held-open POST complete.");
+    gateway = await startToolGateway(root, "Held-open POST complete.");
 
     const result = await runAsk(root, gateway, "Call the held-open fixture.");
 
@@ -607,7 +625,7 @@ describe("version-scoped legacy MCP remote transports", () => {
   test("Streamable HTTP ends at once a call whose JSON body junket cannot read, with words that say so", async () => {
     streamable = startLegacyStreamableHttpFixture("2025-06-18", { mode: "refused_json_body" });
     const root = createRoot("refused-json", "http", streamable.url, 300_000);
-    gateway = startToolGateway("Refused JSON body complete.");
+    gateway = await startToolGateway(root, "Refused JSON body complete.");
     const started = Date.now();
 
     const result = await runAsk(root, gateway, "Call the refused-body fixture.");
@@ -639,7 +657,7 @@ describe("version-scoped legacy MCP remote transports", () => {
   test("Streamable HTTP ends at once a call whose SSE event has its id and a jsonrpc that is not 2.0, as stdio does", async () => {
     streamable = startLegacyStreamableHttpFixture("2025-06-18", { mode: "refused_sse_readable_id" });
     const root = createRoot("refused-sse-id", "http", streamable.url, 300_000);
-    gateway = startToolGateway("Refused SSE event with an id complete.");
+    gateway = await startToolGateway(root, "Refused SSE event with an id complete.");
     const started = Date.now();
 
     // The stream stays open, so only the event itself can end the call.
@@ -654,7 +672,7 @@ describe("version-scoped legacy MCP remote transports", () => {
   test("Streamable HTTP ends a call whose SSE event names no request junket can read 30 seconds later, as malformed, and cancels it", async () => {
     streamable = startLegacyStreamableHttpFixture("2025-06-18", { mode: "refused_sse_no_id" });
     const root = createRoot("refused-sse-no-id", "http", streamable.url, 300_000);
-    gateway = startToolGateway("Refused SSE event complete.");
+    gateway = await startToolGateway(root, "Refused SSE event complete.");
     const started = Date.now();
 
     // The event's bytes are not UTF-8 and its id comes after them, and the stream stays open.
@@ -685,7 +703,7 @@ describe("version-scoped legacy MCP remote transports", () => {
       `wait $slow; echo "slow exit=$?"; cat slow.out slow.err`,
     ].join("\n");
     let seen = "";
-    gateway = startFakeGateway([
+    gateway = await startServer(root, [
       // The shell tool hands control back after 30 seconds, and the calls end after 30 and 36.
       fakeGatewayToolCall("run_calls", "shell", { action: "run", command, yield_time_ms: 30_000, timeout_ms: 100_000 }),
       fakeGatewayToolCall("collect_calls", "shell", { action: "interact", session_id: "shell-1", yield_time_ms: 60_000 }),
@@ -728,7 +746,7 @@ describe("version-scoped legacy MCP remote transports", () => {
       headers: {},
       bearer_token_env: "MCP_LOST_RESTART_BEARER",
     });
-    gateway = startFakeGateway([
+    gateway = await startServer(root, [
       fakeGatewayToolCall("lost_select", "toolbox", { open: TOOL_NAME }),
       fakeGatewayToolCall("lost_call_1", "toolbox", { run: TOOL_NAME, arguments: { text: lostArgument } }),
       fakeGatewayToolCall("lost_call_2", "toolbox", { run: TOOL_NAME, arguments: { text: lostArgument } }),
@@ -808,7 +826,7 @@ describe("version-scoped legacy MCP remote transports", () => {
         bearer_token_env: "MCP_LEGACY_BEARER",
       },
     );
-    gateway = startFakeGateway([
+    gateway = await startServer(root, [
       fakeGatewayToolCall("select_mcp", "toolbox", { open: TOOL_NAME }),
       fakeGatewayToolCall("expired_call", "toolbox", { run: TOOL_NAME, arguments: { text: "expired" } }),
       fakeGatewayToolCall("recovered_call", "toolbox", { run: TOOL_NAME, arguments: { text: "recovered" } }),
@@ -875,7 +893,7 @@ describe("version-scoped legacy MCP remote transports", () => {
       invalidModernHeaderSchema: true,
     });
     const root = createRoot("legacy-schema-isolation", "http", streamable.url);
-    gateway = startToolGateway("Legacy schema isolation complete.");
+    gateway = await startToolGateway(root, "Legacy schema isolation complete.");
 
     const result = await runAsk(
       root,
@@ -902,7 +920,7 @@ describe("version-scoped legacy MCP remote transports", () => {
       5_000,
       { oauth: { resource: streamable.url } },
     );
-    gateway = startToolGateway("Legacy authentication required.");
+    gateway = await startToolGateway(root, "Legacy authentication required.");
 
     const result = await runAsk(
       root,
@@ -930,7 +948,7 @@ describe("version-scoped legacy MCP remote transports", () => {
           streamable.url,
           30_000,
         );
-        gateway = startToolGateway("Cancelled legacy HTTP complete.");
+        gateway = await startToolGateway(root, "Cancelled legacy HTTP complete.");
         tui = await TmuxSession.create({
           isolated: true,
           cwd: root.workspace,
@@ -997,7 +1015,7 @@ describe("version-scoped legacy MCP remote transports", () => {
       const version = "2025-06-18";
       streamable = startLegacyStreamableHttpFixture(version);
       const root = createRoot("remove-http", "http", streamable.url);
-      gateway = startFakeGateway([]);
+      gateway = await startServer(root, []);
       tui = await TmuxSession.create({
         isolated: true,
         cwd: root.workspace,
