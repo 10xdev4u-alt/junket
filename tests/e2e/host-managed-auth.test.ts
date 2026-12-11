@@ -1,9 +1,10 @@
+// e2e-matrix
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runFx } from "../evals/eval-helpers";
-import { fakeGatewayFinalText, TmuxSession } from "./tmux-helpers";
+import { TmuxSession } from "./tmux-helpers";
 
 const TIMEOUT = 30_000;
 
@@ -41,14 +42,6 @@ describe("host-managed authentication", () => {
           method: request.method,
           headers: new Headers(request.headers),
         });
-        if (path === "/gateway/models") {
-          return Response.json({
-            data: [{ id: "test/gateway-model", type: "language", tags: ["tool-use"] }],
-          });
-        }
-        if (path === "/gateway/responses") {
-          return fakeGatewayFinalText("GATEWAY_HOST_MANAGED_OK");
-        }
         if (path === "/codex/models") {
           return Response.json({ models: [{
             slug: "gpt-5.4-mini",
@@ -142,8 +135,6 @@ describe("host-managed authentication", () => {
       JUNKET_DISABLE_KEYCHAIN: "1",
       JUNKET_TEST_SKIP_ONBOARDING: "1",
       JUNKET_SOUND: "0",
-      JUNKET_TEST_GATEWAY_MODELS_URL: `${baseUrl}/gateway/models`,
-      JUNKET_TEST_GATEWAY_CHAT_URL: `${baseUrl}/gateway/responses`,
       JUNKET_TEST_OPENAI_CODEX_MODELS_URL: `${baseUrl}/codex/models`,
       JUNKET_TEST_OPENAI_CODEX_RESPONSES_URL: `${baseUrl}/codex/responses`,
       JUNKET_TEST_XAI_GROK_MODELS_URL: `${baseUrl}/grok/models`,
@@ -152,19 +143,30 @@ describe("host-managed authentication", () => {
     };
   }
 
-  test("runs Gateway Codex and Grok without local authentication headers", async () => {
+  test("runs Codex and Grok without local authentication headers", async () => {
     const childEnv = env();
     const status = await runFx(["status", "--json"], { cwd: workspace, env: childEnv });
     expect(status.code).toBe(0);
     expect(status.stderr).toBe("");
     expect(JSON.parse(status.stdout).auth).toBe("host managed");
 
-    for (const command of [["login"], ["login", "--api-key"], ["logout"]]) {
+    // A well-formed auth command answers from the host. Arguments are checked
+    // before the host-managed gate, so a malformed one stays a usage error,
+    // and `junket logout` needs a provider (D-25).
+    for (const command of [["login"], ["login", "codex"], ["logout", "codex"]]) {
       const result = await runFx(command, { cwd: workspace, env: childEnv });
       expect(result.code).toBe(0);
       expect(result.stderr).toBe("");
       expect(result.stdout).toBe("Authentication is managed by the host.\n");
     }
+    const apiKey = await runFx(["login", "--api-key"], { cwd: workspace, env: childEnv });
+    expect(apiKey.code).toBe(2);
+    expect(apiKey.stdout).toBe("");
+    expect(apiKey.stderr).toBe("junket login: --api-key works only with google\n");
+    const bareLogout = await runFx(["logout"], { cwd: workspace, env: childEnv });
+    expect(bareLogout.code).toBe(2);
+    expect(bareLogout.stdout).toBe("");
+    expect(bareLogout.stderr).toBe("usage: junket logout google|codex|grok [--disconnect]\n");
     // `junket setup` is removed: the host does not answer for it, and junket names its replacement.
     const setup = await runFx(["setup"], { cwd: workspace, env: childEnv });
     expect(setup.code).toBe(2);
@@ -172,8 +174,10 @@ describe("host-managed authentication", () => {
     expect(setup.stderr).toBe("junket: junket setup was removed; use junket login google --api-key\n");
     expect(existsSync(join(home, ".junket", "auth.json"))).toBe(false);
 
+    // `.gateway` is a host route with no bundle in the native set
+    // (`src/builtins/providers.zig:19-21`), and no CLI surface parses the name
+    // (D-20), so Codex and Grok are the providers a person can reach here.
     for (const [provider, marker] of [
-      ["gateway", "GATEWAY_HOST_MANAGED_OK"],
       ["codex", "CODEX_HOST_MANAGED_OK"],
       ["grok", "GROK_HOST_MANAGED_OK"],
     ] as const) {
@@ -304,7 +308,7 @@ describe("host-managed authentication", () => {
 
   test("interactive host-managed session streams through the same authority", async () => {
     const childEnv = env();
-    const selected = await runFx(["provider", "gateway"], {
+    const selected = await runFx(["provider", "codex"], {
       cwd: workspace,
       env: childEnv,
       timeoutMs: TIMEOUT,
@@ -327,8 +331,8 @@ describe("host-managed authentication", () => {
     try {
       await session.waitForComposer(TIMEOUT);
       await session.sendText("Reply once.");
-      const pane = await session.waitForText("GATEWAY_HOST_MANAGED_OK", TIMEOUT);
-      expect(pane).toContain("GATEWAY_HOST_MANAGED_OK");
+      const pane = await session.waitForText("CODEX_HOST_MANAGED_OK", TIMEOUT);
+      expect(pane).toContain("CODEX_HOST_MANAGED_OK");
     } catch (error) {
       const trace = existsSync(tracePath) ? readFileSync(tracePath, "utf8") : "<no trace>";
       throw new Error(`${String(error)}\ntrace:\n${trace}`);
