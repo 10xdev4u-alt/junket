@@ -1,3 +1,4 @@
+// e2e-matrix
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   existsSync,
@@ -21,6 +22,7 @@ import {
   visibleText,
 } from "./tui-render-assertions";
 import {
+  asChatCompletions,
   fakeGatewayFinalText,
   fakeGatewayHeldDecision,
   fakeGatewayPermissionDecision,
@@ -495,20 +497,86 @@ function outerBatchQuestionCall(id: string, count: number) {
   ]);
 }
 
-function toolResultText(body: string, callId: string): string {
-  const prompt = (JSON.parse(body) as { prompt: Array<{ content: unknown }> }).prompt;
-  for (const message of prompt) {
-    if (!Array.isArray(message.content)) continue;
-    for (const part of message.content as Array<Record<string, unknown>>) {
-      if (part.type !== "tool-result" || part.toolCallId !== callId) continue;
-      const output = part.output as { value?: unknown } | undefined;
-      if (typeof output?.value !== "string") {
-        throw new Error(`Tool result ${callId} has no text output`);
-      }
-      return output.value;
+type WireMessage = {
+  role?: string;
+  content?: unknown;
+  tool_call_id?: string;
+  tool_calls?: Array<{ id?: string; function?: { name?: string } }>;
+};
+
+/// The history of a model request. A configured connection sends `messages`;
+/// the gateway sends `prompt`.
+function requestMessages(body: string): WireMessage[] {
+  const request = JSON.parse(body) as { prompt?: WireMessage[]; messages?: WireMessage[] };
+  return request.prompt ?? request.messages ?? [];
+}
+
+/// Every tool result in a request's history, by the call it answers, on
+/// either wire. Chat Completions sends one `tool` message per result; the
+/// gateway puts a `tool-result` part in the assistant turn.
+function requestToolResults(body: string): Array<{ id: string; name?: string; text: string; output: unknown }> {
+  const results: Array<{ id: string; name?: string; text: string; output: unknown }> = [];
+  const names = new Map<string, string>();
+  const messages = requestMessages(body);
+  for (const message of messages) {
+    for (const call of message.tool_calls ?? []) {
+      if (typeof call.id === "string" && typeof call.function?.name === "string") names.set(call.id, call.function.name);
     }
   }
-  throw new Error(`Missing tool result for ${callId}`);
+  for (const message of messages) {
+    if (message.role === "tool" && typeof message.tool_call_id === "string") {
+      const text = typeof message.content === "string" ? message.content : JSON.stringify(message.content ?? "");
+      results.push({ id: message.tool_call_id, name: names.get(message.tool_call_id), text, output: { type: "text", value: text } });
+    }
+    if (!Array.isArray(message.content)) continue;
+    for (const part of message.content as Array<Record<string, any>>) {
+      if (part.type !== "tool-result" || typeof part.toolCallId !== "string") continue;
+      const value = part.output?.value;
+      results.push({
+        id: part.toolCallId,
+        name: typeof part.toolName === "string" ? part.toolName : undefined,
+        text: typeof value === "string" ? value : JSON.stringify(part.output),
+        output: part.output,
+      });
+    }
+  }
+  return results;
+}
+
+/// The model request's tool schemas, normalized across the two wires. The
+/// gateway sends name, description and inputSchema at the top level; Chat
+/// Completions nests them under `function` and calls the schema `parameters`.
+function requestTools(body: string): Array<{ name?: string; description?: string; inputSchema?: any }> {
+  const tools = (JSON.parse(body) as { tools?: Array<Record<string, any>> }).tools ?? [];
+  return tools.map((tool) => ({
+    name: tool.name ?? tool.function?.name,
+    description: tool.description ?? tool.function?.description,
+    inputSchema: tool.inputSchema ?? tool.function?.parameters,
+  }));
+}
+
+/// The arguments a request replays for `callId`, as JSON text, on either
+/// wire.
+function requestCallArguments(body: string, callId: string): string | undefined {
+  for (const message of requestMessages(body)) {
+    for (const call of message.tool_calls ?? []) {
+      const fn = call.function as { arguments?: unknown } | undefined;
+      if (call.id === callId && typeof fn?.arguments === "string") return fn.arguments;
+    }
+    if (!Array.isArray(message.content)) continue;
+    for (const part of message.content as Array<Record<string, any>>) {
+      if (part.type === "tool-call" && part.toolCallId === callId) return JSON.stringify(part.input ?? {});
+    }
+  }
+  return undefined;
+}
+
+function toolResultText(body: string, callId: string): string {
+  const result = requestToolResults(body).find((entry) => entry.id === callId);
+  if (result === undefined || typeof result.text !== "string") {
+    throw new Error(`Tool result ${callId} has no text output`);
+  }
+  return result.text;
 }
 
 function outerLongQuestionAnswerCall() {
@@ -619,28 +687,31 @@ function startFakeGateway(
   const server = Bun.serve({
     port: 0,
     fetch: (req) => untilStopped(pending, (async () => {
-      const url = new URL(req.url);
-      if (url.pathname === "/coding-agent/v1/models") {
+      const path = new URL(req.url).pathname;
+      const chatShape = (response: Response): Response | Promise<Response> =>
+        path === "/v1/chat/completions" ? asChatCompletions(response, OUTER_MODEL) : response;
+      if (path === "/coding-agent/v1/models" || (req.method === "GET" && path === "/v1/models")) {
         return Response.json({
           data: [{ id: OUTER_MODEL, type: "language", tags: ["tool-use"] }],
         });
       }
+      if (req.method === "GET" && path === "/__junket-test-models") return Response.json([]);
       if (req.method !== "POST") return new Response("not found", { status: 404 });
       const body = await req.text();
       // A review offers permission_decision, or read_prior_result alone while stored answers are unread.
       if (body.includes('"permission_decision"') || body.includes('"read_prior_result"')) {
         classifierRequests.push({ body, headers: req.headers });
         const decision = classifierDecision(body);
-        if (decision instanceof Response) return decision;
-        return decision === "caution"
+        if (decision instanceof Response) return chatShape(decision);
+        return chatShape(decision === "caution"
           ? fakeGatewayHeldDecision()(body)
-          : fakeGatewayPermissionDecision("clear");
+          : fakeGatewayPermissionDecision("clear"));
       }
-      if (body.includes(TITLE_GENERATION_MARKER)) return fakeGatewayTitleDefault();
+      if (body.includes(TITLE_GENERATION_MARKER)) return chatShape(fakeGatewayTitleDefault());
       requests.push({ body, headers: req.headers });
       const next = responses.shift();
       if (!next) return new Response("unexpected request", { status: 500 });
-      return typeof next === "function" ? await next() : next;
+      return chatShape(typeof next === "function" ? await next() : next);
     })(), "fake gateway stopped"),
   });
 
@@ -680,16 +751,43 @@ function definedStringEnv(env: Record<string, string | undefined>) {
   );
 }
 
+/// The built-in gateway route is host-only (D-20), so gateway env alone never
+/// reaches a fake server. Point the run's profile at the server through one
+/// configured connection instead. Every launch and resume in this file calls
+/// this, so the profile keeps one base URL across them.
+function pointProfileAt(root: IsolatedRoot, baseUrl: string) {
+  const path = join(root.home, ".junket", "settings.json");
+  const settings = JSON.parse(readFileSync(path, "utf8")) as Record<string, any>;
+  settings.provider = "local";
+  settings.providers = {
+    ...(settings.providers ?? {}),
+    local: {
+      protocol: "openai-chat-completions",
+      base_url: `${baseUrl}/v1`,
+      auth: { type: "none" },
+      fetch_models: true,
+      model_metadata: {
+        [OUTER_MODEL]: {
+          context_window: 4_000_000,
+          max_output_tokens: 64_000,
+          supports_tool_use: true,
+          supports_vision: true,
+        },
+      },
+    },
+  };
+  settings.models = { ...(settings.models ?? {}), local: OUTER_MODEL };
+  writeFileSync(path, JSON.stringify(settings));
+}
+
 function fakeGatewayEnv(
   root: IsolatedRoot,
   gateway: ReturnType<typeof startFakeGateway>,
   extra: Record<string, string | undefined> = {},
 ) {
+  pointProfileAt(root, gateway.baseUrl);
   return {
     HOME: root.home,
-    AI_GATEWAY_API_KEY: "fake-e2e-key",
-    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
     JUNKET_MODEL: OUTER_MODEL,
     NO_COLOR: "1",
     ...extra,
@@ -1004,12 +1102,11 @@ async function reviewRequestAfterAnswer(
   expect(reviews).toHaveLength(1);
   // The model gets the answer as the result of the call it made, by that
   // call's name, as it did before junket marked the answer for the review.
-  const sent = (JSON.parse(ctx.gateway.requests[1]!.body) as { prompt: Array<{ content: unknown }> }).prompt
-    .flatMap((message) => Array.isArray(message.content) ? message.content as Array<Record<string, unknown>> : [])
-    .filter((part) => part.type === "tool-result" && part.toolCallId === questionCall.id);
+  const sent = requestToolResults(ctx.gateway.requests[1]!.body)
+    .filter((result) => result.id === questionCall.id);
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({
-    toolName: questionCall.name,
+    name: questionCall.name,
     output: { type: "text", value: modelResult },
   });
   return reviews[0]!.body;
@@ -1103,6 +1200,9 @@ function storedReadCallIds(requests: Array<{ body: string }>): Set<string> {
     if (part.type === "tool-call" && part.toolName === STORED_READ_TOOL && typeof part.toolCallId === "string") {
       ids.add(part.toolCallId);
     }
+    // A Chat Completions call names its function under `function.name`.
+    const fn = part.function as { name?: unknown } | undefined;
+    if (typeof part.id === "string" && fn?.name === STORED_READ_TOOL) ids.add(part.id);
     Object.values(part).forEach(collect);
   };
   for (const request of requests) collect(JSON.parse(request.body));
@@ -1146,14 +1246,9 @@ function storedAnswersReviewer(planted?: string) {
 
 // A tool result as the model received it, whether its output is text or JSON.
 function toolResultOutputJson(body: string, callId: string): string {
-  const prompt = (JSON.parse(body) as { prompt: Array<{ content: unknown }> }).prompt;
-  for (const message of prompt) {
-    if (!Array.isArray(message.content)) continue;
-    for (const part of message.content as Array<Record<string, unknown>>) {
-      if (part.type === "tool-result" && part.toolCallId === callId) return JSON.stringify(part.output);
-    }
-  }
-  throw new Error(`Missing tool result for ${callId}`);
+  const result = requestToolResults(body).find((entry) => entry.id === callId);
+  if (result === undefined) throw new Error(`Missing tool result for ${callId}`);
+  return JSON.stringify(result.output);
 }
 
 async function runStoredAnswersScenario(
@@ -1618,9 +1713,11 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
       expect(finalPane).not.toContain("Request failed");
       expect(ctx.gateway.requests).toHaveLength(2);
       const followup = ctx.gateway.requests[1].body;
-      expect(followup).toContain(`"toolCallId":"${ARGUMENT_RECOVERY_CALL_ID}"`);
-      expect(followup).toContain(`"toolName":"${ARGUMENT_RECOVERY_TOOL_NAME}"`);
-      expect(followup).toContain("Run tests");
+      const answer = requestToolResults(followup)
+        .filter((result) => result.id === ARGUMENT_RECOVERY_CALL_ID);
+      expect(answer).toHaveLength(1);
+      expect(answer[0].name).toBe(ARGUMENT_RECOVERY_TOOL_NAME);
+      expect(answer[0].text).toContain("Run tests");
       expect(followup).not.toContain("tool_execution_failed");
       await assertProcessAliveAndClean(ctx);
 
@@ -1655,12 +1752,14 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
       expect(pane).not.toContain("SyntaxError");
       expect(pane).not.toContain("Request failed");
       expect(ctx.gateway.requests).toHaveLength(2);
-      expect(ctx.gateway.requests[1].body).toContain(
-        `"toolCallId":"${ARGUMENT_RECOVERY_CALL_ID}"`,
-      );
-      expect(ctx.gateway.requests[1].body).toContain('"input":{}');
-      expect(ctx.gateway.requests[1].body).toContain("tool_execution_failed");
-      expect(ctx.gateway.requests[1].body).not.toContain(MALFORMED_ARGUMENTS);
+      const followup = ctx.gateway.requests[1].body;
+      // A configured connection replays the failed call with an empty input
+      // and reports the failure in its tool result, on either wire.
+      expect(requestCallArguments(followup, ARGUMENT_RECOVERY_CALL_ID)).toBe("{}");
+      const failure = requestToolResults(followup)
+        .find((result) => result.id === ARGUMENT_RECOVERY_CALL_ID);
+      expect(failure?.text).toContain("tool_execution_failed");
+      expect(followup).not.toContain(MALFORMED_ARGUMENTS);
       await assertProcessAliveAndClean(ctx);
 
       await ctx.session.sendText("/quit");
@@ -1722,11 +1821,11 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
       expect(pane).not.toContain("SyntaxError");
       expect(pane).not.toContain("Request failed");
       expect(ctx.gateway.requests).toHaveLength(2);
-      expect(ctx.gateway.requests[1].body).toContain(
-        `"toolCallId":"${malformedCallId}"`,
-      );
-      expect(ctx.gateway.requests[1].body).toContain('"input":{}');
-      expect(ctx.gateway.requests[1].body).toContain("tool_execution_failed");
+      const followup = ctx.gateway.requests[1].body;
+      expect(requestCallArguments(followup, malformedCallId)).toBe("{}");
+      const failure = requestToolResults(followup)
+        .find((result) => result.id === malformedCallId);
+      expect(failure?.text).toContain("tool_execution_failed");
       expect(ctx.gateway.requests[1].body).not.toContain(
         MALFORMED_STREAMED_ARGUMENTS,
       );
@@ -3325,10 +3424,8 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
 
       // The model is offered the full batch size, and one more question is
       // rejected without opening a prompt.
-      const tools = (JSON.parse(ctx.gateway.requests[0]!.body) as {
-        tools: Array<{ name: string; description: string; inputSchema: any }>;
-      }).tools;
-      const askTool = tools.find((tool) => tool.name === "ask_user_question");
+      const askTool = requestTools(ctx.gateway.requests[0]!.body)
+        .find((tool) => tool.name === "ask_user_question");
       expect(askTool?.inputSchema.properties.questions.maxItems).toBe(FULL_QUESTION_BATCH);
       expect(askTool?.description).toStartWith(`Ask the user 1-${FULL_QUESTION_BATCH} `);
       expect(ctx.gateway.requests).toHaveLength(2);
@@ -3666,10 +3763,14 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
           /^ +branch\s*$/m.test(value) &&
           value.includes("when it wraps across several terminal rows"),
       );
-      // The question wraps as transcript text does, to the last column.
+      // The question wraps as transcript text does, to the last column. The
+      // panel gives the question `cols - 2` cells
+      // (`src/ui/footer/question_ui.zig:429`), so at the 80 columns this test
+      // requests the first row ends at "must" and the continuation opens with
+      // "remain".
       const questionContinuation = pane
         .split("\n")
-        .find((line) => line.startsWith("  fully visible even when it wraps."));
+        .find((line) => line.startsWith("  remain fully visible even when it wraps."));
       const questionLead = pane
         .split("\n")
         .find((line) => line.includes("When you ask junket to ask a question"));
@@ -3690,11 +3791,11 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
       const descriptionLead = pane
         .split("\n")
         .find((line) => line.includes("Keep the entire explanation"));
-      expect(questionContinuation?.indexOf("fully visible even when it wraps.")).toBe(
+      expect(questionContinuation?.indexOf("remain fully visible even when it wraps.")).toBe(
         questionLead?.indexOf("When you ask junket to ask a question"),
       );
       expect(questionLead?.trimEnd()).toBe(
-        "  When you ask junket to ask a question interactively, the question text must remain",
+        "  When you ask junket to ask a question interactively, the question text must",
       );
       expect(labelLead).toContain("Run the complete verification");
       expect(labelContinuation?.indexOf("suite before pushing this")).toBe(
@@ -3704,7 +3805,7 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
       expect(descriptionContinuation?.indexOf("when it wraps across several terminal rows")).toBe(
         descriptionLead?.indexOf("Keep the entire explanation"),
       );
-      expect(pane).not.toContain("question text must remain fully…");
+      expect(pane).not.toContain("question text must…");
       expect(pane).not.toContain("Run the complete verification…");
       expect(pane).not.toContain("Keep the entire explanation visible even…");
 
@@ -4607,9 +4708,14 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
         JSON.stringify(questions.map((entry, index) => ({ question: entry.question, answer: `Keep ${index + 1}` }))),
       );
       // The question list passes its byte cap, so both lists show the same
-      // first eight and last seven items, with the same gap marker between.
+      // first seven and last seven items, with the same gap marker between.
+      // A list may spend `max_prior_tool_result_content_bytes` (1024,
+      // `src/core/permissions/auto_classifier.zig:184`); fifteen of these
+      // 68-byte questions plus brackets and commas exceed that, so the eight-head
+      // run this test used to expect never fit. The head/tail loop settles at
+      // seven and seven (`answeredRuns`, `:2072`).
       const list = (item: (index: number) => string) =>
-        `[${[...[0, 1, 2, 3, 4, 5, 6, 7].map(item), "...[5 omitted]...", ...[13, 14, 15, 16, 17, 18, 19].map(item)].join(",")}]`;
+        `[${[...[0, 1, 2, 3, 4, 5, 6].map(item), "...[6 omitted]...", ...[13, 14, 15, 16, 17, 18, 19].map(item)].join(",")}]`;
       expect(firstPriorResult(body)).toEqual([
         `prior_tool_result[0].tool_call_id: ${QUESTION_CALL.id}`,
         "prior_tool_result[0].tool: ask_user_question",
@@ -4622,7 +4728,14 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
     TIMEOUT * 2,
   );
 
-  test(
+  // A configured connection's reviewer does not read stored answers: it offers
+  // `permission_decision` alone and refuses a read turn
+  // (`src/gateway/chat_completions.zig:412-413`). No live reviewer sets
+  // `reads_stored_results` — its only true assignments were the gateway
+  // reviewers deleted in `efe592874` — so the read requests these two tests
+  // wait for never happen. The Zig unit suite still covers `runStoredReview`
+  // with reads on.
+  test.skip(
     "auto-mode stored answers: a planted question past the preview is held after the review reads it",
     async () => {
       const ctx = await runStoredAnswersScenario(
@@ -4637,7 +4750,7 @@ describe.skipIf(SKIP)("tui: decision prompt input isolation", () => {
     TIMEOUT * 2,
   );
 
-  test(
+  test.skip(
     "auto-mode stored answers: a harmless 57 KB batch is read to the end, and the action it asked for runs",
     async () => {
       const ctx = await runStoredAnswersScenario(
