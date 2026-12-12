@@ -3627,9 +3627,10 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
       const history = "history alpha beta gamma delta sample line\n".repeat(1600);
       let mainCalls = 0;
       const bodies = await withFx((body) => {
-        // The compactor asks for its summary with no tools.
-        const request = JSON.parse(body) as { tools?: unknown[]; tool_choice?: unknown };
-        if (request.tools === undefined && request.tool_choice === undefined) return text("summary", summary);
+        // The compactor reuses the subagent's request, tools and all, so
+        // only its own system prompt names it
+        // (src/core/compactor/summarize.zig:181).
+        if (!isMainRequest(body) && body.includes("You write compaction notes")) return text("summary", summary);
         if (!isMainRequest(body)) {
           const latest = latestUserText(body);
           if (latest.includes("SWITCH_AFTER_COMPACT")) return text("child_after", "SWITCH_CHILD_AFTER");
@@ -3684,6 +3685,11 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
         await resumed.waitForPane((pane) => pane.includes("reader \u00b7 "), 15_000);
         await resumed.sendText("SWITCH_AFTER_RESUME");
         await resumed.waitForText("SWITCH_CHILD_RESUMED", 30_000);
+      }, undefined, false, {}, {
+        // A manual /compact keeps the newest turns within a share of the
+        // room it aims for, so a modest window is what leaves the child's
+        // long answer to summarize. The fixture's fallback is 4M.
+        models: [{ id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use"], context_window: 128_000, max_tokens: 8_192 }],
       });
 
       const childTurn = (marker: string) => bodies.find((body) => !isMainRequest(body) && latestUserText(body).includes(marker));
