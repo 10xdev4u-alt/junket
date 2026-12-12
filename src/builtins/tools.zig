@@ -302,7 +302,7 @@ pub const toolbox = ToolSpec{
 const toolbox_description =
     "Open, run, or search the skills, MCP servers, and tools in the toolbox list. Pass exactly one of open, run, or search.";
 const install_skill_description =
-    "Install a skill into fx's skill storage when the user asks. Pass the source as given; junket checks it.";
+    "Install a skill into junket's skill storage when the user asks. Pass the source as given; junket checks it.";
 const ask_user_question_description = std.fmt.comptimePrint(
     "Ask the user 1-{d} multiple-choice questions when a decision blocks you, such as a preference the workspace cannot answer. The user can also type an answer, so do not add an \"Other\" option.",
     .{question_answer.max_questions},
