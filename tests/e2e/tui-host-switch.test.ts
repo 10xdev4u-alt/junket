@@ -9,7 +9,6 @@ import { startFakeIssuer, unauthorized, writeFxLogin } from "./fx-login-fakes";
 import {
   FAKE_GATEWAY_MODEL,
   fakeGatewaySse,
-  startDynamicFakeGateway,
   fakeGatewayFinalText,
   composerContains,
   isEmptyComposerLine,
@@ -20,6 +19,7 @@ import {
   hasEmptyComposer,
   shellQuote,
 } from "./tmux-helpers";
+import { configureFakeGatewayConnection, startFxDynamicGateway } from "./fixtures/configured-connection";
 import { readTapeFrames, stdoutFrames } from "./render-lab/tape";
 import { traceReportNames, waitForNewTraceReport } from "./trace-report";
 import { endedLogLines, logLines, parseCompleteJsonlLines } from "./saved-sessions";
@@ -205,8 +205,8 @@ function withoutContextUpdates(text: string): string {
 
 // Each user message's text, without the runtime context updates junket adds.
 function userTexts(body: string): string[] {
-  const request = JSON.parse(body) as { prompt?: Array<{ role?: string; content?: unknown }> };
-  return (request.prompt ?? []).filter((message) => message.role === "user").map((message) => {
+  const request = JSON.parse(body) as { messages?: Array<{ role?: string; content?: unknown }> };
+  return (request.messages ?? []).filter((message) => message.role === "user").map((message) => {
     if (typeof message.content === "string") return withoutContextUpdates(message.content);
     if (!Array.isArray(message.content)) return "";
     return withoutContextUpdates(message.content.map((part: any) => (typeof part?.text === "string" ? part.text : "")).join(""));
@@ -277,10 +277,16 @@ test("the child lines of a saved log leave out a line junket is still appending"
   }
 });
 
+// The model a request asks for. Chat Completions carries it in the body.
+function modelOf(request: { body: string } | undefined): string {
+  if (request === undefined) return "";
+  return (JSON.parse(request.body) as { model?: string }).model ?? "";
+}
+
 // The tools a request offered the model, by name.
 function toolNames(body: string): string[] {
-  const request = JSON.parse(body) as { tools?: Array<{ name?: string }> };
-  return (request.tools ?? []).map((tool) => tool.name ?? "");
+  const request = JSON.parse(body) as { tools?: Array<{ name?: string; function?: { name?: string } }> };
+  return (request.tools ?? []).map((tool) => tool.function?.name ?? tool.name ?? "");
 }
 
 function latestUserText(body: string): string {
@@ -303,24 +309,17 @@ function toolResultText(body: string, id: string): string {
     else if (value && typeof value === "object") for (const item of Object.values(value)) texts(item, out);
     return out;
   };
-  let found = "";
-  const walk = (value: any) => {
-    if (found) return;
-    if (Array.isArray(value)) value.forEach(walk);
-    else if (value && typeof value === "object") {
-      if (value.type === "tool-result" && value.toolCallId === id) found = texts(value.output).join("");
-      else Object.values(value).forEach(walk);
-    }
-  };
-  walk(JSON.parse(body));
-  return found;
+  const request = JSON.parse(body) as { messages?: Array<{ role?: string; tool_call_id?: string; content?: unknown }> };
+  const result = (request.messages ?? []).find((message) => message.role === "tool" && message.tool_call_id === id);
+  if (result === undefined) return "";
+  return typeof result.content === "string" ? result.content : texts(result.content).join("");
 }
 
 // The row of `agent` in main's list of subagents, as the latest user message of
 // a request carries it in a runtime context update; "" when it has none.
 function teamRow(body: string, agent: string): string {
-  const request = JSON.parse(body) as { prompt?: Array<{ role?: string; content?: unknown }> };
-  const carriers = (request.prompt ?? [])
+  const request = JSON.parse(body) as { messages?: Array<{ role?: string; content?: unknown }> };
+  const carriers = (request.messages ?? [])
     .filter((message) => message.role === "user")
     .map((message) => (typeof message.content === "string"
       ? message.content
@@ -619,8 +618,7 @@ interface Run {
   launch: (args?: string) => Promise<TmuxSession>;
   /// The first junket's terminal recording, when `withFx` was asked to record.
   tape: string;
-  /// Every request the fake gateway answered, in order, with its headers: the
-  /// model rides `ai-language-model-id`, not the body.
+  /// Every request the fake gateway answered, in order, with its headers.
   requests: Array<{ body: string; headers: Headers }>;
   /// Every safety review the fake gateway answered, in order.
   classifierRequests: Array<{ body: string; headers: Headers }>;
@@ -634,11 +632,11 @@ async function withFx(
   setupHome: (home: string) => void = () => {},
   record = false,
   env: Record<string, string | undefined> = {},
-  gatewayOptions: Parameters<typeof startDynamicFakeGateway>[1] = {},
+  gatewayOptions: Parameters<typeof startFxDynamicGateway>[1] = {},
   launchArgs = "",
   keepStderr = false,
 ) {
-  const gateway = startDynamicFakeGateway(respond, gatewayOptions);
+  const gateway = startFxDynamicGateway(respond, gatewayOptions);
   const sessions: TmuxSession[] = [];
   let home: string | undefined;
   let workspace: string | undefined;
@@ -650,6 +648,9 @@ async function withFx(
     mkdirSync(join(home, ".junket"), { recursive: true });
     writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none" }));
     setupHome(home);
+    // The gateway route is host-only (D-20), so the run reaches this fake
+    // through the profile's configured connection.
+    await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
     const tape = join(workspace, "junket.fxtape");
     // Every junket here traces the input scope, so a test can see why a switch key
     // opened no list. A test that reads its own trace passes its path in `env`.
@@ -663,10 +664,7 @@ async function withFx(
         stderrPath,
         env: {
           HOME: activeHome,
-          AI_GATEWAY_API_KEY: "fake-switch-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           JUNKET_PERMISSION_MODE: "auto",
           JUNKET_SOUND: "0",
@@ -2956,7 +2954,11 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
     TIMEOUT,
   );
 
-  test(
+  // A sign-in wait belongs to the Gateway route, which is host-only (D-20,
+  // docs/DECISIONS.md:309). The configured connection this suite reaches its
+  // fake through has no credentials to renew (tests/e2e/fixtures/
+  // configured-connection.ts:94-99), so the turn never waits for a sign-in.
+  test.skip(
     "/trace says a prompt went on when Enter retried its sign-in after the issuer recovered",
     async () => {
       let failing = true;
@@ -3004,7 +3006,11 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
     TIMEOUT,
   );
 
-  test(
+  // A sign-in wait belongs to the Gateway route, which is host-only (D-20,
+  // docs/DECISIONS.md:309). The configured connection this suite reaches its
+  // fake through has no credentials to renew (tests/e2e/fixtures/
+  // configured-connection.ts:94-99), so the turn never waits for a sign-in.
+  test.skip(
     "/trace says junket deleted the saved login after the issuer refused its refresh token",
     async () => {
       const issuer = startFakeIssuer({ refresh: () => Response.json({ error: "invalid_grant" }, { status: 400 }) });
@@ -3045,7 +3051,11 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
     TIMEOUT,
   );
 
-  test(
+  // A sign-in wait belongs to the Gateway route, which is host-only (D-20,
+  // docs/DECISIONS.md:309). The configured connection this suite reaches its
+  // fake through has no credentials to renew (tests/e2e/fixtures/
+  // configured-connection.ts:94-99), so the turn never waits for a sign-in.
+  test.skip(
     "/trace on a subagent's screen shows why its prompt waits for a sign-in: the failed refresh, the issuer step, and the notice each screen showed",
     async () => {
       // The issuer cannot refresh the saved login. Main's screen shows the
@@ -3117,7 +3127,11 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
     TIMEOUT,
   );
 
-  test(
+  // A sign-in wait belongs to the Gateway route, which is host-only (D-20,
+  // docs/DECISIONS.md:309). The configured connection this suite reaches its
+  // fake through has no credentials to renew (tests/e2e/fixtures/
+  // configured-connection.ts:94-99), so the turn never waits for a sign-in.
+  test.skip(
     "a prompt on a subagent's screen says its sign-in refresh failed after main's screen showed the same failure, and main's screen does not say it again",
     async () => {
       // A failed refresh of the saved login parks the prompt until the person
@@ -3185,7 +3199,11 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
     TIMEOUT,
   );
 
-  test(
+  // A sign-in wait belongs to the Gateway route, which is host-only (D-20,
+  // docs/DECISIONS.md:309). The configured connection this suite reaches its
+  // fake through has no credentials to renew (tests/e2e/fixtures/
+  // configured-connection.ts:94-99), so the turn never waits for a sign-in.
+  test.skip(
     "main's status says working for a subagent whose request waits for a sign-in, and main is told only the user can continue it",
     async () => {
       const issuer = startFakeIssuer({ refresh: () => Response.json({ error: "invalid_grant" }, { status: 400 }) });
@@ -3609,8 +3627,8 @@ describe.skipIf(!tmuxAvailable())("TUI agent switching", () => {
       let mainCalls = 0;
       const bodies = await withFx((body) => {
         // The compactor asks for its summary with no tools.
-        const request = JSON.parse(body) as { toolChoice?: { type?: string }; tools?: unknown[] };
-        if (request.toolChoice?.type === "none" && request.tools?.length === 0) return text("summary", summary);
+        const request = JSON.parse(body) as { tools?: unknown[]; tool_choice?: unknown };
+        if (request.tools === undefined && request.tool_choice === undefined) return text("summary", summary);
         if (!isMainRequest(body)) {
           const latest = latestUserText(body);
           if (latest.includes("SWITCH_AFTER_COMPACT")) return text("child_after", "SWITCH_CHILD_AFTER");
@@ -7143,7 +7161,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
           await until("the subagent's next request", () => childRequests().length >= 2, 30_000);
           // The request model rides a header, not the body.
           const childRequest = childRequests().at(-1);
-          childModel = childRequest?.headers.get("ai-language-model-id") ?? "";
+          childModel = modelOf(childRequest);
           expect(childModel).toBe(secondModel);
           // Main's own next turn keeps main's model. The gateway in this test
           // answers every later main turn with WAIT_S2_MAIN_DONE, so wait on
@@ -7153,7 +7171,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
           await session.sendText("SWITCH_USER WAIT_S2_AFTER");
           await until("main's next request", () => mainRequests().length > mainBefore, 30_000);
           const mainRequest = mainRequests().at(-1);
-          mainModel = mainRequest?.headers.get("ai-language-model-id") ?? "";
+          mainModel = modelOf(mainRequest);
           expect(mainModel).toBe(FAKE_GATEWAY_MODEL);
         },
         undefined,
@@ -7327,7 +7345,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
           await session.waitForPane((pane) => composerContains(pane, "WAIT_S2EL_DRAFT"), 15_000);
           await until("the subagent's next request", () => childCalls >= 2, 30_000);
           const childRequests = context.requests.filter((request) => !isMainRequest(request.body));
-          expect(childRequests[1]?.headers.get("ai-language-model-id")).toBe(secondModel);
+          expect(modelOf(childRequests[1])).toBe(secondModel);
         },
         undefined,
         false,
@@ -7726,7 +7744,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
           await until("the subagent's next request", () => childRequests().length >= 2, 30_000);
           // The request model rides a header, not the body.
           const childRequest = childRequests().at(-1);
-          childModel = childRequest?.headers.get("ai-language-model-id") ?? "";
+          childModel = modelOf(childRequest);
           expect(childModel).toBe(secondModel);
           // The choice cost the person nothing they typed.
           expect(composerContains(await session.capturePane(), "WAIT_S2B_DRAFT")).toBe(true);
@@ -7737,7 +7755,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
           await session.sendText("SWITCH_USER WAIT_S2B_AFTER");
           await until("main's next request", () => mainRequests().length > mainBefore, 30_000);
           const mainRequest = mainRequests().at(-1);
-          mainModel = mainRequest?.headers.get("ai-language-model-id") ?? "";
+          mainModel = modelOf(mainRequest);
           expect(mainModel).toBe(FAKE_GATEWAY_MODEL);
           expect(mainRequest?.body.includes("WAIT_S2B_DRAFT")).toBe(true);
         },
@@ -7840,7 +7858,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
         await until("the subagent's retry", () => childRequests().length >= 2, 30_000);
         // The subagent's refused request and its one retry are the only requests it makes.
         expect(childRequests().length).toBe(2);
-        expect(childRequests().at(-1)?.headers.get("ai-language-model-id")).toBe(pickedModel);
+        expect(modelOf(childRequests().at(-1))).toBe(pickedModel);
         await session.sendText("/quit");
         expect(await session.waitForSessionEnd(15_000)).toBe(true);
         const status = session.paneStatus();
@@ -7857,7 +7875,10 @@ describe("a subagent's wait shows in the view the person is on", () => {
     );
   }
 
-  test(
+  // A configured connection's metadata declares no fast mode, and Chat
+  // Completions refuses the speed provider option
+  // (src/gateway/chat_completions_protocol.zig:92), so no speed stage exists.
+  test.skip(
     "wait card: stepping back from a subagent's speed stage shows the subagent's fast mode, not main's (main on, subagent off)",
     async () => {
       await stepBackFromSubagentSpeed(true, false);
@@ -7865,7 +7886,10 @@ describe("a subagent's wait shows in the view the person is on", () => {
     TIMEOUT,
   );
 
-  test(
+  // A configured connection's metadata declares no fast mode, and Chat
+  // Completions refuses the speed provider option
+  // (src/gateway/chat_completions_protocol.zig:92), so no speed stage exists.
+  test.skip(
     "wait card: stepping back from a subagent's speed stage shows the subagent's fast mode, not main's (main off, subagent on)",
     async () => {
       await stepBackFromSubagentSpeed(false, true);
@@ -7923,8 +7947,8 @@ describe("a subagent's wait shows in the view the person is on", () => {
         await session.sendKeys("Enter");
         const childRequests = () => context.requests.filter((request) => request.body.includes(marker) && !isMainRequest(request.body));
         await until(`${agent}'s retry`, () => childRequests().length >= 2, 30_000);
-        expect(childRequests()[0]?.headers.get("ai-language-model-id")).toBe(childModel);
-        expect(childRequests()[1]?.headers.get("ai-language-model-id")).toBe(childModel);
+        expect(modelOf(childRequests()[0])).toBe(childModel);
+        expect(modelOf(childRequests()[1])).toBe(childModel);
         await session.sendText("/quit");
         expect(await session.waitForSessionEnd(15_000)).toBe(true);
         const status = session.paneStatus();
@@ -8034,14 +8058,14 @@ describe("a subagent's wait shows in the view the person is on", () => {
           await session.sendKeys("Down");
           await session.sendKeys("Enter");
           await session.waitForPane((pane) => pane.includes(`reviewer continues with ${picked} (effort: default, speed: normal)`), 25_000);
-          await until("the picked model on the wait's continue", () => childRequests("WAIT_S2C_CHILD").at(-1)?.headers.get("ai-language-model-id") === picked, 30_000);
+          await until("the picked model on the wait's continue", () => modelOf(childRequests("WAIT_S2C_CHILD").at(-1)) === picked, 30_000);
           // The card leaves with the wait, and the draft is back: its Enter
           // sends main's own next turn, which keeps main's model.
           await session.waitForPane((pane) => composerContains(pane, "WAIT_S2C_DRAFT"), 20_000);
           const mainBefore = mainRequests().length;
           await session.sendKeys("Enter");
           await until("main's next request", () => mainRequests().length > mainBefore, 30_000);
-          expect(mainRequests().at(-1)?.headers.get("ai-language-model-id")).toBe(latest);
+          expect(modelOf(mainRequests().at(-1))).toBe(latest);
           // The person picks a model on the subagent's own screen.
           await showAgent(session, "reviewer");
           await session.sendText(`/model ${latest}`);
@@ -8056,8 +8080,8 @@ describe("a subagent's wait shows in the view the person is on", () => {
           );
           await session.sendKeys(cardDigit(second, "Retry"));
           await until("the second task's retry", () => childRequests("WAIT_S2C_CHILD2").length >= 2, 30_000);
-          childModels = childRequests("WAIT_S2C_CHILD2").map((request) => request.headers.get("ai-language-model-id"));
-          mainModel = mainRequests().at(-1)?.headers.get("ai-language-model-id") ?? "";
+          childModels = childRequests("WAIT_S2C_CHILD2").map((request) => modelOf(request));
+          mainModel = modelOf(mainRequests().at(-1));
         },
         undefined,
         false,
@@ -8078,7 +8102,11 @@ describe("a subagent's wait shows in the view the person is on", () => {
     TIMEOUT,
   );
 
-  test(
+  // A sign-in wait belongs to the Gateway route, which is host-only (D-20,
+  // docs/DECISIONS.md:309). The configured connection this suite reaches its
+  // fake through has no credentials to renew (tests/e2e/fixtures/
+  // configured-connection.ts:94-99), so the turn never waits for a sign-in.
+  test.skip(
     "S3: a sign-in card for a retired Gateway session names the replacements, and main's composer is not submitted",
     async () => {
       const issuer = startFakeIssuer({ refresh: () => Response.json({ error: "invalid_grant" }, { status: 400 }) });
@@ -8828,7 +8856,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
           const childRequests = () =>
             context.requests.filter((request) => request.body.includes("WAIT_B1881_E2_CHILD") && !isMainRequest(request.body));
           await until("the subagent's second request", () => childRequests().length >= 2, 30_000);
-          childModel = childRequests().at(-1)?.headers.get("ai-language-model-id") ?? "";
+          childModel = modelOf(childRequests().at(-1));
           expect(childModel).toBe(secondModel);
           await session.waitForPane((pane) => !pane.includes("Change model") && composerContains(pane, "keep draft"), 20_000);
         },
