@@ -1497,7 +1497,7 @@ test.skipIf(!tmuxAvailable())(
     await trust(fixture, "post-mark");
     const gateway = await dynamicFor(fixture, (raw) => {
       const request = JSON.parse(raw);
-      const summary = request.toolChoice?.type === "none" && request.tools?.length === 0;
+      const summary = isToolFreeRequest(request);
       return fakeGatewayFinalText(summary ? COMPACT_SUMMARY : "UNEXPECTED_TURN");
     }, { models: () => catalog });
     const { session } = await launchGateway(fixture, gateway, {}, sessionId);
@@ -1523,6 +1523,14 @@ test.skipIf(!tmuxAvailable())(
 );
 
 // The notice wraps at the pane width, so compare with its whitespace removed.
+// The compactor asks for its summary with no tools, and Chat Completions writes
+// neither `tools` nor `tool_choice` for that request
+// (src/gateway/chat_completions_protocol.zig:550-572). A turn always offers its
+// tools.
+function isToolFreeRequest(request: { tools?: unknown; tool_choice?: unknown }): boolean {
+  return request.tools === undefined && request.tool_choice === undefined;
+}
+
 const COMPACT_STOPPED = "Compaction stopped: hook pre-f changed since you trusted this folder. Run /trust or junket hook trust to review it.";
 const unwrapped = (text: string) => text.replace(/\s+/g, "");
 const COMPACT_STOPPED_FLAT = unwrapped(COMPACT_STOPPED);
@@ -1545,7 +1553,7 @@ test.skipIf(!tmuxAvailable())(
     let summaryRequests = 0;
     const gateway = await dynamicFor(fixture, (raw) => {
       const request = JSON.parse(raw);
-      const summary = request.toolChoice?.type === "none" && request.tools?.length === 0;
+      const summary = isToolFreeRequest(request);
       if (summary) summaryRequests++;
       return fakeGatewayFinalText(summary ? COMPACT_SUMMARY : "UNEXPECTED_TURN");
     }, { models: () => catalog });
@@ -1583,7 +1591,7 @@ test.skipIf(!tmuxAvailable())(
     let summaryRequests = 0;
     const gateway = await dynamicFor(fixture, (raw) => {
       const request = JSON.parse(raw);
-      const summary = request.toolChoice?.type === "none" && request.tools?.length === 0;
+      const summary = isToolFreeRequest(request);
       if (summary) summaryRequests++;
       return fakeGatewayFinalText(summary ? COMPACT_SUMMARY : "UNEXPECTED_TURN");
     }, { models: () => catalog });
@@ -1659,7 +1667,7 @@ test.skipIf(!tmuxAvailable())(
     let summaryRequests = 0;
     const gateway = await dynamicFor(fixture, (raw) => {
       const request = JSON.parse(raw);
-      const summary = request.toolChoice?.type === "none" && request.tools?.length === 0;
+      const summary = isToolFreeRequest(request);
       if (summary) summaryRequests++;
       return fakeGatewayFinalText(summary ? COMPACT_SUMMARY : "UNEXPECTED_TURN");
     }, { models: () => catalog });
@@ -1735,7 +1743,7 @@ test.skipIf(!tmuxAvailable())(
     let turnRequests = 0;
     const gateway = await dynamicFor(fixture, (raw) => {
       const request = JSON.parse(raw);
-      const summary = (request.toolChoice?.type === "none" && request.tools?.length === 0) ||
+      const summary = isToolFreeRequest(request) ||
         raw.includes("Write the compaction notes") || raw.includes("Your notes on the turns above left some out");
       if (summary) {
         summaryRequests++;
@@ -1848,7 +1856,7 @@ async function steerDuringStep1PreCompact(extraEnv: Record<string, string>): Pro
     let steerInTurnRequest = false;
     const gateway = await dynamicFor(fixture, (raw) => {
       const request = JSON.parse(raw);
-      const summary = (request.toolChoice?.type === "none" && request.tools?.length === 0) ||
+      const summary = isToolFreeRequest(request) ||
         raw.includes("Write the compaction notes") || raw.includes("Your notes on the turns above left some out");
       if (summary) return fakeGatewayFinalText(COMPACT_SUMMARY);
       if (raw.includes("STEER_FOCUS_NOW")) steerInTurnRequest = true;
@@ -1947,7 +1955,7 @@ function savedLog(home: string): { dir: string; lines: () => SavedLine[] } {
 // Whether a model request is a compaction's summary request, which the fake gateways answer with the summary.
 function isSummaryRequest(raw: string): boolean {
   const request = JSON.parse(raw);
-  return (request.toolChoice?.type === "none" && request.tools?.length === 0) ||
+  return isToolFreeRequest(request) ||
     raw.includes("Write the compaction notes") || raw.includes("Your notes on the turns above left some out");
 }
 
@@ -2246,7 +2254,7 @@ test.skipIf(!tmuxAvailable())(
     let steerInTurnRequest = false;
     const gateway = await dynamicFor(fixture, (raw) => {
       const request = JSON.parse(raw);
-      const summary = (request.toolChoice?.type === "none" && request.tools?.length === 0) ||
+      const summary = isToolFreeRequest(request) ||
         raw.includes("Write the compaction notes") || raw.includes("Your notes on the turns above left some out");
       if (summary) {
         // A compaction's first request writes the notes; a second one asks for the turns those notes left out, and is part of the same compaction.
