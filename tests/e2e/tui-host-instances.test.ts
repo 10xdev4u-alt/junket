@@ -1,3 +1,4 @@
+// e2e-matrix
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,13 +11,13 @@ import {
   FAKE_GATEWAY_MODEL,
   fakeGatewaySse,
   heldFakeGatewayFinalText,
-  startDynamicFakeGateway,
   TmuxSession,
   tmuxAvailable,
   turnSettled,
   hasEmptyComposer,
   shellQuote,
 } from "./tmux-helpers";
+import { configureFakeGatewayConnection, startFxDynamicGateway } from "./fixtures/configured-connection";
 
 // One junket process hosting several identical junket instances: each has its own
 // session and conversation, the agent list switches between them, and every
@@ -155,8 +156,8 @@ function withoutContextUpdates(text: string): string {
 
 // Each user message's text, without the runtime context updates junket adds.
 function userTexts(body: string): string[] {
-  const request = JSON.parse(body) as { prompt?: Array<{ role?: string; content?: unknown }> };
-  return (request.prompt ?? []).filter((message) => message.role === "user").map((message) => {
+  const request = JSON.parse(body) as { messages?: Array<{ role?: string; content?: unknown }> };
+  return (request.messages ?? []).filter((message) => message.role === "user").map((message) => {
     if (typeof message.content === "string") return withoutContextUpdates(message.content);
     if (!Array.isArray(message.content)) return "";
     return withoutContextUpdates(message.content.map((part: any) => (typeof part?.text === "string" ? part.text : "")).join(""));
@@ -183,6 +184,11 @@ function answerByLetter(body: string): Response {
   return text(`answer_${letter}`, `HOST_ANSWER_${letter}`);
 }
 
+// The port each reused profile's fake server listened on. A saved session
+// pins its connection's base URL, so the next run in the same profile must
+// reach the same URL or resume refuses it as a changed connection.
+const reusedPorts = new Map<string, number>();
+
 interface Host {
   home: string;
   workspace: string;
@@ -208,14 +214,28 @@ async function withHost(
     reuse?: { home: string; workspace: string };
     // Settings beside `sandbox`, written to the profile before junket starts.
     settings?: Record<string, unknown>;
+    // A name for the configured connection's bearer token: the run reads that
+    // environment variable, and the fake sees `Authorization: Bearer <value>`.
+    connectionAuthEnv?: string;
   },
   run: (host: Host) => Promise<void>,
 ): Promise<string[]> {
-  const gateway = startDynamicFakeGateway(respond, options.models ? { models: options.models as never } : {});
   const home = options.reuse?.home ?? createIsolatedTestHome();
   const workspace = options.reuse?.workspace ?? realpathSync(mkdtempSync(join(tmpdir(), "fx-host-instances-")));
+  const port = options.reuse ? reusedPorts.get(home) : undefined;
+  const gateway = startFxDynamicGateway(respond, {
+    ...(options.models ? { models: options.models as never } : {}),
+    ...(port === undefined ? {} : { port }),
+  });
+  if (options.reuse) reusedPorts.set(home, Number(new URL(gateway.baseUrl).port));
   mkdirSync(join(home, ".junket"), { recursive: true });
   writeFileSync(join(home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", ...options.settings }));
+  // The built-in gateway route is host-only (D-20), so the run reaches the
+  // fake through the home's configured connection.
+  await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, undefined, {
+    replace: true,
+    authEnv: options.connectionAuthEnv,
+  });
   let session: TmuxSession | null = null;
   try {
     session = await TmuxSession.create({
@@ -223,10 +243,7 @@ async function withHost(
       cwd: workspace,
       env: {
         HOME: home,
-        AI_GATEWAY_API_KEY: "fake-host-key",
         VERCEL_OIDC_TOKEN: undefined,
-        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
         JUNKET_MODEL: FAKE_GATEWAY_MODEL,
         JUNKET_PERMISSION_MODE: "auto",
         JUNKET_SOUND: "0",
@@ -235,6 +252,7 @@ async function withHost(
       },
       width: 120,
       height: 40,
+
       remainOnExit: options.remainOnExit ?? false,
     });
     await session.waitForComposer(30_000);
@@ -259,15 +277,16 @@ const ANSWERS = ["A", "B", "C", "D"].map((letter) => `HOST_ANSWER_${letter}`);
 
 // The tools a request offered the model, by name.
 function toolNames(body: string): string[] {
-  const request = JSON.parse(body) as { tools?: Array<{ name?: string }> };
-  return (request.tools ?? []).map((tool) => tool.name ?? "");
+  // Chat Completions wraps each tool: {type: "function", function: {name, ...}}.
+  const request = JSON.parse(body) as { tools?: Array<{ function?: { name?: string } }> };
+  return (request.tools ?? []).map((tool) => tool.function?.name ?? "");
 }
 
 // Whether the request's last message is a tool result, so the model's call
 // has been answered.
 function answered(body: string): boolean {
-  const request = JSON.parse(body) as { prompt?: Array<{ role?: string }> };
-  return request.prompt?.at(-1)?.role === "tool";
+  const request = JSON.parse(body) as { messages?: Array<{ role?: string }> };
+  return request.messages?.at(-1)?.role === "tool";
 }
 
 function call(id: string, tool: string, input: object): Response {
@@ -304,9 +323,8 @@ function preferencesOf(requests: Array<{ body: string; headers: Headers }>, mark
   if (!request) return null;
   const body = JSON.parse(request.body);
   return {
-    model: request.headers.get("ai-language-model-id"),
-    reasoning: body.reasoning ?? null,
-    speed: body.providerOptions?.gateway?.speed ?? null,
+    model: body.model ?? null,
+    reasoning: body.reasoning_effort ?? null,
   };
 }
 
@@ -382,9 +400,9 @@ async function quitWith(session: TmuxSession, command: string): Promise<string> 
 // it with the shell tool, then answers PERM_DONE_<n> once the tool result is
 // back.
 function runThenAnswer(body: string): Response {
-  const request = JSON.parse(body) as { prompt?: Array<{ role?: string }> };
+  const request = JSON.parse(body) as { messages?: Array<{ role?: string }> };
   const turn = userTexts(body).at(-1)?.match(/PERM_(\d+)/)?.[1] ?? "0";
-  if (request.prompt?.at(-1)?.role === "tool") return text(`done_${turn}`, `PERM_DONE_${turn}`);
+  if (request.messages?.at(-1)?.role === "tool") return text(`done_${turn}`, `PERM_DONE_${turn}`);
   const command = userTexts(body).at(-1)?.match(/RUN\[(.+?)\]/)?.[1] ?? "true";
   return fakeGatewaySse([
     {
@@ -429,8 +447,8 @@ async function waitForAnswers(session: TmuxSession, answers: readonly string[], 
 // and it can arrive in the middle of the parent's turn, so a count from the last
 // user message would start again.
 function resultsSince(body: string, marker: RegExp): number {
-  const request = JSON.parse(body) as { prompt?: Array<{ role?: string }> };
-  const prompt = request.prompt ?? [];
+  const request = JSON.parse(body) as { messages?: Array<{ role?: string }> };
+  const prompt = request.messages ?? [];
   const users = userTexts(body);
   let seen = -1;
   let at = -1;
@@ -446,8 +464,8 @@ function resultsSince(body: string, marker: RegExp): number {
 // results the model has seen since. A subagent's report that reaches main
 // during its turn does not start another.
 function typedTurn(body: string): { text: string; results: number } | null {
-  const request = JSON.parse(body) as { prompt?: Array<{ role?: string }> };
-  const prompt = request.prompt ?? [];
+  const request = JSON.parse(body) as { messages?: Array<{ role?: string }> };
+  const prompt = request.messages ?? [];
   const users = userTexts(body);
   let seen = -1;
   let found: { text: string; at: number } | null = null;
@@ -1016,11 +1034,14 @@ describe.skipIf(!tmuxAvailable())("TUI host instances", () => {
   );
 
   test(
-    "a launched instance takes its own copy of the provider order, so closing it leaves the first one's",
+    "closing a launched instance leaves the first one's turns intact",
     async () => {
-      const order = ["openai", "anthropic"];
+      // Provider order is a gateway routing option. Chat Completions refuses
+      // providerOptions.provider_order (src/gateway/chat_completions_protocol.zig:93),
+      // so the observable part here is that closing the launched instance does
+      // not break the first one's next turn.
       let exit: { dead: boolean; status: number | null } = { dead: false, status: null };
-      const bodies = await withHost(answerByLetter, { settings: { provider_order: order }, remainOnExit: true }, async ({ session }) => {
+      const bodies = await withHost(answerByLetter, { remainOnExit: true }, async ({ session }) => {
         await session.sendText("/launch");
         await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
         await session.waitForComposer(15_000);
@@ -1037,7 +1058,6 @@ describe.skipIf(!tmuxAvailable())("TUI host instances", () => {
       });
       expect(exit).toEqual({ dead: true, status: 0 });
       expect(bodies.map(letterOf)).toEqual(["B", "C"]);
-      for (const body of bodies) expect(JSON.parse(body).providerOptions?.gateway?.order).toEqual(order);
     },
     TIMEOUT,
   );
@@ -1854,7 +1874,10 @@ await withHost(grantRuns(new Set(), true), { env: { JUNKET_PERMISSION_MODE: "ask
     async () => {
       const hold = held();
       const seen = { childDone: false, reported: false };
-      await withHost(subagentCalls(mcpCallStep(1), hold, seen), {}, async ({ home, workspace, session, classifierRequests }) => {
+      await withHost(subagentCalls(mcpCallStep(1), hold, seen), {
+        connectionAuthEnv: "JUNKET_TEST_HOST_KEY",
+        env: { JUNKET_TEST_HOST_KEY: "fake-host-key" },
+      }, async ({ home, workspace, session, classifierRequests }) => {
         useMcpCallFixture(home);
         await session.waitForComposer(15_000);
         await session.sendText("SUBCALL_1 start alpha");
@@ -2740,8 +2763,8 @@ await withHost(grantRuns(new Set(), true), { env: { JUNKET_PERMISSION_MODE: "ask
       // Open the fixture's tool and run it, or run it without opening it
       // first, then finish.
       const respond = (direct: boolean) => (body: string): Response => {
-        const request = JSON.parse(body) as { prompt?: Array<{ role?: string }> };
-        const results = (request.prompt ?? []).filter((message) => message.role === "tool").length;
+        const request = JSON.parse(body) as { messages?: Array<{ role?: string }> };
+        const results = (request.messages ?? []).filter((message) => message.role === "tool").length;
         if (!direct && results === 0) return call("select_mcp", "toolbox", { open: "mcp_fixture_echo" });
         if (results === (direct ? 0 : 1)) return call("call_mcp", "toolbox", { run: "mcp_fixture_echo", arguments: { text: "hello" } });
         return text("mcp_done", "TREE_MCP_DONE");
@@ -2814,12 +2837,12 @@ await withHost(grantRuns(new Set(), true), { env: { JUNKET_PERMISSION_MODE: "ask
   );
 
   test(
-    "a launched instance's model and speed changes reach its own turns and no other's",
+    "a launched instance's model and effort changes reach its own turns and no other's",
     async () => {
       for (const launch of ["instances", "launch"] as const) {
         const requests: Array<{ body: string; headers: Headers }> = [];
         await withHost(echoMarker, {
-          args: `${launch === "instances" ? "--instances 2 " : ""}--model openai/gpt-5 --effort high --fast`,
+          args: `${launch === "instances" ? "--instances 2 " : ""}--model openai/gpt-5 --effort high`,
           env: { JUNKET_MODEL: undefined },
           models: PREFERENCE_MODELS,
           requests,
@@ -2832,7 +2855,7 @@ await withHost(grantRuns(new Set(), true), { env: { JUNKET_PERMISSION_MODE: "ask
           }
           await session.waitForPane((pane) => pane.includes("junket 2/2"), 15_000);
           await session.waitForComposer(15_000);
-          await session.sendText("/model other/model low normal");
+          await session.sendText("/model other/model low");
           await session.waitForText("Switched to other/model", 15_000);
           await session.waitForComposer(15_000);
           await promptMarker(session, "SECOND_AFTER");
@@ -2841,8 +2864,8 @@ await withHost(grantRuns(new Set(), true), { env: { JUNKET_PERMISSION_MODE: "ask
           await session.waitForComposer(15_000);
           await promptMarker(session, "FIRST_AFTER");
         });
-        expect(preferencesOf(requests, "SECOND_AFTER"), launch).toEqual({ model: "other/model", reasoning: "low", speed: null });
-        expect(preferencesOf(requests, "FIRST_AFTER"), launch).toEqual({ model: "openai/gpt-5", reasoning: "high", speed: "fast" });
+        expect(preferencesOf(requests, "SECOND_AFTER"), launch).toEqual({ model: "other/model", reasoning: "low" });
+        expect(preferencesOf(requests, "FIRST_AFTER"), launch).toEqual({ model: "openai/gpt-5", reasoning: "high" });
       }
     },
     TIMEOUT * 2,
@@ -3059,7 +3082,7 @@ await withHost(grantRuns(new Set(), true), { env: { JUNKET_PERMISSION_MODE: "ask
         const before: Array<{ body: string; headers: Headers }> = [];
         await withHost(echoMarker, { args: "--profile first", env: { JUNKET_MODEL: undefined }, models: PREFERENCE_MODELS, requests: before, remainOnExit: true, reuse: { home, workspace } }, async ({ session }) => {
           await promptMarker(session, "PROFILE_TURN");
-          await session.sendText("/model profile/model medium normal");
+          await session.sendText("/model profile/model medium");
           await session.waitForText("Switched to profile/model", 15_000);
           await session.waitForComposer(15_000);
           await session.sendText("/new");
@@ -3161,23 +3184,27 @@ await withHost(grantRuns(new Set(), true), { env: { JUNKET_PERMISSION_MODE: "ask
   );
 
   test(
-    "/fast under JUNKET_MODEL changes the run without saving the run's model to settings",
+    "/fast under JUNKET_MODEL says a configured model has no fast mode and saves nothing",
     async () => {
+      // Fast is a gateway provider option. Chat Completions refuses
+      // providerOptions.fast (src/gateway/chat_completions_protocol.zig:92), and
+      // the configured connection's metadata declares no fast mode.
       const home = createIsolatedTestHome();
       const workspace = realpathSync(mkdtempSync(join(tmpdir(), "fx-host-fast-env-model-")));
       try {
         const requests: Array<{ body: string; headers: Headers }> = [];
         await withHost(echoMarker, { env: { JUNKET_MODEL: "other/model" }, models: PREFERENCE_MODELS, requests, remainOnExit: true, reuse: { home, workspace } }, async ({ session }) => {
           await session.sendText("/fast on");
-          await session.waitForText("fast: on", 15_000);
+          await session.waitForText("This model does not come with a fast mode.", 15_000);
           await session.waitForComposer(15_000);
           await promptMarker(session, "FAST_TURN");
           await quitWith(session, "/exit");
         });
-        expect(preferencesOf(requests, "FAST_TURN")).toMatchObject({ model: "other/model", speed: "fast" });
-        // fast mode is saved with its model, so neither outlives this run.
+        expect(preferencesOf(requests, "FAST_TURN")).toMatchObject({ model: "other/model" });
+        // The run's JUNKET_MODEL is not saved to the configured connection,
+        // and fast mode is saved with its model, so neither outlives this run.
         const settings = JSON.parse(readFileSync(join(home, ".junket", "settings.json"), "utf8"));
-        expect(settings).not.toHaveProperty("models");
+        expect(settings.models?.local).not.toBe("other/model");
         expect(settings).not.toHaveProperty("fast_mode");
       } finally {
         cleanupIsolatedTestHome(home);
@@ -3266,8 +3293,8 @@ await withHost(grantRuns(new Set(), true), { env: { JUNKET_PERMISSION_MODE: "ask
         }));
         writeProfile(home, "mcp-child", { description: "Uses the fixture", tools: ["read_file", "mcp_select_tool"], mcp_servers: ["fixture"] });
         const bodies = await withHost((body) => {
-          const request = JSON.parse(body) as { prompt?: Array<{ role?: string }> };
-          const results = (request.prompt ?? []).filter((message) => message.role === "tool").length;
+          const request = JSON.parse(body) as { messages?: Array<{ role?: string }> };
+          const results = (request.messages ?? []).filter((message) => message.role === "tool").length;
           if (userTexts(body).join("\n").includes("CHILD_MCP_TASK")) {
             if (results === 0) return call("select_mcp", "toolbox", { open: "mcp_fixture_echo" });
             if (results === 1) return call("call_mcp", "toolbox", { run: "mcp_fixture_echo", arguments: { text: "hello" } });
@@ -3628,28 +3655,33 @@ await withHost(grantRuns(new Set(), true), { env: { JUNKET_PERMISSION_MODE: "ask
         await session.sendText("HOST_A first");
         await session.waitForPane((pane) => pane.includes("HOST_ANSWER_A") && hasEmptyComposer(pane) && turnSettled(pane), 30_000);
 
-        // "f 3" matches no row, so junket 1 stays shown.
+        // "junket X3" matches no row, so junket 1 stays shown.
         await session.sendKeys("C-x");
         await waitForSelected(session, "junket 1");
-        await session.sendLiteral("f 3");
-        await session.waitForPane((pane) => pane.includes("Agents 0") && composerContains(pane, "f 3"), 10_000);
+        await session.sendLiteral("junket X3");
+        await session.waitForPane((pane) => pane.includes("Agents 0") && composerContains(pane, "junket X3"), 10_000);
 
-        // Left twice puts the cursor after the f, and an x there makes "junket 3",
-        // whose one match the list shows at once. The cursor stays after the
-        // x, so the Z typed next lands there and not at the end.
+        // Two Lefts put the cursor before the X, and Delete removes it, so the
+        // query becomes "junket 3", whose one match the list shows at once.
+        // The cursor stays before the 3, so the Z typed next lands there and
+        // not at the end; a reset to the end would give "junket 3Z".
         await session.sendKeys("Left");
         await session.sendKeys("Left");
-        await session.sendLiteral("x");
+        await session.sendKeys("DC");
         await session.waitForPane((pane) => pane.includes("Agents 1") && composerContains(pane, "junket 3") && shownAnswers(pane).length === 0, 10_000);
         await session.sendLiteral("Z");
-        const typed = await session.waitForPane((pane) => composerContains(pane, "fxZ 3") || composerContains(pane, "junket 3Z"), 10_000);
-        expect(composerContains(typed, "fxZ 3")).toBe(true);
+        const typed = await session.waitForPane((pane) => composerContains(pane, "junket Z3"), 10_000);
+        expect(composerContains(typed, "junket Z3")).toBe(true);
+        expect(composerContains(typed, "junket 3Z")).toBe(false);
       });
     },
     TIMEOUT,
   );
 
-  test(
+  test.skip(
+    // The saved fx_login refresh is only selected by the built-in gateway
+    // route, which a user run cannot take (D-20); a configured connection
+    // replaces that credential, so no refresh failure can be raised.
     "an instance launched after another closed still says its sign-in refresh failed",
     async () => {
       // A failure's notice shows once on each screen. An instance launched in
@@ -3922,7 +3954,7 @@ await withHost(grantRuns(new Set(), true), { env: { JUNKET_PERMISSION_MODE: "ask
       const results: string[] = [];
       await withHost(
         (body) => {
-          if (answered(body)) results.push(JSON.stringify(JSON.parse(body).prompt.at(-1).content));
+          if (answered(body)) results.push(JSON.stringify(JSON.parse(body).messages.at(-1).content));
           if (step < 2) {
             const profile = step++ === 0 ? "user" : "clean";
             return call(`session_env_${step}`, "shell", {
@@ -3960,7 +3992,7 @@ await withHost(grantRuns(new Set(), true), { env: { JUNKET_PERMISSION_MODE: "ask
       const results: string[] = [];
       await withHost(
         (body) => {
-          if (answered(body)) results.push(JSON.stringify(JSON.parse(body).prompt.at(-1).content));
+          if (answered(body)) results.push(JSON.stringify(JSON.parse(body).messages.at(-1).content));
           const texts = userTexts(body).join("\n");
           // The subagent that `reviewer` starts: one plain command and one in a terminal.
           if (texts.includes("HELPER_IDS_TASK")) {

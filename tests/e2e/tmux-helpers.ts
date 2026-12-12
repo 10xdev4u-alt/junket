@@ -637,6 +637,10 @@ export type FakeGatewayOptions = {
   // queued responses stay gateway-shaped, so a test can reuse them; the server
   // rewrites each stream into chat.completion.chunk frames.
   chatCompletions?: boolean;
+  // Bind this port instead of an ephemeral one. A saved session pins its
+  // connection's base URL, so a test that starts junket twice against one
+  // profile keeps the port and the saved connection stays valid.
+  port?: number;
 };
 
 // Session title generation calls carry this instruction regardless of the
@@ -892,7 +896,7 @@ function serveFakeGateway(
     return chatShape(await nextCompletion(body));
   };
   const server = Bun.serve({
-    port: 0,
+    port: options.port ?? 0,
     idleTimeout: 0,
     fetch: (req) => untilStopped(pending, handle(req), "fake gateway stopped"),
   });
