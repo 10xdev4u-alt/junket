@@ -1,3 +1,4 @@
+// e2e-matrix
 import { describe, expect, test } from "bun:test";
 import { processAlive } from "./process-alive";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
