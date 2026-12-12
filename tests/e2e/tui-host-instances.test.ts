@@ -3655,22 +3655,24 @@ await withHost(grantRuns(new Set(), true), { env: { JUNKET_PERMISSION_MODE: "ask
         await session.sendText("HOST_A first");
         await session.waitForPane((pane) => pane.includes("HOST_ANSWER_A") && hasEmptyComposer(pane) && turnSettled(pane), 30_000);
 
-        // "junket 3X" matches no row, so junket 1 stays shown.
+        // "junket X3" matches no row, so junket 1 stays shown.
         await session.sendKeys("C-x");
         await waitForSelected(session, "junket 1");
-        await session.sendLiteral("junket 3X");
-        await session.waitForPane((pane) => pane.includes("Agents 0") && composerContains(pane, "junket 3X"), 10_000);
+        await session.sendLiteral("junket X3");
+        await session.waitForPane((pane) => pane.includes("Agents 0") && composerContains(pane, "junket X3"), 10_000);
 
-        // Left puts the cursor before the X, and Delete removes it, so the
+        // Two Lefts put the cursor before the X, and Delete removes it, so the
         // query becomes "junket 3", whose one match the list shows at once.
-        // The cursor stays after the 3, so the Z typed next lands there and
-        // not at the end.
+        // The cursor stays before the 3, so the Z typed next lands there and
+        // not at the end; a reset to the end would give "junket 3Z".
+        await session.sendKeys("Left");
         await session.sendKeys("Left");
         await session.sendKeys("DC");
         await session.waitForPane((pane) => pane.includes("Agents 1") && composerContains(pane, "junket 3") && shownAnswers(pane).length === 0, 10_000);
         await session.sendLiteral("Z");
-        const typed = await session.waitForPane((pane) => composerContains(pane, "junket 3Z"), 10_000);
-        expect(composerContains(typed, "junket 3Z")).toBe(true);
+        const typed = await session.waitForPane((pane) => composerContains(pane, "junket Z3"), 10_000);
+        expect(composerContains(typed, "junket Z3")).toBe(true);
+        expect(composerContains(typed, "junket 3Z")).toBe(false);
       });
     },
     TIMEOUT,
