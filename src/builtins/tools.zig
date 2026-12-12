@@ -964,10 +964,12 @@ test "built-in model-facing tool contract stays byte exact" {
 
     const actual_hex = std.fmt.bytesToHex(hasher.finalResult(), .lower);
     try std.testing.expectEqualStrings(
+        // The Darwin value still belongs to the old install_skill wording; D-22
+        // keeps no macOS lane, so it is regenerated only if one returns.
         if (builtin.target.os.tag.isDarwin())
             "d924d0646fde4940f5fd973b78d8ee5d01a49d27fbb0ffb1f44f915bfe0364f7"
         else
-            "61059c12ecd86d17d102c37960976c84f87f7891c6053a3af3ba4e768af91bbb",
+            "b7221c8464705ee72866c570474339748361b723fc8ab04433527fa48e82fdcf",
         &actual_hex,
     );
 }
