@@ -6999,11 +6999,16 @@ describe.skipIf(!tmuxAvailable())("TUI subagent approvals go to main", () => {
           if (allowed) return;
           if (Array.isArray(value)) value.forEach(walk);
           else if (value && typeof value === "object") {
+            // A gateway prompt nests a result as {type:"tool-result"} with a
+            // toolCallId; Chat Completions uses a tool message with
+            // tool_call_id and the text in content. The same test runs on
+            // either wire.
+            const callId = value.type === "tool-result" ? value.toolCallId : value.role === "tool" ? value.tool_call_id : undefined;
+            const output = value.type === "tool-result" ? value.output : value.content;
             if (
-              value.type === "tool-result" &&
-              typeof value.toolCallId === "string" &&
-              value.toolCallId.startsWith(`main_e5_approve_${agent}`) &&
-              JSON.stringify(value.output).includes("Allowed")
+              typeof callId === "string" &&
+              callId.startsWith(`main_e5_approve_${agent}`) &&
+              JSON.stringify(output).includes("Allowed")
             ) allowed = true;
             else Object.values(value).forEach(walk);
           }
