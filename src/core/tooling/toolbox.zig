@@ -679,7 +679,7 @@ test "the menu lists each kind under its own title with one short line" {
         .{ .kind = .skill, .name = "demo-review", .description = "Review one pull request and report problems with file:line cites. Then stop." },
         .{ .kind = .mcp_server, .name = "fixture", .tool_count = 1 },
         .{ .kind = .mcp_server, .name = "linear", .tool_count = 24, .description = "Issues and projects." },
-        .{ .kind = .tool, .name = "install_skill", .description = "Install a skill into fx's skill storage when the user asks." },
+        .{ .kind = .tool, .name = "install_skill", .description = "Install a skill into junket's skill storage when the user asks." },
     }, .{});
     defer alloc.free(menu);
     try std.testing.expect(std.mem.startsWith(u8, menu, intro ++ mcp_call_hint));
@@ -691,7 +691,7 @@ test "the menu lists each kind under its own title with one short line" {
             "- fixture (1 tool)\n" ++
             "- linear (24 tools): Issues and projects.\n" ++
             "Tools\n" ++
-            "- install_skill: Install a skill into fx's skill storage when the user asks.\n" ++
+            "- install_skill: Install a skill into junket's skill storage when the user asks.\n" ++
             "</toolbox>\n",
         menu[intro.len + mcp_call_hint.len ..],
     );
