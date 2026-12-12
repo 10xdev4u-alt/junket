@@ -20,7 +20,7 @@ export async function configureFakeGatewayConnection(
   profile: string,
   baseUrl: string,
   model: string | undefined,
-  options: { replace?: boolean } = {},
+  options: { replace?: boolean; authEnv?: string } = {},
 ): Promise<void> {
   mkdirSync(profile, { recursive: true, mode: 0o700 });
   const path = join(profile, "settings.json");
@@ -35,7 +35,10 @@ export async function configureFakeGatewayConnection(
   // A profile the test wrote keeps its own providers, unless the test says the
   // connection is its own and the server changed under it.
   const existing = settings.providers?.local as Record<string, any> | undefined;
-  const shimOwned = existing?.protocol === "openai-chat-completions" && existing?.auth?.type === "none";
+  const shimOwned =
+    existing?.protocol === "openai-chat-completions" &&
+    (existing?.auth?.type === "none" ||
+      (options.authEnv !== undefined && existing?.auth?.type === "bearer" && existing?.auth?.env === options.authEnv));
   if (settings.providers && !(options.replace && shimOwned)) return;
 
   const effort = (name: string) => ({ reasoning_effort: name });
@@ -87,7 +90,7 @@ export async function configureFakeGatewayConnection(
     local: {
       protocol: "openai-chat-completions",
       base_url: `${baseUrl}/v1`,
-      auth: { type: "none" },
+      auth: options.authEnv ? { type: "bearer", env: options.authEnv } : { type: "none" },
       fetch_models: true,
       model_metadata: metadata,
     },
