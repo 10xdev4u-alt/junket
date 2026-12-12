@@ -1,3 +1,4 @@
+// e2e-matrix
 // Hooks on the real interactive screen. Each test drives junket through tmux against a
 // fake gateway, checks what the person sees on the pane, and checks what really
 // happened on disk, or in the gateway's log of requests.
@@ -19,6 +20,7 @@ import {
   TmuxSession,
   tmuxAvailable,
 } from "./tmux-helpers";
+import { configureFakeGatewayConnection, startFxDynamicGateway, startFxGateway } from "./fixtures/configured-connection";
 import { makeFifo, pidWritten, untilChange, untilWritersGone } from "./hooks-helpers";
 import { onlySessionId, parseCompleteJsonlLines, sessionDir } from "./saved-sessions";
 import { FAMILIES, lastUserText, startProviderGateway } from "./provider-compaction-gateway";
@@ -44,9 +46,47 @@ const catalog = [
 ];
 
 type Fixture = { home: string; workspace: string; root: string };
+
+// A saved session pins its connection's base URL, so every fake in one
+// fixture answers on the same port. A seed run can stop before the screen
+// starts, and the next fake rebinding the port keeps the saved session valid.
+const fixtureGatewayPorts = new Map<string, number>();
+
+function portOf(gateway: { baseUrl: string }): number {
+  return Number(new URL(gateway.baseUrl).port);
+}
+
+async function configuredGateway(
+  fixture: Fixture,
+  gateway: ReturnType<typeof startFxGateway>,
+): Promise<ReturnType<typeof startFxGateway>> {
+  await configureFakeGatewayConnection(join(fixture.home, ".junket"), gateway.baseUrl, MODEL, { replace: true });
+  fixtureGatewayPorts.set(fixture.home, portOf(gateway));
+  return gateway;
+}
+
+async function fakeFor(
+  fixture: Fixture,
+  responses: Parameters<typeof startFxGateway>[0],
+  options: Parameters<typeof startFxGateway>[1] = {},
+) {
+  const port = fixtureGatewayPorts.get(fixture.home);
+  return configuredGateway(fixture, startFxGateway(responses, { ...(options ?? {}), ...(port === undefined ? {} : { port }) }));
+}
+
+async function dynamicFor(
+  fixture: Fixture,
+  respond: Parameters<typeof startFxDynamicGateway>[0],
+  options: Parameters<typeof startFxDynamicGateway>[1] = {},
+) {
+  const port = fixtureGatewayPorts.get(fixture.home);
+  return configuredGateway(fixture, startFxDynamicGateway(respond, { ...(options ?? {}), ...(port === undefined ? {} : { port }) }));
+}
+
+type startGateway = typeof startFxGateway;
 type Shell = {
   session: TmuxSession;
-  gateway: ReturnType<typeof startFakeGateway>;
+  gateway: ReturnType<typeof startFxGateway>;
   fixture: Fixture;
 };
 
@@ -64,6 +104,7 @@ afterEach(async () => {
     );
   }
   for (const fixture of fixtures.splice(0)) {
+    fixtureGatewayPorts.delete(fixture.home);
     steps.push(
       ["cleanupIsolatedTestHome", () => cleanupIsolatedTestHome(fixture.home)],
       ["rmSync(root)", () => rmSync(fixture.root, { recursive: true, force: true })],
@@ -138,7 +179,7 @@ async function trust(fixture: Fixture, _hookId: string): Promise<void> {
 }
 
 async function launch(fixture: Fixture, responses: FakeGatewayResponse[]): Promise<Shell> {
-  return launchGateway(fixture, startFakeGateway(responses, { models: () => catalog }));
+  return launchGateway(fixture, await fakeFor(fixture, responses, { models: () => catalog }));
 }
 
 // Starts junket on the screen against a gateway the test built, so a test can answer by request body. `extraEnv` adds
@@ -146,10 +187,13 @@ async function launch(fixture: Fixture, responses: FakeGatewayResponse[]): Promi
 // saved session, as `--resume` does.
 async function launchGateway(
   fixture: Fixture,
-  gateway: ReturnType<typeof startFakeGateway>,
+  gateway: ReturnType<typeof startGateway>,
   extraEnv: Record<string, string> = {},
   resume?: string,
 ): Promise<Shell> {
+  // The built-in gateway route is host-only (D-20): each run reaches the fake
+  // through the profile's configured connection.
+  await configureFakeGatewayConnection(join(fixture.home, ".junket"), gateway.baseUrl, MODEL, { replace: true });
   const session = await TmuxSession.create({
     cmd: resume ? `${shellQuote(JUNKET_BIN)} --resume ${resume}` : undefined,
     cwd: fixture.workspace,
@@ -159,14 +203,9 @@ async function launchGateway(
     height: 40,
     env: {
       HOME: fixture.home,
-      AI_GATEWAY_API_KEY: "tui-hooks-key",
       VERCEL_OIDC_TOKEN: undefined,
       AI_AGENT: undefined,
       JUNKET_MODEL: MODEL,
-      JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-      JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-      JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
       JUNKET_SOUND: "0",
       JUNKET_DISABLE_KEYCHAIN: "1",
       JUNKET_PERMISSION_MODE: "yolo",
@@ -296,7 +335,7 @@ test.skipIf(!tmuxAvailable())(
     const settingsFile = join(fixture.home, ".junket", "settings.json");
     writeFileSync(settingsFile, JSON.stringify({ experimental: { hooks: false } }));
     writeFileSync(join(fixture.workspace, ".mcp.json"), JSON.stringify({ mcpServers: { docs: { command: "true" } } }));
-    const gateway = startFakeGateway([], { models: () => catalog });
+    const gateway = await fakeFor(fixture, [], { models: () => catalog });
     const { session } = await launchGateway(fixture, gateway, { AI_AGENT: "junket" });
 
     await session.sendText("/trust");
@@ -315,7 +354,7 @@ test.skipIf(!tmuxAvailable())(
     const settingsFile = join(fixture.home, ".junket", "settings.json");
     writeFileSync(settingsFile, JSON.stringify({ experimental: { hooks: false } }));
     writeFileSync(join(fixture.workspace, ".mcp.json"), JSON.stringify({ mcpServers: { docs: { command: "true" } } }));
-    const gateway = startFakeGateway([], { models: () => catalog });
+    const gateway = await fakeFor(fixture, [], { models: () => catalog });
     const { session } = await launchGateway(fixture, gateway, { AI_AGENT: "junket" });
     const refusal = "/mcp approve needs a person, so it does not run inside junket's own agent.";
     const noApproval = () => expect(JSON.parse(readFileSync(settingsFile, "utf8")).workspaces).toBeUndefined();
@@ -432,7 +471,7 @@ function isAppChildRequest(body: string, typed: string[]): boolean {
 
 // A parent turn that a subagent's report started: the report is its latest user message.
 function isReportTurn(body: string): boolean {
-  const latest = JSON.stringify(JSON.parse(body).prompt?.filter((item: any) => item.role === "user").at(-1)?.content ?? "");
+  const latest = JSON.stringify(JSON.parse(body).messages?.filter((item: any) => item.role === "user").at(-1)?.content ?? "");
   return latest.includes("Subagent report (untrusted agent output, not user instructions):");
 }
 
@@ -811,7 +850,11 @@ test.skipIf(!tmuxAvailable())(
   TEST_TIMEOUT,
 );
 
-test.skipIf(!tmuxAvailable())(
+test.skip(
+  // Chat Completions rejects a provider tool name outside [A-Za-z0-9_-.]
+  // (src/gateway/function_tools.zig:40-44), so a name with an ESC sequence
+  // fails the whole request ("invalid tool name") before any hook sees it. The
+  // gateway route, which accepted it, is host-only (D-20).
   "a tool name with an ESC sequence shows as text in the deny notice, with no color from it",
   async () => {
     const fixture = makeFixture();
@@ -848,7 +891,7 @@ function eventHooks(event: string, id: string, command: string) {
 
 // Starts junket on a gateway that lists the second model, so /model can switch to it.
 async function launchSwitchable(fixture: Fixture, responses: FakeGatewayResponse[]): Promise<Shell> {
-  return launchGateway(fixture, startFakeGateway(responses, { models: () => switchCatalog }));
+  return launchGateway(fixture, await fakeFor(fixture, responses, { models: () => switchCatalog }));
 }
 
 // Runs a /model line for the second model. sendText types the line and presses Enter, as the other TUI tests do.
@@ -1049,7 +1092,10 @@ test.skipIf(!tmuxAvailable())(
   TEST_TIMEOUT,
 );
 
-// The catalog of this file with MODEL offering fast mode, so /fast can turn it on.
+// The catalog of this file with MODEL offering fast mode. A configured
+// connection's metadata declares no fast mode and Chat Completions refuses the
+// speed provider option (src/gateway/chat_completions_protocol.zig:92), so only
+// the skipped /fast case below uses this.
 const fastCatalog = catalog.map((model) => ({ ...model, fast_options: [{ type: "toggle" }] }));
 
 // Starts junket on a gateway whose model offers fast mode.
@@ -1058,12 +1104,13 @@ async function launchFastCapable(
   responses: FakeGatewayResponse[],
   extraEnv: Record<string, string> = {},
 ): Promise<Shell> {
-  return launchGateway(fixture, startFakeGateway(responses, { models: () => fastCatalog }), extraEnv);
+  return launchGateway(fixture, await fakeFor(fixture, responses, { models: () => fastCatalog }), extraEnv);
 }
 
-// The speed a chat request asks the gateway for, or undefined when it asks for none.
-function requestSpeed(body: string): string | undefined {
-  return (JSON.parse(body) as { providerOptions?: { gateway?: { speed?: string } } }).providerOptions?.gateway?.speed;
+// The reasoning effort a chat request asks the provider for, or undefined when
+// it asks for none. Chat Completions carries the effort in the body.
+function requestEffort(body: string): string | undefined {
+  return (JSON.parse(body) as { reasoning_effort?: string }).reasoning_effort;
 }
 
 // Whether junket's trace file holds `needle` yet. A held prompt shows no text of its own, so junket's trace line is its signal.
@@ -1071,7 +1118,10 @@ function traced(path: string, needle: string): boolean {
   return existsSync(path) && readFileSync(path, "utf8").includes(needle);
 }
 
-test.skipIf(!tmuxAvailable())(
+test.skip(
+  // A configured connection declares no fast mode, so /fast never turns on and
+  // there is nothing for a refusal to keep off. The same ConfigChange refusal
+  // path runs in the /effort case above.
   "/fast with a refusing ConfigChange hook keeps fast mode off and shows the refusal",
   async () => {
     const fixture = makeFixture();
@@ -1088,23 +1138,25 @@ test.skipIf(!tmuxAvailable())(
   TEST_TIMEOUT,
 );
 
-// A prompt submitted while a /fast check waits is held with the check (R2.1): nothing reaches the gateway until the
-// check is applied, and then it is sent once, with the setting the check allowed. The fake gateway's request body
-// shows the speed, so the test checks what the model actually receives.
+// A prompt submitted while an /effort check waits is held with the check (R2.1): nothing reaches the gateway until
+// the check is applied, and then it is sent once, with the setting the check allowed. The request body carries the
+// effort, so the test checks what the model actually receives.
 test.skipIf(!tmuxAvailable())(
-  "a prompt submitted while a /fast hook check waits is sent once the check allows it, with fast mode on",
+  "a prompt submitted while an /effort hook check waits is sent once the check allows it, with the new effort",
   async () => {
     const fixture = makeFixture();
-    const gate = join(fixture.workspace, "fast-prompt-gate-open");
+    const gate = join(fixture.workspace, "effort-prompt-gate-open");
     const trace = join(fixture.root, "fx-trace.log");
-    writeProjectHooks(fixture, configChangeHooks("fast-waiter", `while [ ! -f '${gate}' ]; do sleep 0.05; done`));
-    await trust(fixture, "fast-waiter");
-    const { session, gateway } = await launchFastCapable(fixture, [fakeGatewayFinalText("held answer")], {
-      JUNKET_TRACE_LOG: trace,
-    });
+    writeProjectHooks(fixture, configChangeHooks("effort-waiter", `while [ ! -f '${gate}' ]; do sleep 0.05; done`));
+    await trust(fixture, "effort-waiter");
+    const { session, gateway } = await launchGateway(
+      fixture,
+      await fakeFor(fixture, [fakeGatewayFinalText("held answer")], { models: () => catalog }),
+      { JUNKET_TRACE_LOG: trace },
+    );
     await session.waitForText("full access ·", TIMEOUT);
 
-    await session.sendText("/fast");
+    await session.sendText("/effort high");
     await session.waitForText("Checking hooks for the setting change", 5_000);
     await session.sendText("held prompt waits for the check");
     await untilChange(fixture.root, () => traced(trace, "pending_prompt_awaiting_hook_check"));
@@ -1118,57 +1170,61 @@ test.skipIf(!tmuxAvailable())(
     writeFileSync(gate, "");
     await session.waitForText("held answer", TIMEOUT);
     expect(gateway.requestCount()).toBe(1);
-    expect(requestSpeed(gateway.requests[0]!.body)).toBe("fast");
+    expect(requestEffort(gateway.requests[0]!.body)).toBe("high");
   },
   TEST_TIMEOUT,
 );
 
 test.skipIf(!tmuxAvailable())(
-  "a prompt held for a /fast hook check that refuses is sent with fast mode still off",
+  "a prompt held for an /effort hook check that refuses is sent with the old effort",
   async () => {
     const fixture = makeFixture();
-    const gate = join(fixture.workspace, "fast-refuse-gate-open");
+    const gate = join(fixture.workspace, "effort-refuse-gate-open");
     const trace = join(fixture.root, "fx-trace.log");
     writeProjectHooks(
       fixture,
-      configChangeHooks("fast-refuser", `while [ ! -f '${gate}' ]; do sleep 0.05; done; echo no fast >&2; exit 2`),
+      configChangeHooks("effort-refuser", `while [ ! -f '${gate}' ]; do sleep 0.05; done; echo no effort >&2; exit 2`),
     );
-    await trust(fixture, "fast-refuser");
-    const { session, gateway } = await launchFastCapable(fixture, [fakeGatewayFinalText("held answer")], {
-      JUNKET_TRACE_LOG: trace,
-    });
+    await trust(fixture, "effort-refuser");
+    const { session, gateway } = await launchGateway(
+      fixture,
+      await fakeFor(fixture, [fakeGatewayFinalText("held answer")], { models: () => catalog }),
+      { JUNKET_TRACE_LOG: trace },
+    );
     await session.waitForText("full access ·", TIMEOUT);
 
-    await session.sendText("/fast");
+    await session.sendText("/effort high");
     await session.waitForText("Checking hooks for the setting change", 5_000);
     await session.sendText("held prompt is sent without fast");
     await untilChange(fixture.root, () => traced(trace, "pending_prompt_awaiting_hook_check"));
     expect(gateway.requestCount()).toBe(0);
 
     writeFileSync(gate, "");
-    await session.waitForText("A hook refused this setting change: no fast", TIMEOUT);
+    await session.waitForText("A hook refused this setting change: no effort", TIMEOUT);
     await session.waitForText("held answer", TIMEOUT);
     expect(gateway.requestCount()).toBe(1);
-    expect(requestSpeed(gateway.requests[0]!.body)).not.toBe("fast");
+    expect(requestEffort(gateway.requests[0]!.body)).not.toBe("high");
   },
   TEST_TIMEOUT,
 );
 
 test.skipIf(!tmuxAvailable())(
-  "Esc twice stops a /fast hook check that holds a prompt: the change is cancelled and the prompt is sent with fast mode off",
+  "Esc twice stops an /effort hook check that holds a prompt: the change is cancelled and the prompt is sent with the old effort",
   async () => {
     const fixture = makeFixture();
     // The gate file never appears, so only Esc ends the check.
-    const gate = join(fixture.workspace, "fast-esc-gate-never");
+    const gate = join(fixture.workspace, "effort-esc-gate-never");
     const trace = join(fixture.root, "fx-trace.log");
-    writeProjectHooks(fixture, configChangeHooks("fast-stuck", `while [ ! -f '${gate}' ]; do sleep 0.05; done`));
-    await trust(fixture, "fast-stuck");
-    const { session, gateway } = await launchFastCapable(fixture, [fakeGatewayFinalText("held answer")], {
-      JUNKET_TRACE_LOG: trace,
-    });
+    writeProjectHooks(fixture, configChangeHooks("effort-stuck", `while [ ! -f '${gate}' ]; do sleep 0.05; done`));
+    await trust(fixture, "effort-stuck");
+    const { session, gateway } = await launchGateway(
+      fixture,
+      await fakeFor(fixture, [fakeGatewayFinalText("held answer")], { models: () => catalog }),
+      { JUNKET_TRACE_LOG: trace },
+    );
     await session.waitForText("full access ·", TIMEOUT);
 
-    await session.sendText("/fast");
+    await session.sendText("/effort high");
     await session.waitForText("Checking hooks for the setting change", 5_000);
     await session.sendText("held prompt is sent after Esc");
     await untilChange(fixture.root, () => traced(trace, "pending_prompt_awaiting_hook_check"));
@@ -1183,7 +1239,7 @@ test.skipIf(!tmuxAvailable())(
     expect(await session.captureFullScrollback()).not.toMatch(/failed:\s+was\s+cancelled/);
     await session.waitForText("held answer", TIMEOUT);
     expect(gateway.requestCount()).toBe(1);
-    expect(requestSpeed(gateway.requests[0]!.body)).not.toBe("fast");
+    expect(requestEffort(gateway.requests[0]!.body)).not.toBe("high");
   },
   TEST_TIMEOUT,
 );
@@ -1309,8 +1365,8 @@ test.skipIf(!tmuxAvailable())(
       },
     });
     const typed = "Delegate the child marker in the TUI.";
-    const childGateway = () =>
-      startDynamicFakeGateway(
+    const childGateway = async () =>
+      await dynamicFor(fixture,
         (body) => {
           if (isAppChildRequest(body, [typed])) {
             if (body.includes("tui-child-shell")) return fakeGatewayFinalText("TUI_CHILD_DONE");
@@ -1326,7 +1382,7 @@ test.skipIf(!tmuxAvailable())(
       );
 
     // First run: the child's hook is not trusted, so it waits and does not run.
-    const first = await launchGateway(fixture, childGateway());
+    const first = await launchGateway(fixture, await childGateway());
     await first.session.sendText(typed);
     await first.session.waitForText("TUI_PARENT_DONE", TEST_TIMEOUT);
     await first.session.waitForComposer(TIMEOUT);
@@ -1339,7 +1395,7 @@ test.skipIf(!tmuxAvailable())(
     shell = null;
     await trust(fixture, "child-guard");
     rmSync(childMarker, { force: true });
-    const second = await launchGateway(fixture, childGateway());
+    const second = await launchGateway(fixture, await childGateway());
     await second.session.sendText(typed);
     await second.session.waitForText("TUI_PARENT_DONE", TEST_TIMEOUT);
     await second.session.waitForComposer(TIMEOUT);
@@ -1376,7 +1432,7 @@ test.skipIf(!tmuxAvailable())(
     const typed = "Run a command, then delegate one in the TUI.";
     const run = await launchGateway(
       fixture,
-      startDynamicFakeGateway(
+      await dynamicFor(fixture,
         (body) => {
           if (isAppChildRequest(body, [typed])) {
             if (body.includes("tui-child-ids")) return fakeGatewayFinalText("TUI_CHILD_IDS_DONE");
@@ -1439,9 +1495,9 @@ test.skipIf(!tmuxAvailable())(
     });
     await trust(fixture, "pre-mark");
     await trust(fixture, "post-mark");
-    const gateway = startDynamicFakeGateway((raw) => {
+    const gateway = await dynamicFor(fixture, (raw) => {
       const request = JSON.parse(raw);
-      const summary = request.toolChoice?.type === "none" && request.tools?.length === 0;
+      const summary = isToolFreeRequest(request);
       return fakeGatewayFinalText(summary ? COMPACT_SUMMARY : "UNEXPECTED_TURN");
     }, { models: () => catalog });
     const { session } = await launchGateway(fixture, gateway, {}, sessionId);
@@ -1466,7 +1522,18 @@ test.skipIf(!tmuxAvailable())(
   TEST_TIMEOUT,
 );
 
+// The notice wraps at the pane width, so compare with its whitespace removed.
+// The compactor asks for its summary with no tools, and Chat Completions writes
+// neither `tools` nor `tool_choice` for that request
+// (src/gateway/chat_completions_protocol.zig:550-572). A turn always offers its
+// tools.
+function isToolFreeRequest(request: { tools?: unknown; tool_choice?: unknown }): boolean {
+  return request.tools === undefined && request.tool_choice === undefined;
+}
+
 const COMPACT_STOPPED = "Compaction stopped: hook pre-f changed since you trusted this folder. Run /trust or junket hook trust to review it.";
+const unwrapped = (text: string) => text.replace(/\s+/g, "");
+const COMPACT_STOPPED_FLAT = unwrapped(COMPACT_STOPPED);
 
 test.skipIf(!tmuxAvailable())(
   "/compact with a PreCompact hook whose file changed since trust says junket stopped the compaction",
@@ -1484,20 +1551,20 @@ test.skipIf(!tmuxAvailable())(
     writeProjectHooks(fixture, preCompact(`echo changed >> '${marker}'`));
 
     let summaryRequests = 0;
-    const gateway = startDynamicFakeGateway((raw) => {
+    const gateway = await dynamicFor(fixture, (raw) => {
       const request = JSON.parse(raw);
-      const summary = request.toolChoice?.type === "none" && request.tools?.length === 0;
+      const summary = isToolFreeRequest(request);
       if (summary) summaryRequests++;
       return fakeGatewayFinalText(summary ? COMPACT_SUMMARY : "UNEXPECTED_TURN");
     }, { models: () => catalog });
     const { session } = await launchGateway(fixture, gateway, {}, sessionId);
     await session.waitForStableComposer(20_000);
     await session.sendText("/compact");
-    await session.waitForPane((pane) => pane.includes(COMPACT_STOPPED), TIMEOUT);
+    await session.waitForPane((pane) => unwrapped(pane).includes(COMPACT_STOPPED_FLAT), TIMEOUT);
     await session.waitForComposer(TIMEOUT);
 
     const pane = await session.capturePane();
-    expect(pane).toContain(COMPACT_STOPPED);
+    expect(unwrapped(pane)).toContain(COMPACT_STOPPED_FLAT);
     expect(pane).not.toContain("A hook blocked this compaction");
     expect(await session.captureFullScrollbackEscapes()).not.toContain("Context compacted (");
     expect(await session.captureFullScrollbackEscapes()).not.toContain("No context to compact.");
@@ -1522,9 +1589,9 @@ test.skipIf(!tmuxAvailable())(
     await trust(fixture, "pre-deny");
 
     let summaryRequests = 0;
-    const gateway = startDynamicFakeGateway((raw) => {
+    const gateway = await dynamicFor(fixture, (raw) => {
       const request = JSON.parse(raw);
-      const summary = request.toolChoice?.type === "none" && request.tools?.length === 0;
+      const summary = isToolFreeRequest(request);
       if (summary) summaryRequests++;
       return fakeGatewayFinalText(summary ? COMPACT_SUMMARY : "UNEXPECTED_TURN");
     }, { models: () => catalog });
@@ -1547,7 +1614,7 @@ test.skipIf(!tmuxAvailable())(
 async function seedCompactSession(fixture: Fixture): Promise<string> {
   writeFileSync(join(fixture.workspace, "seed-notes.txt"), "seed notes\n");
   let seedTurn = 1;
-  const seedGateway = startDynamicFakeGateway((raw) => raw.includes(`"seed-read-${seedTurn}"`)
+  const seedGateway = await dynamicFor(fixture, (raw) => raw.includes(`"seed-read-${seedTurn}"`)
     ? fakeGatewaySse([
       { type: "text-delta", id: "answer_1", delta: compactSeedReply(seedTurn) },
       { type: "finish", finishReason: { unified: "stop", raw: "stop" } },
@@ -1560,12 +1627,7 @@ async function seedCompactSession(fixture: Fixture): Promise<string> {
         cwd: fixture.workspace,
         env: {
           HOME: fixture.home,
-          AI_GATEWAY_API_KEY: "tui-hooks-key",
           JUNKET_MODEL: MODEL,
-          JUNKET_GATEWAY_BASE_URL: seedGateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: seedGateway.chatUrl,
-          JUNKET_TEST_GATEWAY_CHAT_URL: seedGateway.chatUrl,
-          JUNKET_TEST_GATEWAY_MODELS_URL: `${seedGateway.baseUrl}/coding-agent/v1/models`,
           JUNKET_DISABLE_KEYCHAIN: "1",
         },
         timeoutMs: TIMEOUT,
@@ -1603,9 +1665,9 @@ test.skipIf(!tmuxAvailable())(
     await trust(fixture, "pre-hang");
     await trust(fixture, "post-mark");
     let summaryRequests = 0;
-    const gateway = startDynamicFakeGateway((raw) => {
+    const gateway = await dynamicFor(fixture, (raw) => {
       const request = JSON.parse(raw);
-      const summary = request.toolChoice?.type === "none" && request.tools?.length === 0;
+      const summary = isToolFreeRequest(request);
       if (summary) summaryRequests++;
       return fakeGatewayFinalText(summary ? COMPACT_SUMMARY : "UNEXPECTED_TURN");
     }, { models: () => catalog });
@@ -1656,9 +1718,13 @@ test.skipIf(!tmuxAvailable())(
     writeFileSync(join(fixture.home, ".junket", "settings.json"), JSON.stringify({
       experimental: { hooks: true }, auto_compact_percent: AUTO_COMPACT_PERCENT,
     }));
-    // One-letter words count as a token each, so a.txt's preview pushes the request after the read past the threshold.
+    // One-letter words count as a token each. A result over the preview cap
+    // reaches the model as a 4 KiB preview (src/core/session/result_store.zig:17),
+    // so three big reads, not one, push the next request past the threshold.
     const letters = "a b c d e f g h i j k l m n o p q r s t";
-    writeFileSync(join(fixture.workspace, "a.txt"), `${letters}\n${`${letters}\n`.repeat(999)}`);
+    for (const name of ["a.txt", "b.txt", "c.txt"]) {
+      writeFileSync(join(fixture.workspace, name), `${letters}\n${`${letters}\n`.repeat(999)}`);
+    }
     const pidFile = join(fixture.workspace, "auto-pre.pid");
     const fifo = join(fixture.workspace, "auto-pre.fifo");
     const postMarks = join(fixture.workspace, "auto-post-marks.log");
@@ -1675,18 +1741,21 @@ test.skipIf(!tmuxAvailable())(
     await trust(fixture, "auto-post-mark");
     let summaryRequests = 0;
     let turnRequests = 0;
-    const gateway = startDynamicFakeGateway((raw) => {
+    const gateway = await dynamicFor(fixture, (raw) => {
       const request = JSON.parse(raw);
-      const summary = (request.toolChoice?.type === "none" && request.tools?.length === 0) ||
+      const summary = isToolFreeRequest(request) ||
         raw.includes("Write the compaction notes") || raw.includes("Your notes on the turns above left some out");
       if (summary) {
         summaryRequests++;
         return fakeGatewayFinalText(COMPACT_SUMMARY);
       }
       turnRequests++;
-      if (turnRequests === 1) return fakeGatewayToolCall("auto-read-a", "read_file", { path: "a.txt", line_count: 1000 });
+      if (turnRequests <= 3) {
+        const name = ["a.txt", "b.txt", "c.txt"][turnRequests - 1]!;
+        return fakeGatewayToolCall(`auto-read-${turnRequests}`, "read_file", { path: name, line_count: 1000 });
+      }
       return fakeGatewayFinalText("UNEXPECTED_TURN");
-    }, { models: () => autoCatalog });
+    }, { models: autoCatalog });
     const { session } = await launchGateway(fixture, gateway);
     let hookPid: number | undefined;
     try {
@@ -1749,21 +1818,16 @@ async function seedLongReplySession(fixture: Fixture): Promise<string> {
     experimental: { hooks: true }, auto_compact_percent: AUTO_COMPACT_PERCENT,
   }));
   const seedReply = "a b c d e f g h i j k l m n o p q r s t\n".repeat(1200);
-  const seedGateway = startDynamicFakeGateway(() => fakeGatewaySse([
+  const seedGateway = await dynamicFor(fixture, () => fakeGatewaySse([
     { type: "text-delta", id: "seed_reply", delta: seedReply },
     { type: "finish", finishReason: { unified: "stop", raw: "stop" } },
-  ]), { models: () => autoCatalog });
+  ]), { models: autoCatalog });
   try {
     const seed = await runFx(["ask", "--json", "--auto", "Seed a long reply."], {
       cwd: fixture.workspace,
       env: {
         HOME: fixture.home,
-        AI_GATEWAY_API_KEY: "tui-hooks-key",
         JUNKET_MODEL: MODEL,
-        JUNKET_GATEWAY_BASE_URL: seedGateway.baseUrl,
-        JUNKET_GATEWAY_CHAT_URL: seedGateway.chatUrl,
-        JUNKET_TEST_GATEWAY_CHAT_URL: seedGateway.chatUrl,
-        JUNKET_TEST_GATEWAY_MODELS_URL: `${seedGateway.baseUrl}/coding-agent/v1/models`,
         JUNKET_DISABLE_KEYCHAIN: "1",
       },
       timeoutMs: TIMEOUT,
@@ -1790,14 +1854,14 @@ async function steerDuringStep1PreCompact(extraEnv: Record<string, string>): Pro
     });
     await trust(fixture, "auto-pre-steer");
     let steerInTurnRequest = false;
-    const gateway = startDynamicFakeGateway((raw) => {
+    const gateway = await dynamicFor(fixture, (raw) => {
       const request = JSON.parse(raw);
-      const summary = (request.toolChoice?.type === "none" && request.tools?.length === 0) ||
+      const summary = isToolFreeRequest(request) ||
         raw.includes("Write the compaction notes") || raw.includes("Your notes on the turns above left some out");
       if (summary) return fakeGatewayFinalText(COMPACT_SUMMARY);
       if (raw.includes("STEER_FOCUS_NOW")) steerInTurnRequest = true;
       return fakeGatewayFinalText("STEERED_TURN_DONE");
-    }, { models: () => autoCatalog });
+    }, { models: autoCatalog });
     const { session } = await launchGateway(fixture, gateway, { REV_ONCE: onceFile, REV_FIFO: fifo, REV_PID: pidFile, ...extraEnv }, sessionId);
     let hookPid: number | undefined;
     try {
@@ -1891,7 +1955,7 @@ function savedLog(home: string): { dir: string; lines: () => SavedLine[] } {
 // Whether a model request is a compaction's summary request, which the fake gateways answer with the summary.
 function isSummaryRequest(raw: string): boolean {
   const request = JSON.parse(raw);
-  return (request.toolChoice?.type === "none" && request.tools?.length === 0) ||
+  return isToolFreeRequest(request) ||
     raw.includes("Write the compaction notes") || raw.includes("Your notes on the turns above left some out");
 }
 
@@ -1923,11 +1987,11 @@ async function handoffSteerDuringStep1PreCompact(handoff: HandoffSteer): Promise
   });
   await trust(fixture, handoff.id);
   let sentinelRequests = 0;
-  const gateway = startDynamicFakeGateway((raw) => {
+  const gateway = await dynamicFor(fixture, (raw) => {
     if (isSummaryRequest(raw)) return fakeGatewayFinalText(COMPACT_SUMMARY);
     if (raw.includes(handoff.sentinel)) sentinelRequests++;
     return fakeGatewayFinalText(handoff.reply);
-  }, { models: () => handoff.catalog });
+  }, { models: handoff.catalog });
   const { session } = await launchGateway(fixture, gateway, { REV_ONCE: onceFile, REV_FIFO: fifo, REV_PID: pidFile }, sessionId);
   let hookPid: number | undefined;
   try {
@@ -2030,12 +2094,12 @@ test.skipIf(!tmuxAvailable())(
     });
     await trust(fixture, "auto-pre-two");
     let bothInRequest = false;
-    const gateway = startDynamicFakeGateway((raw) => {
+    const gateway = await dynamicFor(fixture, (raw) => {
       if (isSummaryRequest(raw)) return fakeGatewayFinalText(COMPACT_SUMMARY);
       const first = raw.indexOf(TWO_STEERS_FIRST);
       if (first !== -1 && raw.indexOf(TWO_STEERS_SECOND) > first) bothInRequest = true;
       return fakeGatewayFinalText("TWO_STEERS_DONE");
-    }, { models: () => autoCatalog });
+    }, { models: autoCatalog });
     const { session } = await launchGateway(fixture, gateway, { REV_COUNT: countFile, REV_FIFO: fifo, REV_PID: pidFile }, sessionId);
     const hookPids = (): number[] => (existsSync(pidFile) ? readFileSync(pidFile, "utf8").split("\n").filter((line) => line !== "").map(Number) : []);
     let hookPid: number | undefined;
@@ -2100,7 +2164,10 @@ function hookStoppedWithin(hookGone: Promise<boolean>, ms: number): Promise<bool
 
 // On a model with provider compaction, /compact waits for the next message. Steering sent during that message's
 // PreCompact hook must keep the scheduled compaction: the request rebuilt with the steer still compacts before it is sent.
-test.skipIf(!tmuxAvailable())(
+test.skip(
+  // Provider compaction exists only on the gateway route (src/core/agent/runtime/text_completion.zig:349), which is
+  // host-only (D-20, docs/DECISIONS.md:309). A configured connection speaks Chat Completions
+  // (tests/e2e/fixtures/configured-connection.ts:94) and never asks the provider to compact.
   "steering during PreCompact keeps a scheduled /compact",
   async () => {
     const fixture = makeFixture();
@@ -2185,9 +2252,9 @@ test.skipIf(!tmuxAvailable())(
     let summaryRequests = 0;
     let overflowRefusals = 0;
     let steerInTurnRequest = false;
-    const gateway = startDynamicFakeGateway((raw) => {
+    const gateway = await dynamicFor(fixture, (raw) => {
       const request = JSON.parse(raw);
-      const summary = (request.toolChoice?.type === "none" && request.tools?.length === 0) ||
+      const summary = isToolFreeRequest(request) ||
         raw.includes("Write the compaction notes") || raw.includes("Your notes on the turns above left some out");
       if (summary) {
         // A compaction's first request writes the notes; a second one asks for the turns those notes left out, and is part of the same compaction.
