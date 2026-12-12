@@ -2760,8 +2760,12 @@ describe("lean auto mode reliability", () => {
             },
           ]),
           (body) => {
-            expect(body).not.toContain('"tools":[]');
-            expect(body).not.toContain('"toolChoice":{"type":"none"}');
+            // Chat Completions omits both keys when the request disables tools
+            // (src/gateway/function_tools.zig:58-60; chat_completions_protocol.zig:550),
+            // so a substring check cannot tell a disabled batch from an enabled
+            // one. Require the advertisement itself.
+            const request = JSON.parse(body) as { tools?: unknown[] };
+            expect(Array.isArray(request.tools) && request.tools.length > 0).toBe(true);
             return fakeGatewayFinalText("Mixed success recovery continued.");
           },
         ],
