@@ -107,7 +107,10 @@ fn validate_request(request: stream_provider.RequestData, effort_declared: bool)
         if (message.images.len != 0 and message.role != .user) return error.InvalidProviderPrompt;
         if (message.provider_replay != null and message.role != .assistant) return error.InvalidProviderState;
         if (message.role != .assistant and message.tool_calls.len != 0) return error.InvalidToolHistory;
-        if (message.role != .tool and message.tool_call_id != null) return error.InvalidToolHistory;
+        // Permission feedback is junket's own note, kept against the call it
+        // answers; the provider receives it as plain user text (D-26).
+        if (message.role != .tool and message.tool_call_id != null and
+            !message.permission_feedback) return error.InvalidToolHistory;
         if (message.role != .assistant and message.content == null) return error.InvalidProviderPrompt;
         if (message.role == .assistant and message.content == null and message.tool_calls.len == 0 and message.provider_replay == null) return error.InvalidProviderPrompt;
     }
@@ -1576,6 +1579,31 @@ test "anthropic messages refuses options, replay, and history it cannot send" {
         .{ .role = .tool, .tool_call_id = "call-1", .tool_name = "read_file", .content = "result" },
     };
     try std.testing.expectError(error.InvalidToolArguments, build_request(alloc, request, .{}));
+}
+
+test "anthropic messages sends permission feedback as plain user text" {
+    const alloc = std.testing.allocator;
+    var request = test_tool_request();
+    const history = [_]types.ChatMessage{
+        .{ .role = .user, .content = "Write the file." },
+        .{ .role = .assistant, .tool_calls = &.{
+            .{ .id = "call-1", .name = "read_file", .arguments_json = "{}" },
+        } },
+        .{ .role = .tool, .tool_call_id = "call-1", .tool_name = "read_file", .content = "denied", .tool_result_status = .failure },
+        .{ .role = .user, .content = "The person denied that write.", .tool_call_id = "call-1", .permission_feedback = true },
+    };
+    request.messages = &history;
+    const body = try build_request(alloc, request, .{});
+    defer alloc.free(body);
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, body, "The person denied that write."));
+    try std.testing.expect(std.mem.find(u8, body, "{\"type\":\"text\",\"text\":\"The person denied that write.\"}") != null);
+
+    // Without the marker the same shape stays a broken history.
+    var unmarked = request;
+    var unmarked_history = history;
+    unmarked_history[3].permission_feedback = false;
+    unmarked.messages = &unmarked_history;
+    try std.testing.expectError(error.InvalidToolHistory, build_request(alloc, unmarked, .{}));
 }
 
 test "anthropic messages tool choice controls" {

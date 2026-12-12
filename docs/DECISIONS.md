@@ -437,3 +437,21 @@ upstream may still contact `vercel.com` when it refreshes, because the
 credential's issuer is what refreshes it. Junket does not create such a session
 any more, and the fix belongs to the credential format, not to a hidden sign-in
 flow.
+
+## D-26 — A provider request carries no tool call ID on a user message
+
+Permission feedback is junket's own note: it records which tool call the person
+answered and rides in the conversation as plain user text. The configured
+protocols now accept that shape and keep sending the text without the ID,
+matching what the gateway route already did
+(`src/gateway/chat_completions_protocol.zig`, `src/gateway/vercel_protocol.zig`).
+
+*Why:* `appendPermissionFeedback` stamps the answered call on the note
+(`src/core/agent/runtime/tool_batch.zig:150-161`), and execution memory uses it
+to drop feedback whose call a compaction removed. The strict history check
+treated the note as a tool result, so on a configured connection the step after
+a denial failed before it reached the provider; on the gateway route it never
+did, and the field means nothing to either provider.
+
+A user message with a tool call ID but without the permission-feedback marker is
+still rejected as broken history, in all three configured protocols.
