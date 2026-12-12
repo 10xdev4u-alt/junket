@@ -8805,7 +8805,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
               await mainFails.promise;
               return new Response("", { headers: { "content-type": "text/event-stream" } });
             }
-            return new Response(`data: ${"[".repeat(300)}${"]".repeat(300)}\n\n`, {
+            return new Response(`data: ${JSON.stringify({ type: "error", error: { code: "invalid_request_error", message: "the fake refuses this request" } })}\n\n`, {
               headers: { "content-type": "text/event-stream" },
             });
           }
@@ -8890,7 +8890,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
               await emptyMainFails.promise;
               return new Response("", { headers: { "content-type": "text/event-stream" } });
             }
-            return new Response(`data: ${"[".repeat(300)}${"]".repeat(300)}\n\n`, {
+            return new Response(`data: ${JSON.stringify({ type: "error", error: { code: "invalid_request_error", message: "the fake refuses this request" } })}\n\n`, {
               headers: { "content-type": "text/event-stream" },
             });
           }
@@ -8962,7 +8962,7 @@ test(
             await mainHeld.promise;
             return new Response("", { headers: { "content-type": "text/event-stream" } });
           }
-          return new Response(`data: ${"[".repeat(300)}${"]".repeat(300)}\n\n`, { headers: { "content-type": "text/event-stream" } });
+          return new Response(`data: ${JSON.stringify({ type: "error", error: { code: "invalid_request_error", message: "the fake refuses this request" } })}\n\n`, { headers: { "content-type": "text/event-stream" } });
         }
         if (!body.includes('"main_hf"')) {
           return toolCall("main_hf", "subagent", { request: { action: "message", agent: "viewer", message: "HIDDEN_FAIL_CHILD" } });
@@ -9018,7 +9018,7 @@ test(
             await mainHeld.promise;
             return new Response("", { headers: { "content-type": "text/event-stream" } });
           }
-          return new Response(`data: ${"[".repeat(300)}${"]".repeat(300)}\n\n`, { headers: { "content-type": "text/event-stream" } });
+          return new Response(`data: ${JSON.stringify({ type: "error", error: { code: "invalid_request_error", message: "the fake refuses this request" } })}\n\n`, { headers: { "content-type": "text/event-stream" } });
         }
         if (!body.includes('"main_hu"')) {
           return toolCall("main_hu", "subagent", { request: { action: "message", agent: "viewer", message: "HIDDEN_UNDO_CHILD" } });
@@ -9069,7 +9069,7 @@ test(
             await mainHeld.promise;
             return new Response("", { headers: { "content-type": "text/event-stream" } });
           }
-          return new Response(`data: ${"[".repeat(300)}${"]".repeat(300)}\n\n`, { headers: { "content-type": "text/event-stream" } });
+          return new Response(`data: ${JSON.stringify({ type: "error", error: { code: "invalid_request_error", message: "the fake refuses this request" } })}\n\n`, { headers: { "content-type": "text/event-stream" } });
         }
         return text("main_od_done", "ONSCREEN_DOWN_SETUP_DONE");
       },
