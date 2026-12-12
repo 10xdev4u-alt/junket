@@ -105,7 +105,10 @@ fn validate_request(request: stream_provider.RequestData, effort_declared: bool)
         if (message.images.len != 0 and message.role != .user) return error.InvalidProviderPrompt;
         if (message.provider_replay != null and message.role != .assistant) return error.InvalidProviderState;
         if (message.role != .assistant and message.tool_calls.len != 0) return error.InvalidToolHistory;
-        if (message.role != .tool and message.tool_call_id != null) return error.InvalidToolHistory;
+        // Permission feedback is junket's own note, kept against the call it
+        // answers; the provider receives it as plain user text (D-26).
+        if (message.role != .tool and message.tool_call_id != null and
+            !message.permission_feedback) return error.InvalidToolHistory;
         if (message.role != .assistant and message.content == null) return error.InvalidProviderPrompt;
         if (message.role == .assistant and message.content == null and message.tool_calls.len == 0 and message.provider_replay == null) return error.InvalidProviderPrompt;
     }
@@ -2008,6 +2011,36 @@ test "chat completions history correlation preserves canonical IDs and JSON stri
     try std.testing.expectEqualStrings(call.arguments_json, wire_call.get("function").?.object.get("arguments").?.string);
     try std.testing.expectEqualStrings("functions/read:0", call.id);
     try std.testing.expectEqualStrings(call.id, request.messages[1].tool_call_id.?);
+}
+
+test "chat completions sends permission feedback as a plain user message" {
+    const alloc = std.testing.allocator;
+    var request = test_tool_request();
+    const history = [_]types.ChatMessage{
+        .{ .role = .user, .content = "Write the file." },
+        .{ .role = .assistant, .tool_calls = &.{
+            .{ .id = "call-1", .name = "read_file", .arguments_json = "{}" },
+        } },
+        .{ .role = .tool, .tool_call_id = "call-1", .tool_name = "read_file", .content = "denied" },
+        .{ .role = .user, .content = "The person denied that write.", .tool_call_id = "call-1", .permission_feedback = true },
+    };
+    request.messages = &history;
+    const body = try build_request(alloc, request, .{});
+    defer alloc.free(body);
+    var parsed = try std.json.parseFromSlice(std.json.Value, alloc, body, .{});
+    defer parsed.deinit();
+    const messages = parsed.value.object.get("messages").?.array.items;
+    try std.testing.expectEqual(@as(usize, 6), messages.len);
+    try std.testing.expectEqualStrings("user", messages[5].object.get("role").?.string);
+    try std.testing.expectEqualStrings("The person denied that write.", messages[5].object.get("content").?.string);
+    try std.testing.expect(messages[5].object.get("tool_call_id") == null);
+
+    // Without the marker the same shape stays a broken history.
+    var unmarked = request;
+    var unmarked_history = history;
+    unmarked_history[3].permission_feedback = false;
+    unmarked.messages = &unmarked_history;
+    try std.testing.expectError(error.InvalidToolHistory, build_request(alloc, unmarked, .{}));
 }
 
 test "chat completions tool choice controls and deliberate basic option mapping" {
