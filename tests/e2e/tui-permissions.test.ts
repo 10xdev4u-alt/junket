@@ -1025,6 +1025,7 @@ describe.skipIf(!tmuxAvailable())("tui: file permissions", () => {
         }
         return finalText(served === 2 ? "amended review complete" : "amended review resume complete");
       });
+      gateways.push(gateway);
       const { session, stderrPath } = await launch(
         root,
         gateway,
