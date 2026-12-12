@@ -682,6 +682,11 @@ export async function asChatCompletions(response: Response, model: string): Prom
   // so every complete line is rewritten as it arrives.
   const base = { id: "chat-fake", object: "chat.completion.chunk", model };
   const toolIndexes = new Map<string, number>();
+  // Calls whose arguments arrive as tool-input-start/delta/end frames. The
+  // gateway parser accumulates those itself; Chat Completions accumulates
+  // `tool_calls[].function.arguments` deltas in the client, so the end frame
+  // carries the whole JSON and the tool-call that follows it carries no input.
+  const streamedInputs = new Map<string, { name?: string; arguments: string; done: boolean }>();
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   let sawToolCall = false;
@@ -702,6 +707,7 @@ export async function asChatCompletions(response: Response, model: string): Prom
     let event: {
       type?: string;
       delta?: string;
+      id?: string;
       toolCallId?: string;
       toolName?: string;
       input?: unknown;
@@ -722,9 +728,34 @@ export async function asChatCompletions(response: Response, model: string): Prom
       case "reasoning-delta":
         send({ ...base, choices: [{ index: 0, delta: { reasoning_content: event.delta ?? "" }, finish_reason: null }] });
         break;
+      case "tool-input-start": {
+        const id = event.id ?? event.toolCallId ?? "call-fake";
+        streamedInputs.set(id, { name: event.toolName, arguments: "", done: false });
+        break;
+      }
+      case "tool-input-delta": {
+        const streamed = streamedInputs.get(event.id ?? event.toolCallId ?? "call-fake");
+        if (streamed) streamed.arguments += event.delta ?? "";
+        break;
+      }
+      case "tool-input-end": {
+        const id = event.id ?? event.toolCallId ?? "call-fake";
+        const streamed = streamedInputs.get(id);
+        if (!streamed) break;
+        streamed.done = true;
+        sawToolCall = true;
+        const index = toolIndexes.get(id) ?? toolIndexes.size;
+        toolIndexes.set(id, index);
+        send({ ...base, choices: [{ index: 0, delta: { tool_calls: [{ index, id, type: "function", function: { name: streamed.name, arguments: streamed.arguments } }] }, finish_reason: null }] });
+        break;
+      }
       case "tool-call": {
         sawToolCall = true;
         const id = event.toolCallId ?? "call-fake";
+        // A chunked call already sent every argument byte at its end frame.
+        const streamed = streamedInputs.get(id);
+        streamedInputs.delete(id);
+        if (streamed?.done) break;
         const index = toolIndexes.get(id) ?? toolIndexes.size;
         toolIndexes.set(id, index);
         send({ ...base, choices: [{ index: 0, delta: { tool_calls: [{ index, id, type: "function", function: { name: event.toolName, arguments: typeof event.input === "string" ? event.input : JSON.stringify(event.input ?? {}) } }] }, finish_reason: null }] });
