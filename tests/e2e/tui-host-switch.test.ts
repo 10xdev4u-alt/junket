@@ -635,6 +635,7 @@ async function withFx(
   gatewayOptions: Parameters<typeof startFxDynamicGateway>[1] = {},
   launchArgs = "",
   keepStderr = false,
+  connection: { visionModel?: string } = {},
 ) {
   const gateway = startFxDynamicGateway(respond, gatewayOptions);
   const sessions: TmuxSession[] = [];
@@ -650,7 +651,7 @@ async function withFx(
     setupHome(home);
     // The gateway route is host-only (D-20), so the run reaches this fake
     // through the profile's configured connection.
-    await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
+    await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL, { replace: true, visionModel: connection.visionModel });
     const tape = join(workspace, "junket.fxtape");
     // Every junket here traces the input scope, so a test can see why a switch key
     // opened no list. A test that reads its own trace passes its path in `env`.
@@ -8410,6 +8411,9 @@ describe("a subagent's wait shows in the view the person is on", () => {
         false,
         {},
         { models: [{ id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use"] }] },
+        "",
+        false,
+        { visionModel: "vision/model" },
       );
       expect(childCalls).toBe(1);
     },
@@ -8803,7 +8807,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
             mainFailAttempts += 1;
             if (mainFailAttempts === 1) {
               await mainFails.promise;
-              return new Response("", { headers: { "content-type": "text/event-stream" } });
+              return new Response("busy", { status: 503 });
             }
             return new Response(`data: ${JSON.stringify({ type: "error", error: { code: "invalid_request_error", message: "the fake refuses this request" } })}\n\n`, {
               headers: { "content-type": "text/event-stream" },
@@ -8888,7 +8892,7 @@ describe("a subagent's wait shows in the view the person is on", () => {
             emptyFailAttempts += 1;
             if (emptyFailAttempts === 1) {
               await emptyMainFails.promise;
-              return new Response("", { headers: { "content-type": "text/event-stream" } });
+              return new Response("busy", { status: 503 });
             }
             return new Response(`data: ${JSON.stringify({ type: "error", error: { code: "invalid_request_error", message: "the fake refuses this request" } })}\n\n`, {
               headers: { "content-type": "text/event-stream" },
@@ -8956,11 +8960,11 @@ test(
         if (!isMainRequest(body)) return text("hf_child", "HIDDEN_FAIL_CHILD_DONE");
         if (latestUserText(body).includes("HIDDEN_FAIL_PROMPT")) {
           failAttempts += 1;
-          // A dropped stream, which junket resends, then a reply no retry can fix,
+          // A 503, which junket resends, then a reply no retry can fix,
           // so main's turn stops and gives the prompt back.
           if (failAttempts === 1) {
             await mainHeld.promise;
-            return new Response("", { headers: { "content-type": "text/event-stream" } });
+            return new Response("busy", { status: 503 });
           }
           return new Response(`data: ${JSON.stringify({ type: "error", error: { code: "invalid_request_error", message: "the fake refuses this request" } })}\n\n`, { headers: { "content-type": "text/event-stream" } });
         }
@@ -9012,11 +9016,11 @@ test(
         if (!isMainRequest(body)) return text("hu_child", "HIDDEN_UNDO_CHILD_DONE");
         if (latestUserText(body).includes("HIDDEN_UNDO_PROMPT")) {
           failAttempts += 1;
-          // A dropped stream, which junket resends, then a reply no retry can fix,
+          // A 503, which junket resends, then a reply no retry can fix,
           // so main's turn stops and gives the prompt back.
           if (failAttempts === 1) {
             await mainHeld.promise;
-            return new Response("", { headers: { "content-type": "text/event-stream" } });
+            return new Response("busy", { status: 503 });
           }
           return new Response(`data: ${JSON.stringify({ type: "error", error: { code: "invalid_request_error", message: "the fake refuses this request" } })}\n\n`, { headers: { "content-type": "text/event-stream" } });
         }
@@ -9063,11 +9067,11 @@ test(
       async (body) => {
         if (latestUserText(body).includes("ONSCREEN_DOWN_PROMPT")) {
           failAttempts += 1;
-          // A dropped stream, which junket resends, then a reply no retry can fix,
+          // A 503, which junket resends, then a reply no retry can fix,
           // so main's turn stops and gives the prompt back.
           if (failAttempts === 1) {
             await mainHeld.promise;
-            return new Response("", { headers: { "content-type": "text/event-stream" } });
+            return new Response("busy", { status: 503 });
           }
           return new Response(`data: ${JSON.stringify({ type: "error", error: { code: "invalid_request_error", message: "the fake refuses this request" } })}\n\n`, { headers: { "content-type": "text/event-stream" } });
         }

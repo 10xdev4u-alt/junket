@@ -20,7 +20,7 @@ export async function configureFakeGatewayConnection(
   profile: string,
   baseUrl: string,
   model: string | undefined,
-  options: { replace?: boolean; authEnv?: string } = {},
+  options: { replace?: boolean; authEnv?: string; visionModel?: string } = {},
 ): Promise<void> {
   mkdirSync(profile, { recursive: true, mode: 0o700 });
   const path = join(profile, "settings.json");
@@ -92,6 +92,7 @@ export async function configureFakeGatewayConnection(
       base_url: `${baseUrl}/v1`,
       auth: options.authEnv ? { type: "bearer", env: options.authEnv } : { type: "none" },
       fetch_models: true,
+      ...(options.visionModel ? { vision_model: options.visionModel } : {}),
       model_metadata: metadata,
     },
   };
