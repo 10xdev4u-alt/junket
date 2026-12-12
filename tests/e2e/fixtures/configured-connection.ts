@@ -20,7 +20,7 @@ export async function configureFakeGatewayConnection(
   profile: string,
   baseUrl: string,
   model: string | undefined,
-  options: { replace?: boolean; authEnv?: string } = {},
+  options: { replace?: boolean; authEnv?: string; visionModel?: string; titleModel?: string } = {},
 ): Promise<void> {
   mkdirSync(profile, { recursive: true, mode: 0o700 });
   const path = join(profile, "settings.json");
@@ -83,6 +83,7 @@ export async function configureFakeGatewayConnection(
   }
   const declared = model ?? (typeof settings.model === "string" ? settings.model : undefined) ?? served[0]?.id ?? FAKE_GATEWAY_MODEL;
   if (!metadata[declared]) metadata[declared] = fallback(declared);
+  if (options.titleModel && !metadata[options.titleModel]) metadata[options.titleModel] = fallback(options.titleModel);
 
   settings.provider = "local";
   settings.providers = {
@@ -92,6 +93,8 @@ export async function configureFakeGatewayConnection(
       base_url: `${baseUrl}/v1`,
       auth: options.authEnv ? { type: "bearer", env: options.authEnv } : { type: "none" },
       fetch_models: true,
+      ...(options.visionModel ? { vision_model: options.visionModel } : {}),
+      ...(options.titleModel ? { title_model: options.titleModel } : {}),
       model_metadata: metadata,
     },
   };
