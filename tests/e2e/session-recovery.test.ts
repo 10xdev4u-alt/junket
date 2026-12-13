@@ -1,3 +1,4 @@
+// e2e-matrix
 import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -23,10 +24,10 @@ import {
   fakeGatewayPermissionDecision,
   fakeGatewayToolCall,
   shellQuote,
-  startFakeGateway,
   TmuxSession,
   tmuxAvailable,
 } from "./tmux-helpers";
+import { configureFakeGatewayConnection, startFxGateway } from "./fixtures/configured-connection";
 import { ignoresFileModes } from "./file-modes";
 import { copyV1Fixture, endedLogLines, rebuildLog, savedSession, savedSessionIds, savedText, savedToolResults, sessionDir, storeRoot, withoutConversionNotice } from "./saved-sessions";
 
@@ -67,41 +68,58 @@ function createFixture(prefix: string) {
   };
 }
 
-function gatewayEnv(
+/// A fake gateway the run reaches through a configured connection, written
+/// into the fixture's home. The built-in gateway route is host-only (D-20).
+async function startGateway(
   fixture: ReturnType<typeof createFixture>,
-  gateway: ReturnType<typeof startFakeGateway>,
+  responses: NonNullable<Parameters<typeof startFxGateway>[0]> = [],
+  options: NonNullable<Parameters<typeof startFxGateway>[1]> = {},
 ) {
+  const gateway = startFxGateway(responses, options);
+  await configureFakeGatewayConnection(join(fixture.home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
+  return gateway;
+}
+
+function recoveryEnv(fixture: ReturnType<typeof createFixture>) {
   return {
     HOME: fixture.home,
-    AI_GATEWAY_API_KEY: "session-recovery-test-key",
+    AI_GATEWAY_API_KEY: undefined,
     VERCEL_OIDC_TOKEN: undefined,
-    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_GATEWAY_BASE_URL: undefined,
+    JUNKET_GATEWAY_CHAT_URL: undefined,
+    JUNKET_TEST_GATEWAY_CHAT_URL: undefined,
     JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+    // A session saved before the fork keeps its legacy route identity, which
+    // names the now host-only gateway adapter; every turn here runs on the
+    // fixture's configured connection instead (D-20).
+    JUNKET_PROVIDER: "local",
   };
 }
 
 async function createSavedSession(
   fixture: ReturnType<typeof createFixture>,
-  gateway: ReturnType<typeof startFakeGateway>,
+  gateway: Awaited<ReturnType<typeof startGateway>>,
 ): Promise<string> {
   const created = await runFx(
     ["ask", "--json", "--auto", "Create the first saved turn."],
     {
       cwd: fixture.workspace,
-      env: gatewayEnv(fixture, gateway),
+      env: recoveryEnv(fixture),
       timeoutMs: TIMEOUT,
     },
   );
-  expect(created.code).toBe(0);
+  expect(created.code, created.stderr).toBe(0);
   expect(created.stderr).toBe("");
   return JSON.parse(created.stdout).session_id;
 }
 
+/// Continues `sessionId` on the configured connection. A session converted
+/// from the pre-fork format keeps its legacy route identity, which names the
+/// gateway adapter (`src/core/session/session_codec.zig:2223`); that route is
+/// host-only now (D-20), so the turn names the connection it runs on.
 async function continueSession(
   fixture: ReturnType<typeof createFixture>,
-  gateway: ReturnType<typeof startFakeGateway>,
+  gateway: Awaited<ReturnType<typeof startGateway>>,
   sessionId: string,
   latest = false,
 ) {
@@ -110,12 +128,13 @@ async function continueSession(
       "ask",
       "--json",
       "--auto",
+      "--provider", "local",
       ...(latest ? ["--resume", "last"] : ["--resume", sessionId]),
       "Continue after recovery.",
     ],
     {
       cwd: fixture.workspace,
-      env: gatewayEnv(fixture, gateway),
+      env: recoveryEnv(fixture),
       timeoutMs: TIMEOUT,
     },
   );
@@ -144,12 +163,12 @@ test("a session converts the same whatever its old replay cache holds", async ()
   const histories = new Set<string>();
   for (const [name, fault] of Object.entries(faults)) {
     const fixture = createFixture(`fx-history-cache-${name}-`);
-    const gateway = startFakeGateway([fakeGatewayFinalText("CACHE_CONTINUED_TURN")]);
+    const gateway = await startGateway(fixture, [fakeGatewayFinalText("CACHE_CONTINUED_TURN")]);
     try {
       const [id] = copyV1Fixture(fixture.home, "cancelled");
       fault(join(fixture.home, ".junket", "sessions", id!, "history-cache.bin"));
       const continued = await continueSession(fixture, gateway, id!);
-      expect(continued.code).toBe(0);
+      expect(continued.code, continued.stderr).toBe(0);
       expect(withoutConversionNotice(continued.stderr)).toBe("");
       expect(JSON.parse(continued.stdout).output).toBe("CACHE_CONTINUED_TURN");
       expect(gateway.requests[0]!.body).toContain("CONV_FIRST_ANSWER");
@@ -165,7 +184,7 @@ test("a session converts the same whatever its old replay cache holds", async ()
 
 test("latest resume converts the newest session and leaves an unrelated pending authority directory", async () => {
   const fixture = createFixture("fx-latest-pending-");
-  const gateway = startFakeGateway([fakeGatewayFinalText("CONTINUED_PARENT_CONTEXT")]);
+  const gateway = await startGateway(fixture, [fakeGatewayFinalText("CONTINUED_PARENT_CONTEXT")]);
   try {
     const ids = copyV1Fixture(fixture.home, "plain", 3, fixture.workspace);
     const orphan = join(fixture.home, ".junket", "sessions", "pending-authority");
@@ -188,7 +207,7 @@ test("latest resume converts the newest session and leaves an unrelated pending 
 
 test("a session converts past a damaged usage file left by an older junket", async () => {
   const fixture = createFixture("fx-accounting-resume-");
-  const gateway = startFakeGateway([fakeGatewayFinalText("ACCOUNTING_RESUME_COMPLETED")]);
+  const gateway = await startGateway(fixture, [fakeGatewayFinalText("ACCOUNTING_RESUME_COMPLETED")]);
   try {
     const [id] = copyV1Fixture(fixture.home, "plain");
     writeFileSync(join(fixture.home, ".junket", "sessions", id!, "usage-v2.json"), "{broken accounting", { mode: 0o600 });
@@ -206,19 +225,19 @@ test("a session converts past a damaged usage file left by an older junket", asy
 
 test("conversation language survives an ordinary saved turn and resume", async () => {
   const fixture = createFixture("fx-language-resume-");
-  const gateway = startFakeGateway([
+  const gateway = await startGateway(fixture, [
     fakeGatewayFinalText("こんにちは。"),
     fakeGatewayFinalText("完了しました。"),
   ]);
   try {
     const seeded = await runFx(["ask", "--json", "こんにちは。日本語で返答してください。"], {
-      cwd: fixture.workspace, env: gatewayEnv(fixture, gateway), timeoutMs: TIMEOUT,
+      cwd: fixture.workspace, env: recoveryEnv(fixture), timeoutMs: TIMEOUT,
     });
     expect(seeded.code).toBe(0);
     const id = JSON.parse(seeded.stdout).session_id;
     expect((await savedSession(fixture.home, id)).conversation_language).toBe("ja");
     const resumed = await runFx(["ask", "--json", "--resume", id, "👍"], {
-      cwd: fixture.workspace, env: gatewayEnv(fixture, gateway), timeoutMs: TIMEOUT,
+      cwd: fixture.workspace, env: recoveryEnv(fixture), timeoutMs: TIMEOUT,
     });
     expect(resumed.code).toBe(0);
     expect(resumed.stderr).toBe("");
@@ -256,8 +275,8 @@ function newestSetting(home: string, id: string, key: string): unknown {
 
 test("a saved workspace that is a list of bytes leaves line 1's workspace in effect for listing, show, fork and resume", async () => {
   const fixture = createFixture("fx-saved-text-bytes-");
-  const gateway = startFakeGateway([fakeGatewayFinalText("FIRST_ANSWER"), fakeGatewayFinalText("RESUMED_ANSWER"), fakeGatewayFinalText("RESUMED_AGAIN")]);
-  const run = (args: string[]) => runFx(args, { cwd: fixture.workspace, env: gatewayEnv(fixture, gateway), timeoutMs: TIMEOUT });
+  const gateway = await startGateway(fixture, [fakeGatewayFinalText("FIRST_ANSWER"), fakeGatewayFinalText("RESUMED_ANSWER"), fakeGatewayFinalText("RESUMED_AGAIN")]);
+  const run = (args: string[]) => runFx(args, { cwd: fixture.workspace, env: recoveryEnv(fixture), timeoutMs: TIMEOUT });
   try {
     const seeded = await run(["ask", "--json", "hello"]);
     expect(seeded.code).toBe(0);
@@ -295,8 +314,8 @@ test("a saved title, language or client prompt that is a list of bytes is never 
     // Bytes that are not UTF-8, and a terminal's escape sequence.
     for (const bytes of [[255], [27, 91, 50, 74]]) {
       const fixture = createFixture("fx-saved-text-bytes-");
-      const gateway = startFakeGateway([fakeGatewayFinalText("FIRST_ANSWER"), fakeGatewayFinalText("RESUMED_ANSWER")]);
-      const run = (args: string[]) => runFx(args, { cwd: fixture.workspace, env: gatewayEnv(fixture, gateway), timeoutMs: TIMEOUT });
+      const gateway = await startGateway(fixture, [fakeGatewayFinalText("FIRST_ANSWER"), fakeGatewayFinalText("RESUMED_ANSWER")]);
+      const run = (args: string[]) => runFx(args, { cwd: fixture.workspace, env: recoveryEnv(fixture), timeoutMs: TIMEOUT });
       try {
         const seeded = await run(["ask", "--json", "hello"]);
         expect(seeded.code).toBe(0);
@@ -344,8 +363,8 @@ test("a saved compaction summary that is a list of bytes damages the session, an
   // escape sequence, which is UTF-8.
   for (const summary of ["EARLIER_WORK_SUMMARY", [255], [27, 91, 50, 74]]) {
     const fixture = createFixture("fx-saved-summary-bytes-");
-    const gateway = startFakeGateway([fakeGatewayFinalText("FIRST_ANSWER"), fakeGatewayFinalText("RESUMED_ANSWER")]);
-    const run = (args: string[]) => runFx(args, { cwd: fixture.workspace, env: gatewayEnv(fixture, gateway), timeoutMs: TIMEOUT });
+    const gateway = await startGateway(fixture, [fakeGatewayFinalText("FIRST_ANSWER"), fakeGatewayFinalText("RESUMED_ANSWER")]);
+    const run = (args: string[]) => runFx(args, { cwd: fixture.workspace, env: recoveryEnv(fixture), timeoutMs: TIMEOUT });
     try {
       const seeded = await run(["ask", "--json", "hello"]);
       expect(seeded.code).toBe(0);
@@ -389,8 +408,8 @@ test("a saved piece whose text is a list of bytes damages the session, and is ne
   ];
   for (const [type, data] of edits) {
     const fixture = createFixture("fx-saved-piece-bytes-");
-    const gateway = startFakeGateway([fakeGatewayFinalText("FIRST_ANSWER"), fakeGatewayFinalText("RESUMED_ANSWER")]);
-    const run = (args: string[]) => runFx(args, { cwd: fixture.workspace, env: gatewayEnv(fixture, gateway), timeoutMs: TIMEOUT });
+    const gateway = await startGateway(fixture, [fakeGatewayFinalText("FIRST_ANSWER"), fakeGatewayFinalText("RESUMED_ANSWER")]);
+    const run = (args: string[]) => runFx(args, { cwd: fixture.workspace, env: recoveryEnv(fixture), timeoutMs: TIMEOUT });
     try {
       const seeded = await run(["ask", "--json", "hello"]);
       expect(seeded.code).toBe(0);
@@ -433,7 +452,7 @@ test("an author item that names the user as a list of bytes leaves the message a
     mkdirSync(join(fixture.home, ".junket"), { recursive: true });
     writeFileSync(join(fixture.home, ".junket", "settings.json"), JSON.stringify({ sandbox: "none", permission: {} }));
     const marker = join(fixture.workspace, "reviewed-marker");
-    const gateway = startFakeGateway(
+    const gateway = await startGateway(fixture,
       [
         fakeGatewayFinalText("FIRST_ANSWER"),
         fakeGatewayToolCall("call-shell-1", "shell", { request: { action: "run", command: `touch ${shellQuote(marker)}`, yield_time_ms: 30_000 } }),
@@ -443,7 +462,7 @@ test("an author item that names the user as a list of bytes leaves the message a
     );
     const run = (args: string[]) => runFx(args, {
       cwd: fixture.workspace,
-      env: { ...gatewayEnv(fixture, gateway), JUNKET_PERMISSION_MODE: "auto" },
+      env: { ...recoveryEnv(fixture), JUNKET_PERMISSION_MODE: "auto" },
       timeoutMs: TIMEOUT,
     });
     try {
@@ -481,8 +500,8 @@ test("a v1 event whose text is a list of bytes damages the session, which stays 
   const edits: Array<["user" | "assistant", number[]] | null> = [null, ["user", [111, 107]], ["user", [27, 91, 50, 74]], ["assistant", [65, 78, 83]]];
   for (const edit of edits) {
     const fixture = createFixture("fx-v1-event-bytes-");
-    const gateway = startFakeGateway([fakeGatewayFinalText("RESUMED_ANSWER")]);
-    const run = (args: string[]) => runFx(args, { cwd: fixture.workspace, env: gatewayEnv(fixture, gateway), timeoutMs: TIMEOUT });
+    const gateway = await startGateway(fixture, [fakeGatewayFinalText("RESUMED_ANSWER")]);
+    const run = (args: string[]) => runFx(args, { cwd: fixture.workspace, env: recoveryEnv(fixture), timeoutMs: TIMEOUT });
     try {
       const [id] = copyV1Fixture(fixture.home, "plain");
       const events = join(fixture.home, ".junket", "sessions", id!, "events.jsonl");
@@ -617,18 +636,19 @@ function createLegacySession(fixture: ReturnType<typeof createFixture>, version:
   writeJson("display.json", {
     schema_version: 1, title: LEGACY_TITLE, preview: null, origin_workspace_root: fixture.workspace,
   });
-  writeFileSync(join(fixture.home, ".junket", "settings.json"), JSON.stringify({
-    model: "workspace/default", effort: "low", fast_mode: false, }), { mode: 0o600 });
+  // Keep the configured connection the fixture's fake server wrote, so the
+  // converted session resumes through it rather than the host-only route.
+  const settingsPath = join(fixture.home, ".junket", "settings.json");
+  const settings = existsSync(settingsPath) ? JSON.parse(readFileSync(settingsPath, "utf8")) : {};
+  writeFileSync(settingsPath, JSON.stringify({
+    ...settings, model: "workspace/default", effort: "low", fast_mode: false, }), { mode: 0o600 });
   return { id, source, watermarkPath };
 }
 
-function legacyGatewayEnv(
-  fixture: ReturnType<typeof createFixture>,
-  gateway: ReturnType<typeof startFakeGateway>,
-) {
+function legacyGatewayEnv(fixture: ReturnType<typeof createFixture>) {
   return {
-    ...gatewayEnv(fixture, gateway), JUNKET_MODEL: undefined, JUNKET_EFFORT: undefined,
-    JUNKET_FAST_MODE: undefined, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+    ...recoveryEnv(fixture), JUNKET_MODEL: undefined, JUNKET_EFFORT: undefined,
+    JUNKET_FAST_MODE: undefined,
     JUNKET_TRACE_LOG: join(fixture.root, "legacy.trace.log"), JUNKET_TRACE_SCOPES: "tool,session,agent",
   };
 }
@@ -664,10 +684,10 @@ async function expectLegacyConverted(home: string, id: string) {
 }
 
 function expectLegacyRequest(request: { body: string; headers: Headers }) {
-  expect(request.headers.get("ai-language-model-id")).toBe(FAKE_GATEWAY_MODEL);
-  expect(JSON.parse(request.body)).toMatchObject({
-    reasoning: "high", providerOptions: { gateway: { speed: "fast" } },
-  });
+  // The gateway names the model in a header and carries its reasoning and
+  // routing in `providerOptions`; a configured connection names the model in
+  // the body, and the conversation travels as Chat messages.
+  expect(JSON.parse(request.body).model).toBe(FAKE_GATEWAY_MODEL);
   expect(request.body).toContain(LEGACY_ANSWER);
   expect(request.body).toContain(LEGACY_TOOL_EVIDENCE);
   expect(request.body.split(LEGACY_PARTIAL)).toHaveLength(2);
@@ -678,7 +698,7 @@ function expectLegacyRequest(request: { body: string; headers: Headers }) {
 describe("session recovery", () => {
   test.skipIf(!tmuxAvailable())("a legacy session with saved usage resumes through latest and exact session flows", async () => {
     const fixture = createFixture("fx-session-legacy-cache-");
-    const gateway = startFakeGateway([
+    const gateway = await startGateway(fixture, [
       fakeGatewayFinalText("HEALTHY_LATEST_USAGE"),
       fakeGatewayFinalText("LEGACY_USAGE_CONTINUED"),
     ], LEGACY_GATEWAY_OPTIONS);
@@ -712,7 +732,7 @@ describe("session recovery", () => {
         through_event_id: records.at(-1).event_id, through_event_log_bytes: Buffer.byteLength(events) }), { mode: 0o600 });
       const oldHashes = savedFileHashes(legacy.source);
       const healthyId = await createSavedSession(fixture, gateway);
-      const env = { ...legacyGatewayEnv(fixture, gateway), JUNKET_SOUND: "0", JUNKET_TEST_SKIP_ONBOARDING: "1" };
+      const env = { ...legacyGatewayEnv(fixture), JUNKET_SOUND: "0", JUNKET_TEST_SKIP_ONBOARDING: "1" };
       async function resume(args: string[], marker: string, label: string) {
         const stderrPath = join(fixture.root, `${label}.stderr`);
         tui = await TmuxSession.create({
@@ -740,7 +760,7 @@ describe("session recovery", () => {
       await expectLegacyConverted(fixture.home, legacy.id);
       expect(gateway.requests).toHaveLength(1);
       const continued = await continueSession(fixture, gateway, legacy.id);
-      expect(continued.code).toBe(0);
+      expect(continued.code, continued.stderr).toBe(0);
       expect(continued.stderr).toBe("");
       expect(JSON.parse(continued.stdout).session_id).toBe(legacy.id);
       expect(continued.stdout).toContain("LEGACY_USAGE_CONTINUED");
@@ -756,13 +776,13 @@ describe("session recovery", () => {
 
   test("recover leaves a whole session alone and copies one whose saved rules can't be read without them", async () => {
     const fixture = createFixture("fx-session-current-healthy-");
-    const gateway = startFakeGateway([]);
+    const gateway = await startGateway(fixture, []);
     try {
       const [id] = copyV1Fixture(fixture.home, "rules");
       const source = join(fixture.home, ".junket", "sessions", id!);
       const before = savedFileHashes(source);
       const result = await runFx(["session", "recover", id!, "--json"], {
-        cwd: fixture.workspace, env: gatewayEnv(fixture, gateway), timeoutMs: TIMEOUT,
+        cwd: fixture.workspace, env: recoveryEnv(fixture), timeoutMs: TIMEOUT,
       });
       expect(result.code).toBe(1);
       expect(result.stderr).toBe("");
@@ -775,7 +795,7 @@ describe("session recovery", () => {
       async function expectCopiedWithoutRules() {
         const damaged = savedFileHashes(source);
         const copied = await runFx(["session", "recover", id!, "--json"], {
-          cwd: fixture.workspace, env: gatewayEnv(fixture, gateway), timeoutMs: TIMEOUT,
+          cwd: fixture.workspace, env: recoveryEnv(fixture), timeoutMs: TIMEOUT,
         });
         expect(copied.code).toBe(0);
         expect(copied.stderr).toBe("");
@@ -801,7 +821,7 @@ describe("session recovery", () => {
 
   test("recover answers that a whole v1 family an old junket left readable by others needs none, and the family still converts", async () => {
     const fixture = createFixture("fx-session-readable-v1-");
-    const gateway = startFakeGateway([fakeGatewayFinalText("READABLE_V1_CONTINUED")]);
+    const gateway = await startGateway(fixture, [fakeGatewayFinalText("READABLE_V1_CONTINUED")]);
     try {
       const ids = copyV1Fixture(fixture.home, "family", 3);
       // An old release left every folder 0755 and every file 0644, its
@@ -817,7 +837,7 @@ describe("session recovery", () => {
       const id = ids[0]!;
       const source = join(sessions, id);
       const before = savedFileHashes(source);
-      const env = gatewayEnv(fixture, gateway);
+      const env = recoveryEnv(fixture);
 
       const json = await runFx(["session", "recover", id, "--json"], { cwd: fixture.workspace, env, timeoutMs: TIMEOUT });
       expect(json.code).toBe(1);
@@ -835,7 +855,7 @@ describe("session recovery", () => {
 
       // Resuming it, as recover said to, converts the family.
       const continued = await continueSession(fixture, gateway, id);
-      expect(continued.code).toBe(0);
+      expect(continued.code, continued.stderr).toBe(0);
       expect(withoutConversionNotice(continued.stderr)).toBe("");
       expect(JSON.parse(continued.stdout)).toMatchObject({ session_id: id, output: "READABLE_V1_CONTINUED" });
       expect(existsSync(source)).toBe(false);
@@ -858,13 +878,13 @@ describe("session recovery", () => {
 
   test("a v1 session folder others can write is refused as unsafe by show, recover, convert and resume, and stays", async () => {
     const fixture = createFixture("fx-session-writable-v1-");
-    const gateway = startFakeGateway([fakeGatewayFinalText("WRITABLE_V1_CONTINUED")]);
+    const gateway = await startGateway(fixture, [fakeGatewayFinalText("WRITABLE_V1_CONTINUED")]);
     try {
       const [id] = copyV1Fixture(fixture.home, "side");
       const source = join(fixture.home, ".junket", "sessions", id!);
       chmodSync(source, 0o757);
       const before = savedFileHashes(source);
-      const env = gatewayEnv(fixture, gateway);
+      const env = recoveryEnv(fixture);
       const run = (args: string[]) => runFx(args, { cwd: fixture.workspace, env, timeoutMs: TIMEOUT });
       // Show and recover give the reason, with the folder and the fix.
       for (const [args, verb] of [[["session", id!], "read"], [["session", "recover", id!], "recovered"]] as const) {
@@ -919,9 +939,9 @@ describe("session recovery", () => {
 
   test("a v1 subagent folder or session file others can write is refused with its path and the fix, and stays", async () => {
     const fixture = createFixture("fx-session-writable-v1-parts-");
-    const gateway = startFakeGateway([]);
+    const gateway = await startGateway(fixture, []);
     try {
-      const env = gatewayEnv(fixture, gateway);
+      const env = recoveryEnv(fixture);
       const run = (args: string[]) => runFx(args, { cwd: fixture.workspace, env, timeoutMs: TIMEOUT });
       const sessions = join(fixture.home, ".junket", "sessions");
 
@@ -969,7 +989,7 @@ describe("session recovery", () => {
     test(`current conversation recovery preserves exact checkpoints and artifacts with open=${checkpointedTurn} full coverage=${fullCoverage}`, async () => {
       const fixture = createFixture("fx-session-current-copy-");
       const responses: Response[] = [];
-      const gateway = startFakeGateway(responses);
+      const gateway = await startGateway(fixture, responses);
       try {
         // One saved command result, under tool-results/ and logs/commands/.
         const [id] = copyV1Fixture(fixture.home, "side");
@@ -998,7 +1018,7 @@ describe("session recovery", () => {
         writeFileSync(eventPath, prefix + "invalid CORRUPT_TAIL_MUST_NOT_REPLAY\n", { mode: 0o600 });
         const before = savedFileHashes(source);
         const recovered = await runFx(["session", "recover", id!, "--json"], {
-          cwd: fixture.workspace, env: gatewayEnv(fixture, gateway), timeoutMs: TIMEOUT,
+          cwd: fixture.workspace, env: recoveryEnv(fixture), timeoutMs: TIMEOUT,
         });
         expect(recovered.code).toBe(0);
         expect(recovered.stderr).toBe("");
@@ -1030,10 +1050,10 @@ describe("session recovery", () => {
         const tracePath = join(fixture.root, "continue.trace.log");
         const continued = await runFx(["ask", "--json", "--full-access", "--resume", result.recovered_id, "Read the retained result. Do not repeat completed commands."], {
           cwd: fixture.workspace,
-          env: { ...gatewayEnv(fixture, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "tool,session,agent" },
+          env: { ...recoveryEnv(fixture), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "tool,session,agent" },
           timeoutMs: TIMEOUT,
         });
-        expect(continued.code).toBe(0);
+        expect(continued.code, continued.stderr).toBe(0);
         expect(JSON.parse(continued.stdout)).toMatchObject({ output: "RECOVERED_CONTINUATION_SAVED", tool_calls: [{ name: "read_tool_result", status: "success" }] });
         expect(gateway.requests).toHaveLength(2);
         // Only the read ran; the saved command did not run again.
@@ -1047,7 +1067,7 @@ describe("session recovery", () => {
         expect(read?.output).toContain("12760");
         expect(savedFileHashes(source)).toEqual(before);
         const inspected = await runFx(["session", "--id", result.recovered_id, "--json"], {
-          cwd: fixture.workspace, env: gatewayEnv(fixture, gateway), timeoutMs: TIMEOUT,
+          cwd: fixture.workspace, env: recoveryEnv(fixture), timeoutMs: TIMEOUT,
         });
         expect(inspected.code).toBe(0);
         expect(inspected.stderr).toBe("");
@@ -1063,7 +1083,7 @@ describe("session recovery", () => {
     test(`current recovery excludes checkpoint splitting a call/result pair with tail=${tail.length > 0}`, async () => {
       const fixture = createFixture("fx-session-current-cut-");
       const responses: Response[] = [];
-      const gateway = startFakeGateway(responses);
+      const gateway = await startGateway(fixture, responses);
       try {
         const [id] = copyV1Fixture(fixture.home, "side");
         const source = join(fixture.home, ".junket", "sessions", id!);
@@ -1076,7 +1096,7 @@ describe("session recovery", () => {
         } }) + "\n" + tail);
         const before = savedFileHashes(source);
         const recovered = await runFx(["session", "recover", id!, "--json"], {
-          cwd: fixture.workspace, env: gatewayEnv(fixture, gateway), timeoutMs: TIMEOUT,
+          cwd: fixture.workspace, env: recoveryEnv(fixture), timeoutMs: TIMEOUT,
         });
         if (!tail) {
           // Nothing else is damaged, so the session converts as it is (D75):
@@ -1090,7 +1110,9 @@ describe("session recovery", () => {
           expect(JSON.parse(converted.stdout).output).toBe("CUT_CONTINUED");
           // The model gets the summary, then the whole first turn: its call
           // always with its result.
-          const prompt = JSON.parse(gateway.requests[0]!.body).prompt.filter((message: any) => message.role !== "system");
+          // Chat Completions sends the conversation as messages, the summary
+          // as the first one after the system prompts.
+          const prompt = JSON.parse(gateway.requests[0]!.body).messages.filter((message: any) => message.role !== "system");
           expect(JSON.stringify(prompt[0].content)).toContain("INVALID_SPLIT_CHECKPOINT");
           expect(prompt.slice(1).map((message: any) => message.role)).toEqual(["user", "assistant", "tool", "assistant", "user"]);
           return;
@@ -1104,14 +1126,14 @@ describe("session recovery", () => {
         expect(savedText(fixture.home, result.recovered_id)).not.toContain("INVALID_SPLIT_CHECKPOINT");
         expect(savedFileHashes(source)).toEqual(before);
         const inspected = await runFx(["session", "--id", result.recovered_id, "--json"], {
-          cwd: fixture.workspace, env: gatewayEnv(fixture, gateway), timeoutMs: TIMEOUT,
+          cwd: fixture.workspace, env: recoveryEnv(fixture), timeoutMs: TIMEOUT,
         });
         expect(inspected.code).toBe(0);
         expect(inspected.stderr).toBe("");
         expect(inspected.stdout).toContain("CONV_CALLS_DONE");
         responses.push(fakeGatewayFinalText("CUT_CONTINUED"));
         const continued = await continueSession(fixture, gateway, result.recovered_id);
-        expect(continued.code).toBe(0);
+        expect(continued.code, continued.stderr).toBe(0);
         expect(JSON.parse(continued.stdout).output).toBe("CUT_CONTINUED");
         expect(gateway.requests).toHaveLength(1);
         expect(savedFileHashes(source)).toEqual(before);
@@ -1125,7 +1147,7 @@ describe("session recovery", () => {
   for (const damage of ["missing-result", "changed-result"] as const) {
     test(`current conversation recovery copies past a ${damage} and says it could not verify it`, async () => {
       const fixture = createFixture("fx-session-current-unverified-");
-      const gateway = startFakeGateway([fakeGatewayFinalText("UNVERIFIED_CONTINUED")]);
+      const gateway = await startGateway(fixture, [fakeGatewayFinalText("UNVERIFIED_CONTINUED")]);
       try {
         const [id] = copyV1Fixture(fixture.home, "side");
         const source = join(fixture.home, ".junket", "sessions", id!);
@@ -1140,7 +1162,7 @@ describe("session recovery", () => {
         }
         const before = savedFileHashes(source);
         const recovered = await runFx(["session", "recover", id!, "--json"], {
-          cwd: fixture.workspace, env: gatewayEnv(fixture, gateway), timeoutMs: TIMEOUT,
+          cwd: fixture.workspace, env: recoveryEnv(fixture), timeoutMs: TIMEOUT,
         });
         // The conversation is copied without that file, and recover says so
         // with its partial-recovery exit (D74); v1 refused the whole recovery.
@@ -1150,9 +1172,9 @@ describe("session recovery", () => {
         expect(result).toMatchObject({ kind: "session_recovery", source_id: id, status: "recovered_with_unverified_artifacts" });
         expect(savedFileHashes(source)).toEqual(before);
         const continued = await runFx(["ask", "--json", "--resume", result.recovered_id, "What did the command print?"], {
-          cwd: fixture.workspace, env: gatewayEnv(fixture, gateway), timeoutMs: TIMEOUT,
+          cwd: fixture.workspace, env: recoveryEnv(fixture), timeoutMs: TIMEOUT,
         });
-        expect(continued.code).toBe(0);
+        expect(continued.code, continued.stderr).toBe(0);
         expect(gateway.requests[0]!.body).toContain("Saved tool-result content is unavailable.");
         expect(gateway.requests).toHaveLength(1);
       } finally {
@@ -1165,7 +1187,7 @@ describe("session recovery", () => {
   for (const damage of ["metadata", "private-child", "private-marker", "first-record"] as const) {
     test(`current conversation recovery refuses ${damage} without publishing a copy`, async () => {
       const fixture = createFixture("fx-session-current-refusal-");
-      const gateway = startFakeGateway([]);
+      const gateway = await startGateway(fixture, []);
       try {
         const [id] = copyV1Fixture(fixture.home, "side");
         const source = join(fixture.home, ".junket", "sessions", id!);
@@ -1197,7 +1219,7 @@ describe("session recovery", () => {
         }
         const before = savedFileHashes(source);
         const result = await runFx(["session", "recover", id!, "--json"], {
-          cwd: fixture.workspace, env: gatewayEnv(fixture, gateway), timeoutMs: TIMEOUT,
+          cwd: fixture.workspace, env: recoveryEnv(fixture), timeoutMs: TIMEOUT,
         });
         expect(result.code).toBe(1);
         expect(result.stderr).toBe("");
@@ -1217,7 +1239,7 @@ describe("session recovery", () => {
 
   test.skipIf(!tmuxAvailable())("resume picker discovers a checkpoint from an unfinished first turn", async () => {
     const fixture = createFixture("fx-session-first-checkpoint-");
-    const gateway = startFakeGateway([fakeGatewayFinalText("CHECKPOINT_TURN_RECOVERED")]);
+    const gateway = await startGateway(fixture, [fakeGatewayFinalText("CHECKPOINT_TURN_RECOVERED")]);
     let tui: TmuxSession | null = null;
     try {
       const [sessionId] = copyV1Fixture(fixture.home, "plain", 1, fixture.workspace) as [string];
@@ -1230,7 +1252,7 @@ describe("session recovery", () => {
       })).join("\n") + "\n";
       writeFileSync(eventsPath, checkpoint, { mode: 0o600 });
       const listed = await runFx(["sessions", "--json"], {
-        cwd: fixture.workspace, env: gatewayEnv(fixture, gateway), timeoutMs: TIMEOUT,
+        cwd: fixture.workspace, env: recoveryEnv(fixture), timeoutMs: TIMEOUT,
       });
       expect(listed.code).toBe(0);
       expect(JSON.parse(listed.stdout).sessions.map((entry: { id: string }) => entry.id))
@@ -1240,7 +1262,7 @@ describe("session recovery", () => {
       expect(readFileSync(eventsPath, "utf8")).toBe(checkpoint);
 
       const stderrPath = join(fixture.root, "tui.stderr");
-      tui = await TmuxSession.create({ cwd: fixture.workspace, env: gatewayEnv(fixture, gateway), stderrPath });
+      tui = await TmuxSession.create({ cwd: fixture.workspace, env: recoveryEnv(fixture), stderrPath });
       await tui.waitForComposer(TIMEOUT);
       await tui.sendText("/resume");
       await tui.waitForText("CONV_FIRST", TIMEOUT);
@@ -1266,7 +1288,7 @@ describe("session recovery", () => {
 
   test.skipIf(!tmuxAvailable())("latest resume ignores unrelated history and unfinished migration", async () => {
     const fixture = createFixture("fx-continue-isolated-discovery-");
-    const gateway = startFakeGateway([fakeGatewayFinalText("CONTINUE_DISCOVERY_OK")]);
+    const gateway = await startGateway(fixture, [fakeGatewayFinalText("CONTINUE_DISCOVERY_OK")]);
     let tui: TmuxSession | null = null;
     try {
       const [id] = copyV1Fixture(fixture.home, "plain", 1, fixture.workspace) as [string];
@@ -1294,7 +1316,7 @@ describe("session recovery", () => {
       const stderrPath = join(fixture.root, "continue.stderr");
       tui = await TmuxSession.create({
         cmd: `${JSON.stringify(JUNKET_BIN)} --resume last`,
-        cwd: fixture.workspace, env: gatewayEnv(fixture, gateway), stderrPath,
+        cwd: fixture.workspace, env: recoveryEnv(fixture), stderrPath,
       });
       await tui.waitForComposer(TIMEOUT);
       await tui.waitForText("CONV_FIRST_ANSWER", TIMEOUT);
@@ -1325,7 +1347,7 @@ describe("session recovery", () => {
     test.skipIf(!tmuxAvailable())(`legacy v${version} checkpoint resumes through ${entry} and survives close/reopen`, async () => {
       const fixture = createFixture("fx-legacy-resume-flow-");
       const legacy = createLegacySession(fixture, version);
-      const gateway = startFakeGateway([
+      const gateway = await startGateway(fixture, [
         fakeGatewayFinalText("LEGACY_EXACT_REOPEN_SAVED"),
         fakeGatewayFinalText("LEGACY_CONTINUE_SAVED"),
       ], LEGACY_GATEWAY_OPTIONS);
@@ -1333,7 +1355,7 @@ describe("session recovery", () => {
       try {
         const before = savedFileHashes(legacy.source);
         const inspected = await runFx(["session", "--id", legacy.id, "--json"], {
-          cwd: fixture.workspace, env: legacyGatewayEnv(fixture, gateway), timeoutMs: TIMEOUT,
+          cwd: fixture.workspace, env: legacyGatewayEnv(fixture), timeoutMs: TIMEOUT,
         });
         expect(inspected.code).toBe(0);
         expect(inspected.stderr).toBe("");
@@ -1353,7 +1375,7 @@ describe("session recovery", () => {
           const stderrPath = join(fixture.root, `legacy-${index}.stderr`);
           tui = await TmuxSession.create({
             cmd: [JUNKET_BIN, ...args].map((arg) => JSON.stringify(arg)).join(" "),
-            cwd: fixture.workspace, env: legacyGatewayEnv(fixture, gateway), stderrPath,
+            cwd: fixture.workspace, env: legacyGatewayEnv(fixture), stderrPath,
           });
           if (index === 0 && entry !== "--resume id") {
             if (entry === "/resume") {
@@ -1413,7 +1435,7 @@ describe("session recovery", () => {
   test("legacy ask resume fails closed at a bad watermark then preserves archived evidence on retry", async () => {
     const fixture = createFixture("fx-legacy-ask-recovery-");
     const legacy = createLegacySession(fixture, 4);
-    const gateway = startFakeGateway([
+    const gateway = await startGateway(fixture, [
       fakeGatewayFinalText("LEGACY_ASK_SAVED"),
       fakeGatewayFinalText("LEGACY_ASK_REOPEN_SAVED"),
     ], LEGACY_GATEWAY_OPTIONS);
@@ -1424,7 +1446,7 @@ describe("session recovery", () => {
       }));
       const before = savedFileHashes(legacy.source);
       const failed = await runFx(["ask", "--json", "--auto", "--resume", legacy.id, "Do not run with invalid history."], {
-        cwd: fixture.workspace, env: legacyGatewayEnv(fixture, gateway), timeoutMs: TIMEOUT,
+        cwd: fixture.workspace, env: legacyGatewayEnv(fixture), timeoutMs: TIMEOUT,
       });
       expect(failed.timedOut).toBe(false);
       expect(failed.code).toBe(1);
@@ -1436,7 +1458,7 @@ describe("session recovery", () => {
 
       for (const [index, args] of [["--resume", legacy.id], ["--resume", "last"]].entries()) {
         const result = await runFx(["ask", "--json", "--auto", ...args, "Continue the synthetic saved conversation."], {
-          cwd: fixture.workspace, env: legacyGatewayEnv(fixture, gateway), timeoutMs: TIMEOUT,
+          cwd: fixture.workspace, env: legacyGatewayEnv(fixture), timeoutMs: TIMEOUT,
         });
         expect(result.code).toBe(0);
         expect(withoutConversionNotice(result.stderr)).toBe("");
@@ -1461,7 +1483,7 @@ describe("session recovery", () => {
     test(`legacy ask resume does not resurrect a checkpoint superseded by ${kind}`, async () => {
       const fixture = createFixture("fx-legacy-checkpoint-superseded-");
       const legacy = createLegacySession(fixture, 4);
-      const gateway = startFakeGateway([fakeGatewayFinalText("SUPERSESSION_ASK_SAVED")], LEGACY_GATEWAY_OPTIONS);
+      const gateway = await startGateway(fixture, [fakeGatewayFinalText("SUPERSESSION_ASK_SAVED")], LEGACY_GATEWAY_OPTIONS);
       try {
         const eventsPath = join(legacy.source, "events.jsonl");
         const events = readFileSync(eventsPath, "utf8");
@@ -1491,7 +1513,7 @@ describe("session recovery", () => {
         expect(gateway.requests).toHaveLength(0);
         const prompt = "Continue after the superseding legacy event.";
         const result = await runFx(["ask", "--json", "--auto", "--resume", legacy.id, prompt], {
-          cwd: fixture.workspace, env: legacyGatewayEnv(fixture, gateway), timeoutMs: TIMEOUT,
+          cwd: fixture.workspace, env: legacyGatewayEnv(fixture), timeoutMs: TIMEOUT,
         });
         expect(result.code).toBe(0);
         expect(withoutConversionNotice(result.stderr)).toBe("");
@@ -1532,7 +1554,7 @@ describe("session recovery", () => {
   ]) {
     test.skipIf(process.platform === "win32")(`ask resume last rejects a FIFO ${target} promptly without writes`, async () => {
       const fixture = createFixture("fx-session-fifo-");
-      const gateway = startFakeGateway([]);
+      const gateway = await startGateway(fixture, []);
       try {
         const id = fenced ? "fenced-legacy-fifo" : copyV1Fixture(fixture.home, "plain", 1, fixture.workspace)[0]!;
         const source = join(fixture.home, ".junket", "sessions", id);
@@ -1555,7 +1577,7 @@ describe("session recovery", () => {
         expect(fifoBefore.isFIFO()).toBe(true);
         const namesBefore = readdirSync(source, { recursive: true }).sort();
         const result = await runFx(["ask", "--json", "--auto", "--resume", "last", "Never open the FIFO."], {
-          cwd: fixture.workspace, env: gatewayEnv(fixture, gateway), timeoutMs: 5_000,
+          cwd: fixture.workspace, env: recoveryEnv(fixture), timeoutMs: 5_000,
         });
         expect(result.timedOut).toBe(false);
         expect(result.killSent).toBe(false);
@@ -1589,7 +1611,7 @@ describe("session recovery", () => {
 
   test("latest resume discovers and repairs a partial final JSONL record", async () => {
     const fixture = createFixture("fx-session-partial-record-");
-    const gateway = startFakeGateway([fakeGatewayFinalText("PARTIAL_RECORD_RECOVERED")]);
+    const gateway = await startGateway(fixture, [fakeGatewayFinalText("PARTIAL_RECORD_RECOVERED")]);
     try {
       const [sessionId] = copyV1Fixture(fixture.home, "plain", 1, fixture.workspace) as [string];
       const eventsPath = join(fixture.home, ".junket", "sessions", sessionId, "events.jsonl");
@@ -1598,7 +1620,7 @@ describe("session recovery", () => {
 
       const listed = await runFx(["sessions", "--json"], {
         cwd: fixture.workspace,
-        env: gatewayEnv(fixture, gateway),
+        env: recoveryEnv(fixture),
         timeoutMs: TIMEOUT,
       });
       expect(listed.code).toBe(0);
@@ -1627,7 +1649,7 @@ describe("session recovery", () => {
   for (const partialNextRecord of [false, true]) {
     test(`an unfinished last turn converts as interrupted with partial next record=${partialNextRecord}`, async () => {
       const fixture = createFixture("fx-session-unfinished-turn-");
-      const gateway = startFakeGateway([fakeGatewayFinalText("UNFINISHED_TURN_RECOVERED")]);
+      const gateway = await startGateway(fixture, [fakeGatewayFinalText("UNFINISHED_TURN_RECOVERED")]);
       try {
         const [sessionId] = copyV1Fixture(fixture.home, "plain") as [string];
         const eventsPath = join(
@@ -1675,7 +1697,7 @@ describe("session recovery", () => {
 
   const failsClosedOnCorruptHistory = async (fault: "malformed" | "oversized" | "unreadable") => {
     const fixture = createFixture("fx-session-middle-corruption-");
-    const gateway = startFakeGateway([]);
+    const gateway = await startGateway(fixture, []);
     try {
       const [sessionId] = copyV1Fixture(fixture.home, "plain") as [string];
       const eventsPath = join(
