@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { FAKE_GATEWAY_MODEL, startDynamicFakeGateway, startFakeGateway } from "../tmux-helpers";
+import { FAKE_GATEWAY_MODEL, startDynamicFakeGateway, startFakeGateway, type FakeGatewayModel } from "../tmux-helpers";
 
 // Every end-to-end test that needs a model server drives it through a
 // configured connection, so the fake servers also answer the
@@ -20,7 +20,16 @@ export async function configureFakeGatewayConnection(
   profile: string,
   baseUrl: string,
   model: string | undefined,
-  options: { replace?: boolean; authEnv?: string; visionModel?: string; titleModel?: string } = {},
+  options: {
+    replace?: boolean;
+    authEnv?: string;
+    visionModel?: string;
+    titleModel?: string;
+    /// The models to derive metadata from, when the server answers its
+    /// catalog from a function: asking it here would consume a scripted
+    /// reply before the run.
+    catalog?: FakeGatewayModel[];
+  } = {},
 ): Promise<void> {
   mkdirSync(profile, { recursive: true, mode: 0o700 });
   const path = join(profile, "settings.json");
@@ -56,15 +65,17 @@ export async function configureFakeGatewayConnection(
     },
   });
   const metadata: Record<string, unknown> = {};
-  let served: any[] = [];
-  try {
-    const response = await fetch(`${baseUrl}/__junket-test-models`);
-    if (response.ok) {
-      const body = await response.json();
-      if (Array.isArray(body)) served = body;
+  let served: any[] = options.catalog ? [...options.catalog] : [];
+  if (!options.catalog) {
+    try {
+      const response = await fetch(`${baseUrl}/__junket-test-models`);
+      if (response.ok) {
+        const body = await response.json();
+        if (Array.isArray(body)) served = body;
+      }
+    } catch {
+      served = [];
     }
-  } catch {
-    served = [];
   }
   for (const entry of served) {
     if (typeof entry?.id !== "string") continue;
