@@ -680,7 +680,12 @@ export async function asChatCompletions(response: Response, model: string): Prom
   // A held reply streams one event, waits on the test, then finishes. Reading
   // it to the end first would park the reply the test is waiting to release,
   // so every complete line is rewritten as it arrives.
-  const base = { id: "chat-fake", object: "chat.completion.chunk", model };
+  // The chunk id names the reply on this wire, so a fixture that opens with a
+  // `start` event carrying the gateway's generation id serves that id as the
+  // chunk id. Every chunk of one reply agrees, as Chat Completions requires.
+  // A reply with no generation id has no id, as some servers send it.
+  let chunkId: string | null = null;
+  const base = { get id() { return chunkId ?? undefined; }, object: "chat.completion.chunk", model };
   const toolIndexes = new Map<string, number>();
   // Calls whose arguments arrive as tool-input-start/delta/end frames. The
   // gateway parser accumulates those itself; Chat Completions accumulates
@@ -693,11 +698,16 @@ export async function asChatCompletions(response: Response, model: string): Prom
   let started = false;
   let partial = "";
   const rewrite = (controller: TransformStreamDefaultController<Uint8Array>) => {
-    const send = (frame: object) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(frame)}\n\n`));
-    if (!started) {
-      started = true;
-      send({ ...base, choices: [{ index: 0, delta: { role: "assistant" }, finish_reason: null }] });
-    }
+    const enqueue = (frame: object) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(frame)}\n\n`));
+    // The role chunk waits for the first frame that is not the opening
+    // metadata: a `start` event names the id every chunk, this one included.
+    const send = (frame: object) => {
+      if (!started) {
+        started = true;
+        enqueue({ ...base, choices: [{ index: 0, delta: { role: "assistant" }, finish_reason: null }] });
+      }
+      enqueue(frame);
+    };
     return send;
   };
   const handle = (line: string, send: (frame: object) => void) => {
@@ -714,9 +724,15 @@ export async function asChatCompletions(response: Response, model: string): Prom
       finishReason?: { unified?: string };
       usage?: { inputTokens?: { total?: number }; outputTokens?: { total?: number } };
       error?: { code?: string; message?: string };
+      providerMetadata?: { gateway?: { generationId?: string } };
     };
     try { event = JSON.parse(data); } catch { return; }
     switch (event.type) {
+      case "start": {
+        const id = event.providerMetadata?.gateway?.generationId;
+        if (typeof id === "string" && id.length > 0) chunkId = id;
+        break;
+      }
       case "error":
         // Chat Completions reports a mid-stream failure as an error frame and
         // then ends the stream (src/gateway/chat_completions_protocol.zig:706).

@@ -1,14 +1,16 @@
+// e2e-matrix
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { onlySessionId } from "./saved-sessions";
 import { createConfiguredProviderFixture } from "./fixtures/chat-completions";
+import { configureFakeGatewayConnection, startFxGateway } from "./fixtures/configured-connection";
 import { stdoutFrames } from "./render-lab/tape";
 
 // The shared tmux helper imports eval helpers; do not load repository dotenv files.
 process.env.JUNKET_E2E_DISABLE_DOTENV = "1";
-const { FAKE_GATEWAY_MODEL, TmuxSession, shellQuote, fakeGatewaySse, startFakeGateway, tmuxAvailable,
+const { FAKE_GATEWAY_MODEL, TmuxSession, shellQuote, fakeGatewaySse, tmuxAvailable,
   turnSettled,
   hasEmptyComposer,
 } = await import("./tmux-helpers");
@@ -36,12 +38,20 @@ function finish(reason: "stop" | "tool-calls", input: number, output: number, ge
   };
 }
 
+/// The event that opens a reply and names it. The Chat Completions wire names
+/// a reply with its chunk `id`, not with metadata at the end, so the id has to
+/// come before any frame carries it (`asChatCompletions`).
+function opening(gen: string) {
+  return { type: "start", providerMetadata: { gateway: { generationId: gen } } };
+}
+
 function textReply(text: string, input: number, output: number, gen: string): Response {
-  return fakeGatewaySse([{ type: "text-delta", id: "answer_1", delta: text }, finish("stop", input, output, gen)]);
+  return fakeGatewaySse([opening(gen), { type: "text-delta", id: "answer_1", delta: text }, finish("stop", input, output, gen)]);
 }
 
 function shellStep(text: string, id: string, command: string, input: number, output: number, gen: string): Response {
   return fakeGatewaySse([
+    opening(gen),
     { type: "text-delta", id: "answer_1", delta: text },
     { type: "tool-call", toolCallId: id, toolName: "shell", input: { request: { action: "run", command, yield_time_ms: 30_000 } } },
     finish("tool-calls", input, output, gen),
@@ -51,6 +61,7 @@ function shellStep(text: string, id: string, command: string, input: number, out
 /// A step that only calls a tool: no text before the call.
 function toolOnlyStep(id: string, command: string, gen: string): Response {
   return fakeGatewaySse([
+    opening(gen),
     { type: "tool-call", toolCallId: id, toolName: "shell", input: { request: { action: "run", command } } },
     finish("tool-calls", 50, 6, gen),
   ]);
@@ -96,21 +107,22 @@ function rateLimited(): Response {
   });
 }
 
-function setup(responses: (Response | ((body: string) => Response | Promise<Response>))[]) {
+/// A run whose model replies come from the fake server through a configured
+/// connection: the built-in gateway route is host-only (D-20), so gateway env
+/// alone never reaches a fake.
+async function setup(responses: (Response | ((body: string) => Response | Promise<Response>))[]) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "fx-full-detail-")));
   const home = join(root, "home");
   const workspace = join(root, "workspace");
   mkdirSync(home);
   mkdirSync(workspace);
-  const gateway = startFakeGateway(responses);
+  const gateway = startFxGateway(responses);
+  await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL);
   const env: Record<string, string | undefined> = {
     HOME: home,
     TERM: "xterm-256color",
     NO_COLOR: "1",
-    AI_GATEWAY_API_KEY: "fake-full-detail-key",
     VERCEL_OIDC_TOKEN: undefined,
-    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
     JUNKET_MODEL: FAKE_GATEWAY_MODEL,
     JUNKET_PERMISSION_MODE: "full-access",
     JUNKET_SOUND: "0",
@@ -221,7 +233,7 @@ function expectTwoTurns(rows: string[]) {
 
 describe("Ctrl+O full detail", () => {
   test.skipIf(!tmuxAvailable())("each prompt shows its own tools, responses, tokens, times and gen IDs in order, live and after a resume", async () => {
-    const env = setup([
+    const env = await setup([
       shellStep("Checking the folder.", "run_1", "printf 'alpha\\nbeta\\n'", 120, 18, genId(1)),
       textReply("Done: two lines.", 210, 9, genId(2)),
       textReply("Second answer.", 260, 5, genId(3)),
@@ -253,7 +265,7 @@ describe("Ctrl+O full detail", () => {
 
   test.skipIf(!tmuxAvailable())("a turn junket was stopped in keeps its prompt's time and its calls after a resume", async () => {
     let opened = false;
-    const env = setup([
+    const env = await setup([
       shellStep("Checking the folder.", "run_1", "printf 'alpha\\nbeta\\n'", 120, 18, genId(4)),
       () => {
         opened = true;
@@ -266,12 +278,24 @@ describe("Ctrl+O full detail", () => {
       await session.sendText("Stop me midway");
       await session.waitForPane(() => opened, TIMEOUT);
       const live = await fullDetail(session);
+      expectInOrder(live, [["┃ Stop me midway"], ["Checking the folder."], [MODEL, "in 120", "out 18", genId(4)], ["Ran", "printf"]]);
       await session.kill();
       // The resume comes well after the prompt, so its time can't pass for it.
       await Bun.sleep(3_000);
       session = await start(`${shellQuote(binary)} --resume ${onlySessionId(env.home)}`, env.workspace, env.env);
       const resumed = await fullDetail(session);
-      expectInOrder(resumed, [["┃ Stop me midway"], ["Checking the folder."], [MODEL, "in 120", "out 18", genId(4)], ["Ran", "printf"]]);
+      // The prompt keeps its time, its reply its details and the call its line.
+      // The result of a call the stopped request never answered in a finished
+      // step is not on disk, so the resumed turn marks it as partly run rather
+      // than claiming it ran (src/core/continuation/continuation.zig:73).
+      expectInOrder(resumed, [
+        ["┃ Stop me midway"],
+        ["Checking the folder."],
+        [MODEL, "in 120", "out 18", genId(4)],
+        ["Failed printf 'alpha\\nbeta\\n'"],
+        ["junket stopped while this tool was running, so it may have partly run"],
+        ["junket stopped before this turn finished"],
+      ]);
       const [sent, shown] = [promptTimes(live)[0]!, promptTimes(resumed)[0]!];
       expect(Math.abs(secondsOf(shown) - secondsOf(sent))).toBeLessThanOrEqual(2);
     } finally {
@@ -281,7 +305,7 @@ describe("Ctrl+O full detail", () => {
   }, 120_000);
 
   test.skipIf(!tmuxAvailable())("a failed model call junket sends again shows as retrying in the order it happened, with its details", async () => {
-    const env = setup([rateLimited(), textReply("Recovered answer.", 90, 4, genId(7))]);
+    const env = await setup([rateLimited(), textReply("Recovered answer.", 90, 4, genId(7))]);
     let session: Session | undefined;
     try {
       session = await start(shellQuote(binary), env.workspace, env.env);
@@ -292,7 +316,7 @@ describe("Ctrl+O full detail", () => {
       expectInOrder(rows, [
         ["┃ Try the flaky route"],
         ["Rate limited · retrying (try 2)"],
-        ["gateway", MODEL, "rate limited"],
+        ["local", MODEL, "rate limited"],
         ["Recovered answer."],
         [MODEL, "in 90", "out 4", "recovered on try 2", genId(7)],
         ["Turn ·"],
@@ -305,36 +329,43 @@ describe("Ctrl+O full detail", () => {
     }
   }, 120_000);
 
-  test.skipIf(!tmuxAvailable())("a blocked reply and a cut-off reply show as tries junket sent again, and only the call that answered recovered, live and after a resume", async () => {
-    const blocked = fakeGatewaySse([{ type: "finish", finishReason: { unified: "content-filter", raw: "content_filter" } }]);
+  // A reply cut off mid-stream ends the turn on a configured connection: the
+  // Chat Completions codec reports a stream that stops before its
+  // `finish_reason` as `IncompleteStream` (src/gateway/chat_completions_protocol.zig:695,977),
+  // which is neither an unreadable reply nor a network failure
+  // (src/gateway/client.zig:114-121), so no resend is made. The block that
+  // finished this turn before the port is a stream error too
+  // (src/gateway/chat_completions_protocol.zig:980). What both keep is the
+  // text they sent, shown above the turn's error, live and after a resume.
+  test.skipIf(!tmuxAvailable())("a cut-off reply ends the turn after the text it sent, live and after a resume", async () => {
     // Some text, then the stream ends without its finish.
     const cutOff = fakeGatewaySse([{ type: "text-delta", id: "answer_1", delta: "CUT_OFF_PART" }]);
-    const env = setup([blocked, cutOff, textReply("Recovered answer.", 90, 4, genId(9))]);
-    // The rows each call shows: its failure and next try, where it went,
-    // or the try that worked.
+    const env = await setup([cutOff]);
     const callRows = (rows: string[]) =>
-      rows.filter((row) => / · (retrying \(try|recovered on try)|Error · |^ {4}gateway · /.test(row)).map((row) => row.replace(/\d\d:\d\d:\d\d/, "T"));
+      rows.filter((row) => row.includes("IncompleteStream") || row.trimStart().startsWith("local · ")).map((row) => row.replace(/\d\d:\d\d:\d\d/, "T"));
     let session: Session | undefined;
     try {
       session = await start(shellQuote(binary), env.workspace, env.env);
-      await ask(session, "Try the blocked route", "Recovered answer.");
+      await session.sendText("Try the cut-off route");
+      await session.waitForText("Request failed", TIMEOUT);
+      await session.waitForComposer(TIMEOUT);
       const live = await fullDetail(session);
       expectNoClutter(live);
       expectInOrder(live, [
-        ["┃ Try the blocked route"],
-        ["Blocked by the content filter · retrying (try 2)"],
-        [`    gateway · ${MODEL} · content filter · no gen ID returned`],
-        ["Connection lost · retrying (try 3)"],
-        [`    gateway · ${MODEL} · interrupted · no gen ID returned`],
-        ["Recovered answer."],
-        [MODEL, "in 90", "out 4", "recovered on try 3", genId(9)],
-        ["Turn ·"],
+        ["┃ Try the cut-off route"],
+        ["CUT_OFF_PART"],
+        ["Error ·", "IncompleteStream"],
+        [`    local · ${MODEL} · no gen ID returned`],
+        ["Error ·", "Request failed: incomplete stream"],
       ]);
-      expect(live.filter((row) => row.includes("recovered on try"))).toHaveLength(1);
-      expect(live.some((row) => row.includes("Error ·"))).toBe(false);
+      expect(live.some((row) => row.includes("retrying (try"))).toBe(false);
       await session.kill();
       session = await start(`${shellQuote(binary)} --resume ${onlySessionId(env.home)}`, env.workspace, env.env);
-      expect(callRows(await fullDetail(session))).toEqual(callRows(live));
+      const resumed = await fullDetail(session);
+      // The call keeps its rows; the turn's own end reads what a resumed turn
+      // says, not the words the live one wrote.
+      expect(callRows(resumed)).toEqual(callRows(live));
+      expectInOrder(resumed, [["CUT_OFF_PART"], ["Error ·", "IncompleteStream"], ["Error ·"]]);
     } finally {
       await session?.kill();
       env.cleanup();
@@ -347,7 +378,7 @@ describe("Ctrl+O full detail", () => {
       status: 503,
       headers: { "content-type": "application/json", "retry-after": "1" },
     });
-    const env = setup([
+    const env = await setup([
       unavailable,
       () => {
         retrySent = true;
@@ -356,7 +387,7 @@ describe("Ctrl+O full detail", () => {
       textReply("Answered after the crash.", 40, 3, genId(10)),
     ]);
     const retryRow = /^  \d\d:\d\d:\d\d · Gateway error · retrying \(try 2\)$/;
-    const hintRow = `    gateway · ${MODEL} · unavailable · server asked to wait 1 s · no gen ID returned`;
+    const hintRow = `    local · ${MODEL} · unavailable · server asked to wait 1 s · no gen ID returned`;
     let session: Session | undefined;
     try {
       session = await start(shellQuote(binary), env.workspace, env.env);
@@ -391,7 +422,7 @@ describe("Ctrl+O full detail", () => {
       status: 503,
       headers: { "content-type": "application/json", "retry-after": "20" },
     });
-    const env = setup([unavailable, textReply("must not send", 1, 1, genId(11))]);
+    const env = await setup([unavailable, textReply("must not send", 1, 1, genId(11))]);
     let session: Session | undefined;
     try {
       session = await start(shellQuote(binary), env.workspace, env.env);
@@ -412,33 +443,37 @@ describe("Ctrl+O full detail", () => {
     }
   }, 120_000);
 
-  test.skipIf(!tmuxAvailable())("a blocked reply that kept its text shows under that text and above the turn's end, live and after a resume", async () => {
+  // The block ends the turn instead of asking, for the reason above the
+  // previous test: a configured connection's block is a stream error, so the
+  // text it kept stays above that error, live and after a resume.
+  test.skipIf(!tmuxAvailable())("a blocked reply that kept its text shows under that text and above the turn's error, live and after a resume", async () => {
     const blocked = () =>
       fakeGatewaySse([
         { type: "text-delta", id: "answer_1", delta: "KEPT_BLOCKED_PART" },
         { type: "finish", finishReason: { unified: "content-filter", raw: "content_filter" } },
       ]);
-    const env = setup([blocked(), blocked(), blocked(), blocked()]);
+    const env = await setup([blocked(), blocked(), blocked(), blocked()]);
     let session: Session | undefined;
     try {
       session = await start(shellQuote(binary), env.workspace, env.env);
       await session.sendText("Block me four times");
-      await session.waitForText("press Esc and rephrase", TIMEOUT);
-      // At junket's question, one Esc ends the turn.
-      await session.sendKeys("Escape");
-      await session.waitForText("What can junket do differently?", TIMEOUT);
+      await session.waitForText("Request failed", TIMEOUT);
       await session.waitForComposer(TIMEOUT);
       const live = await fullDetail(session);
       expectInOrder(live, [
         ["┃ Block me four times"],
-        ["Blocked by the content filter · retrying (try 4)"],
         ["KEPT_BLOCKED_PART"],
-        ["Error ·", "content filter"],
-        ["▪ Cancelled"],
+        ["Error ·", "ContentFiltered"],
+        [`    local · ${MODEL} · no gen ID returned`],
+        ["Error ·", "Request failed: content filtered"],
       ]);
       await session.kill();
       session = await start(`${shellQuote(binary)} --resume ${onlySessionId(env.home)}`, env.workspace, env.env);
-      expect(turnEndRows(await fullDetail(session))).toEqual(turnEndRows(live));
+      const resumed = await fullDetail(session);
+      // The call's rows and the text it kept are the same; the turn's end says
+      // what a resumed turn says (`Error · Failed`), not the live turn's words.
+      expect(resumed.filter((row) => row.includes("ContentFiltered"))).toEqual(live.filter((row) => row.includes("ContentFiltered")));
+      expectInOrder(resumed, [["KEPT_BLOCKED_PART"], ["Error ·", "ContentFiltered"], ["Error ·", "Failed"]]);
     } finally {
       await session?.kill();
       env.cleanup();
@@ -450,7 +485,7 @@ describe("Ctrl+O full detail", () => {
       status: 503,
       headers: { "content-type": "application/json", "retry-after": "20" },
     });
-    const env = setup([unavailable]);
+    const env = await setup([unavailable]);
     // A skill with an empty name: `/skills` skips it with a warning that
     // shows only in Ctrl+O.
     const skill = join(env.workspace, ".junket", "skills", "broken-skill");
@@ -479,7 +514,7 @@ describe("Ctrl+O full detail", () => {
   }, 120_000);
 
   test.skipIf(!tmuxAvailable())("a call with no gen ID says so, and a step with only tools shows its call line alone before them", async () => {
-    const env = setup([toolOnlyStep("run_1", "printf quiet", genId(5)), anonymousReply("Answered without an ID.")]);
+    const env = await setup([toolOnlyStep("run_1", "printf quiet", genId(5)), anonymousReply("Answered without an ID.")]);
     let session: Session | undefined;
     try {
       session = await start(shellQuote(binary), env.workspace, env.env);
@@ -501,7 +536,7 @@ describe("Ctrl+O full detail", () => {
   }, 120_000);
 
   test.skipIf(!tmuxAvailable())("a detail row cut before a word too long for any row ends at its last word", async () => {
-    const env = setup([anonymousReply("Answered without an ID.")]);
+    const env = await setup([anonymousReply("Answered without an ID.")]);
     const tapePath = join(env.home, "detail.fxtape");
     let session: Session | undefined;
     try {
@@ -535,14 +570,14 @@ describe("Ctrl+O full detail", () => {
   }, 120_000);
 
   test.skipIf(!tmuxAvailable())("a server error then a success shows each attempt in order", async () => {
-    const env = setup([serverError(), textReply("Second try worked.", 30, 3, genId(8))]);
+    const env = await setup([serverError(), textReply("Second try worked.", 30, 3, genId(8))]);
     let session: Session | undefined;
     try {
       session = await start(shellQuote(binary), env.workspace, env.env);
       await ask(session, "Try the broken route", "Second try worked.");
       const rows = await fullDetail(session);
       expectNoClutter(rows);
-      expectInOrder(rows, [["┃ Try the broken route"], ["Gateway error · retrying (try 2)"], ["gateway", MODEL], ["Second try worked."], [MODEL, "in 30", "out 3", "recovered on try 2", genId(8)]]);
+      expectInOrder(rows, [["┃ Try the broken route"], ["Gateway error · retrying (try 2)"], ["local", MODEL], ["Second try worked."], [MODEL, "in 30", "out 3", "recovered on try 2", genId(8)]]);
       expect(rows.some((row) => row.includes("Error ·"))).toBe(false);
     } finally {
       await session?.kill();
@@ -552,7 +587,7 @@ describe("Ctrl+O full detail", () => {
 
   test.skipIf(!tmuxAvailable())("a call stopped with Esc shows as cancelled after the text it wrote, live and after a resume", async () => {
     // A whole paragraph, so it shows before the stop.
-    const env = setup([stalledReply("PARTIAL_ANSWER_BEFORE_ESC\n\n")]);
+    const env = await setup([stalledReply("PARTIAL_ANSWER_BEFORE_ESC\n\n")]);
     let session: Session | undefined;
     try {
       session = await start(shellQuote(binary), env.workspace, env.env);
@@ -575,7 +610,7 @@ describe("Ctrl+O full detail", () => {
 
   for (const width of [48, 200]) {
     test.skipIf(!tmuxAvailable())(`at ${width} columns every line wraps without rails and keeps its gen ID`, async () => {
-      const env = setup([
+      const env = await setup([
         shellStep("Checking the folder.", "run_1", "printf 'alpha\\nbeta\\n'", 120, 18, genId(1)),
         textReply("Done: two lines.", 210, 9, genId(2)),
       ]);
@@ -595,7 +630,7 @@ describe("Ctrl+O full detail", () => {
   }
 
   test.skipIf(!tmuxAvailable())("a turn's Ctrl+O rows at 100 columns match the approved layout exactly", async () => {
-    const env = setup([
+    const env = await setup([
       shellStep("Checking the folder.", "run_1", "printf 'alpha\\nbeta\\n'", 120, 18, genId(1)),
       textReply("Done: two lines.", 210, 9, genId(2)),
     ]);
@@ -680,7 +715,7 @@ describe("Ctrl+O full detail", () => {
       responses.push(shellStep(`Step ${index} text.`, `run_${index}`, `printf 'race ${index}\\n'`, 20 + index, 4, genId(30 + index)));
     }
     responses.push(textReply("RACE_ALL_DONE", 90, 9, genId(40)));
-    const env = setup(responses);
+    const env = await setup(responses);
     let session: Session | undefined;
     try {
       session = await start(shellQuote(binary), env.workspace, env.env, 120, 90);
