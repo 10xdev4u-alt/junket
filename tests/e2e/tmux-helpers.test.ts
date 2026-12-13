@@ -1,3 +1,4 @@
+// e2e-matrix
 import { expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -27,6 +28,7 @@ import {
   runTeardownSync,
 } from "../evals/eval-helpers";
 import { completion, createConfiguredProviderFixture, neverAnswers } from "./fixtures/chat-completions";
+import { configureFakeGatewayConnection, startFxDynamicGateway } from "./fixtures/configured-connection";
 import { endedJsonlLineTexts, firstCompleteJsonlLine, parseCompleteJsonlLines, parseEndedJsonlLines } from "./saved-sessions";
 import { endedLogLines, logLines, rootSessionIds, savedSessionIds, sessionDir, storeRoot } from "./saved-sessions";
 import { endPending, untilStopped } from "./fixtures/held-replies";
@@ -590,7 +592,7 @@ tmuxTest("a tmux server that TmuxSession starts holds JUNKET_SOUND=0 when the te
 test("every setting junket reads from the environment is in DEFAULT_UNSET_ENV_KEYS, except JUNKET_SOUND", () => {
   const text = readFileSync(join(REPO_ROOT, "src", "core", "config", "env_settings.zig"), "utf8");
   const settings = new Set<string>();
-  for (const match of text.matchAll(/"(FX_[A-Z0-9_]+)"/g)) {
+  for (const match of text.matchAll(/"(JUNKET_[A-Z0-9_]+)"/g)) {
     if (!match[1]!.startsWith("JUNKET_TEST_")) settings.add(match[1]!);
   }
   expect(settings).toContain("JUNKET_PROVIDER_ORDER");
@@ -660,11 +662,14 @@ tmuxFxTest("test holds in the tmux server's environment never reach junket", asy
       stdio: "pipe",
     });
   }
-  const gateway = startDynamicFakeGateway((body) =>
+  const gateway = startFxDynamicGateway((body) =>
     body.includes("held-env-grep")
       ? fakeGatewayFinalText(HELD_ENV_REPLY)
       : fakeGatewayToolCall("held-env-grep", "grep_files", { pattern: "needle" })
   );
+  await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL, {
+    replace: true,
+  });
 
   let session: TmuxSession | undefined;
   try {
@@ -687,11 +692,7 @@ tmuxFxTest("test holds in the tmux server's environment never reach junket", asy
       stderrPath,
       env: {
         HOME: home,
-        AI_GATEWAY_API_KEY: "fake-held-env-key",
         VERCEL_OIDC_TOKEN: undefined,
-        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-        JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-        JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
         JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       },
     });
@@ -991,7 +992,7 @@ test("fxChildEnv drops every name on the unset list and keeps the caller's own",
   expect(fxChildEnv({ JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS: "1500" }, { inherited }).JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS).toBe("1500");
   // A developer's routing and reviewer model stay out of a test's junket.
   expect(DEFAULT_UNSET_ENV_KEYS).toEqual(expect.arrayContaining(["JUNKET_PROVIDER_ORDER", "JUNKET_PROVIDER_STRICT", "JUNKET_REVIEW_MODEL"]));
-  expect(inherited.JUNKET_TEST_SHELL_YIELD_HELD).toBe("stale-fx_test_shell_yield_held");
+  expect(inherited.JUNKET_TEST_SHELL_YIELD_HELD).toBe("stale-junket_test_shell_yield_held");
 });
 
 test("buildEvalProcessEnv drops inherited test switches while keeping credentials and explicit overrides", () => {
