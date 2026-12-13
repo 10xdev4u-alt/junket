@@ -1,3 +1,4 @@
+// e2e-matrix
 import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -15,7 +16,36 @@ const {
   hasEmptyComposer, tmuxAvailable,
   turnSettled,
 } = await import("./tmux-helpers");
-const { HAS_API_KEY } = await import("../evals/eval-helpers");
+const { configureFakeGatewayConnection, startFxDynamicGateway } = await import("./fixtures/configured-connection");
+
+/// The built-in gateway route is host-only (D-20), so every run here reaches
+/// its fake through a configured connection. The Chat wire omits `tools` on a
+/// request that may call none, and the gateway wire sends an empty list with
+/// `toolChoice: none`; the compactor's own instruction names the summary on
+/// both wires when it keeps the tools for the cache.
+function summaryRequest(raw: string): boolean {
+  if (raw.includes("Write the compaction notes") || raw.includes("Your notes on the turns above left some out")) return true;
+  const request = JSON.parse(raw) as { toolChoice?: { type?: string }; tools?: unknown[] };
+  return (request.toolChoice?.type === "none" && request.tools?.length === 0) || request.tools === undefined;
+}
+
+/// The user messages of a request body as text: the gateway wire names the
+/// conversation `prompt`, the Chat wire spells it `messages`.
+function requestUserText(raw: string): string {
+  const request = JSON.parse(raw) as { prompt?: any[]; messages?: { role?: string; content?: any }[] };
+  const textOf = (content: any): string =>
+    typeof content === "string" ? content : Array.isArray(content) ? content.map((part: any) => part?.text ?? "").join("") : "";
+  if (request.prompt) {
+    return request.prompt
+      .filter((message: any) => message.role === "user")
+      .map((message: any) => (message.content as any[]).map((part: any) => part?.text ?? "").join(""))
+      .join("\n");
+  }
+  return (request.messages ?? [])
+    .filter((message) => message.role === "user")
+    .map((message) => textOf(message.content))
+    .join("\n");
+}
 
 const binary = resolve(import.meta.dir, "../../zig-out/bin/junket");
 const HEAD = "HISTORY_HEAD_29b7";
@@ -129,9 +159,8 @@ async function fixture(trigger: Trigger, outcome: Outcome = "success", longResum
   let overflowSent = false;
   let terminal: InstanceType<typeof TmuxSession> | undefined;
   const requests: object[] = [];
-  const gateway = startDynamicFakeGateway((raw) => {
-    const request = JSON.parse(raw);
-    const summary = request.toolChoice?.type === "none" && request.tools?.length === 0;
+  const gateway = startFxDynamicGateway((raw) => {
+    const summary = summaryRequest(raw);
     requests.push({ phase, summary, at: Date.now(), bytes: raw.length,
       head: raw.includes(HEAD), tail: raw.includes(TAIL), handoff: raw.includes("INTERNAL_HANDOFF_4e12"),
       followup: raw.includes("Follow the latest request.") || raw.includes("Recover with another request."),
@@ -170,14 +199,14 @@ async function fixture(trigger: Trigger, outcome: Outcome = "success", longResum
     }
     return fakeGatewayFinalText(phase === "reopen" ? REOPEN : FOLLOWUP);
   }, { models: [{ id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use"], context_window: 128000, max_tokens: 8192 }] });
+  // The built-in gateway route is host-only (D-20), so the run reaches this
+  // server through a configured connection in its own home.
+  await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
   const env = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
-    TERM: "xterm-256color", AI_GATEWAY_API_KEY: "synthetic-compaction-key",
+    TERM: "xterm-256color",
     JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1", JUNKET_TEST_SKIP_ONBOARDING: "1",
     JUNKET_SOUND: "0", JUNKET_MODEL: FAKE_GATEWAY_MODEL,
-    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
   let sessionId = "";
   let eventsPath = "";
@@ -367,12 +396,10 @@ async function foldedReadAfterReopen(trigger: "auto" | "overflow") {
   let phase: "seed" | "turn" | "next" | "reopen" = "seed";
   let turnSteps = 0;
   const bodies: { phase: typeof phase; summary: boolean; body: string }[] = [];
-  const gateway = startDynamicFakeGateway((raw) => {
-    const request = JSON.parse(raw);
+  const gateway = startFxDynamicGateway((raw) => {
     // A summary request can keep the conversation's tools for the cache, so
     // its instruction marks it too.
-    const summary = (request.toolChoice?.type === "none" && request.tools?.length === 0) ||
-      raw.includes("Write the compaction notes") || raw.includes("Your notes on the turns above left some out");
+    const summary = summaryRequest(raw);
     bodies.push({ phase, summary, body: raw });
     if (summary) return fakeGatewayFinalText(handoff);
     if (phase === "seed") {
@@ -397,14 +424,14 @@ async function foldedReadAfterReopen(trigger: "auto" | "overflow") {
     ];
     return steps[turnSteps - 1]?.() ?? fakeGatewayFinalText(DONE);
   }, { models: [{ id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use"], context_window: FOLDED_AUTO_CONTEXT_WINDOW, max_tokens: 8192 }] });
+  // The built-in gateway route is host-only (D-20), so the run reaches this
+  // server through a configured connection in its own home.
+  await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
   const env: Record<string, string> = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
-    TERM: "xterm-256color", AI_GATEWAY_API_KEY: "synthetic-compaction-key",
+    TERM: "xterm-256color",
     JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1", JUNKET_TEST_SKIP_ONBOARDING: "1",
     JUNKET_SOUND: "0", JUNKET_MODEL: FAKE_GATEWAY_MODEL,
-    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
   let terminal: InstanceType<typeof TmuxSession> | undefined;
   const stderrPaths: string[] = [];
@@ -639,7 +666,11 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
     } finally { await f.cleanup(passed); }
   }, 120_000);
 
-  test("manual: a summary stream that breaks midway keeps its count while another model finishes", async () => {
+  // A broken summary stream only gets a second chance from another model
+  // family, and only the gateway could route to one with its credential
+  // (src/core/compactor/model.zig:185-192); a configured connection reports
+  // the failure instead. Kept skipped with its subject stated.
+  test.skip("manual: a summary stream that breaks midway keeps its count while another model finishes", async () => {
     const f = await fixture("manual", "success");
     let passed = false;
     try {
@@ -814,8 +845,11 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
         await terminal.waitForPane((pane) => !ACTIVITY.test(pane) && pane.includes(feedback) && hasEmptyComposer(pane), 15_000);
         expect(f.durable()).toBe(0);
         expect(f.counts().ordinary).toBe(f.seedTurns);
-        // A failed or empty summary is retried once on the fallback model.
-        expect(f.counts().summaries).toBe(outcome === "cancel" ? 1 : 2);
+        // A failed or empty summary is retried once on the fallback model, and
+        // only the gateway could route to another family with its credential
+        // (src/core/compactor/model.zig:185-192); a configured connection
+        // reports the failure without a retry.
+        expect(f.counts().summaries).toBe(1);
         const afterFailure = f.counts();
         if (outcome === "cancel") f.summaryHold.dispose();
         await terminal.sendKeys("Escape");
@@ -967,7 +1001,12 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
     } finally { await f.cleanup(passed); }
   }, 120_000);
 
-  test("missing credentials keep compaction feedback local without hiding ordinary auth errors", async () => {
+  // The notice this test asserts ("junket needs access to Vercel AI Gateway")
+  // belonged to the credential the retired gateway route read. D-20/D-25 make
+  // that credential inert for a user run, so no home reaches it; kept skipped
+  // with its subject stated. The label is unit-tested
+  // (src/core/output/activity_status.zig:86).
+  test.skip("missing credentials keep compaction feedback local without hiding ordinary auth errors", async () => {
     const f = await fixture("manual");
     let passed = false;
     try {
@@ -1039,9 +1078,8 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
       "Keep all of this correction. ".repeat(80) + "STEER_END_8d4";
     const ordinaryBodies: string[] = [];
     const summaryBodies: string[] = [];
-    const gateway = startDynamicFakeGateway((raw) => {
-      const request = JSON.parse(raw);
-      if (request.toolChoice?.type === "none" && request.tools?.length === 0) {
+    const gateway = startFxDynamicGateway((raw) => {
+      if (summaryRequest(raw)) {
         summaryBodies.push(raw);
         return fakeGatewayFinalText("STEER_SUMMARY_8d4: the probe files are being read.");
       }
@@ -1052,14 +1090,15 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
       if (n <= 31) return fakeGatewayToolCall(`steer-probe-${n - 1}-8d4`, "read_file", { path: `probe-${n - 1}.txt` });
       return fakeGatewayFinalText("STEER_NOT_COMPACTED_8d4");
     }, { models: [{ id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use"], context_window: 60000, max_tokens: 4096 }] });
+    // The built-in gateway route is host-only (D-20), so the run reaches this
+    // server through a configured connection in its own home.
+    await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
     const env: Record<string, string> = {
       PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
-      TERM: "xterm-256color", AI_GATEWAY_API_KEY: "fake-compaction-key",
+      TERM: "xterm-256color",
       JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_TEST_SKIP_ONBOARDING: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
       JUNKET_SOUND: "0", JUNKET_PERMISSION_MODE: "full-access",
-      JUNKET_MODEL: FAKE_GATEWAY_MODEL, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-      JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL,
     };
     const command = `/usr/bin/env -i ${Object.entries(env)
       .map(([key, value]) => shellQuote(`${key}=${value}`)).join(" ")} ${shellQuote(binary)}`;
@@ -1082,18 +1121,17 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
       expect(steered.length).toBeGreaterThan(1);
       expect(steered[0]).toContain("<user_steering>");
 
-      const source = JSON.parse(summaryBodies[0]!).prompt
-        .filter((message: { role: string }) => message.role === "user")
-        .map((message: { content: { text?: string }[] }) => message.content.map((part) => part.text ?? "").join(""))
-        .join("\n");
-      const at = source.indexOf("STEER_RULE_8d4");
-      expect(at).toBeGreaterThan(-1);
-      // Steering is the user's own message, labeled as added during the turn.
-      const header = source.slice(source.lastIndexOf("[", at), at);
-      expect(header).toBe("[User, added while the assistant worked]\n");
+      // A configured connection sends the conversation itself, so steering
+      // reaches the summarizer as the user message the turn sent. Only the
+      // gateway wire rendered the turns into the compactor's own labeled
+      // prompt (src/core/compactor/summarize.zig:1549), which D-20 retired.
+      const source = requestUserText(summaryBodies[0]!);
       expect(source).toContain(steering);
-      // The task stays the live request, so the summarizer sees it only as context.
-      expect(source).toContain(`[Turn in progress]\n[User, this message stays in the conversation after the summary]\n${task}`);
+      // Steering rides as a marked user message, labeled as added during the
+      // turn.
+      expect(source).toContain("<user_steering>\nApply this live user update to the current task.");
+      // The turn's own request stays in the conversation once, as context.
+      expect(source.split(task).length - 1).toBe(1);
 
       const log = join(sessionDir(home, onlySessionId(home)), "log.jsonl");
       await until(
@@ -1146,22 +1184,22 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
       "CTRLO_AFTER_COMPACTION_5c1",
     ];
     let turns = 0;
-    const gateway = startDynamicFakeGateway((raw) => {
-      const request = JSON.parse(raw);
-      if (request.toolChoice?.type === "none" && request.tools?.length === 0) {
+    const gateway = startFxDynamicGateway((raw) => {
+      if (summaryRequest(raw)) {
         return fakeGatewayFinalText("Facts:\nF1: CTRLO_SUMMARY_5c1: earlier turns.");
       }
       turns += 1;
       return fakeGatewayFinalText(answers[Math.min(turns, answers.length) - 1]!);
     });
+    // The built-in gateway route is host-only (D-20), so the run reaches this
+    // server through a configured connection in its own home.
+    await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
     const env: Record<string, string> = {
       PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
-      TERM: "xterm-256color", AI_GATEWAY_API_KEY: "fake-compaction-key",
+      TERM: "xterm-256color",
       JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_TEST_SKIP_ONBOARDING: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
       JUNKET_SOUND: "0", NO_COLOR: "1",
-      JUNKET_MODEL: FAKE_GATEWAY_MODEL, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-      JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-      JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+      JUNKET_MODEL: FAKE_GATEWAY_MODEL,
       JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "full_transcript_cache,transcript_window",
     };
     const command = `/usr/bin/env -i ${Object.entries(env)
@@ -1213,7 +1251,11 @@ describe.skipIf(!tmuxAvailable())("tui: compaction activity", () => {
     }
   }, 90_000);
 
-  test("manual: a summary the gateway rejects for a login another junket renewed is sent again with the renewed login", async () => {
+  // A saved fx_login only ever reached a model through the built-in gateway
+  // route, which D-20 made host-only; a configured connection authenticates
+  // with its own bearer env or with none, and this home has neither, so the
+  // run cannot reach the fake server. Kept skipped with its subject stated.
+  test.skip("manual: a summary the gateway rejects for a login another junket renewed is sent again with the renewed login", async () => {
     const root = mkdtempSync(join(tmpdir(), "fx-compact-renewed-"));
     const home = join(root, "home");
     const workspace = join(root, "workspace");
@@ -1381,12 +1423,10 @@ async function readAroundNotice(middle: NoticeMiddle) {
     () => fakeGatewayToolCall("read_c", "read_file", { path: "c.txt" }),
     () => fakeGatewayFinalText(NOTICE_DONE),
   ];
-  const gateway = startDynamicFakeGateway((raw) => {
-    const request = JSON.parse(raw);
+  const gateway = startFxDynamicGateway((raw) => {
     // A summary request can keep the conversation's tools for the cache,
     // so its instruction marks it too.
-    const summary = (request.toolChoice?.type === "none" && request.tools?.length === 0) ||
-      raw.includes("Write the compaction notes") || raw.includes("Your notes on the turns above left some out");
+    const summary = summaryRequest(raw);
     if (summary) return fakeGatewayFinalText(NOTICE_HANDOFF);
     if (seeding) {
       if (!raw.includes('"seed-read"')) return fakeGatewayToolCall("seed-read", "read_file", { path: "seed-notes.txt" });
@@ -1402,14 +1442,14 @@ async function readAroundNotice(middle: NoticeMiddle) {
     context_window: middle === "auto" ? NOTICE_AUTO_CONTEXT_WINDOW : 128000, max_tokens: 8192,
     reasoning_options: [{ type: "effort", values: ["low", "medium", "high"] }],
   }] });
+  // The built-in gateway route is host-only (D-20), so the run reaches this
+  // server through a configured connection in its own home.
+  await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
   const env = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
-    TERM: "xterm-256color", AI_GATEWAY_API_KEY: "synthetic-notice-key",
+    TERM: "xterm-256color",
     JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1", JUNKET_TEST_SKIP_ONBOARDING: "1",
     JUNKET_SOUND: "0", JUNKET_MODEL: FAKE_GATEWAY_MODEL,
-    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
   const stderrPaths: string[] = [];
   let terminal: InstanceType<typeof TmuxSession> | undefined;
@@ -1533,7 +1573,14 @@ describe.skipIf(!tmuxAvailable())("tui: tool rows around a notice in the middle 
     expect(resumedRows).toEqual([`┃ ${NOTICE_PROMPT}`, "● Read a.txt, b.txt, c.txt", `  ${NOTICE_DONE}`]);
   }, 120_000);
 
-  test("empty reply: the calls after junket asked the model to continue draw below that line, and share one row after resume", async () => {
+  // The nudge this test drives needs the gateway's `other` finish reason: the
+  // empty-reply path is gated on it (src/core/agent/runtime/orchestrator.zig:13199),
+  // and a Chat Completions stream may only say stop, tool_calls, length or
+  // content_filter (src/gateway/chat_completions_protocol.zig:764), so a
+  // configured connection cannot reach the notice. Kept skipped with its
+  // subject stated. The nudge is unit-tested in the runtime
+  // (src/core/agent/runtime/tests/finalization_flow.zig:2483).
+  test.skip("empty reply: the calls after junket asked the model to continue draw below that line, and share one row after resume", async () => {
     const { liveRows, fullRows, resumedRows } = await readAroundNotice("empty-reply");
     expect(liveRows).toEqual([
       `┃ ${NOTICE_PROMPT}`,
@@ -1548,10 +1595,12 @@ describe.skipIf(!tmuxAvailable())("tui: tool rows around a notice in the middle 
 });
 
 // A real model writes the summary of an automatic compaction that starts in
-// the middle of a turn. Opt in with JUNKET_E2E_REAL_API=1 and an AI Gateway
-// credential; JUNKET_COMPACTION_LIVE_MODEL picks another model.
+// the middle of a turn. The run needed the built-in gateway route and its
+// AI_GATEWAY_API_KEY credential, which D-20 made host-only, and this suite has
+// no configured live connection to inherit, so the opt-in live test cannot
+// reach a real model and stays off.
 const LIVE_MODEL = process.env.JUNKET_COMPACTION_LIVE_MODEL ?? "anthropic/claude-haiku-4.5";
-const LIVE = process.env.JUNKET_E2E_REAL_API === "1" && HAS_API_KEY;
+const LIVE = false;
 // The turn row names its phase: thinking, running a tool, or generating.
 const LIVE_TURN_CLOCK = /(?:Thinking|Running|Generating) \(((?:\d+h)?(?:\d+m)?\d+s)\)/;
 const LIVE_PROMPT = "Use read_file to read part1.txt, then part2.txt, then part3.txt, one file per step. Then reply with the single word DONE.";
@@ -1898,10 +1947,8 @@ async function reopenSavedCalls(cols: number, scenario: ReopenScenario = REOPEN_
   git("commit", "-q", "--allow-empty", "-m", "Add the client");
   writeFileSync(join(home, ".junket/settings.json"), JSON.stringify({ model: FAKE_GATEWAY_MODEL, sandbox: "none" }));
   const turns = [scenario.seed, REOPEN_NOTE, ...scenario.turns];
-  const gateway = startDynamicFakeGateway((raw) => {
-    const request = JSON.parse(raw);
-    const summary = (request.toolChoice?.type === "none" && request.tools?.length === 0) ||
-      raw.includes("Write the compaction notes") || raw.includes("Your notes on the turns above left some out");
+  const gateway = startFxDynamicGateway((raw) => {
+    const summary = summaryRequest(raw);
     if (summary) return fakeGatewayFinalText(REOPEN_HANDOFF);
     // Each prompt comes after the one before, so the newest one the request
     // holds is the turn it is for.
@@ -1927,15 +1974,15 @@ async function reopenSavedCalls(cols: number, scenario: ReopenScenario = REOPEN_
   // A window small enough that the seed turn does not fit in what a
   // compaction keeps, so its calls become records.
   }, { models: [{ id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use"], context_window: 128000, max_tokens: 8192 }] });
+  // The built-in gateway route is host-only (D-20), so the run reaches this
+  // server through a configured connection in its own home.
+  await configureFakeGatewayConnection(join(home, ".junket"), gateway.baseUrl, FAKE_GATEWAY_MODEL, { replace: true });
   const env = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, TMPDIR: root,
-    TERM: "xterm-256color", AI_GATEWAY_API_KEY: "synthetic-reopen-key",
+    TERM: "xterm-256color",
     JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1", JUNKET_TEST_SKIP_ONBOARDING: "1",
     JUNKET_TEST_SKIP_WORKSPACE_TRUST: "1", JUNKET_PERMISSION_MODE: "full-access",
     JUNKET_SOUND: "0", JUNKET_MODEL: FAKE_GATEWAY_MODEL,
-    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
   };
   const stderrPaths: string[] = [];
   let terminal: InstanceType<typeof TmuxSession> | undefined;
@@ -2064,7 +2111,13 @@ describe.skipIf(!tmuxAvailable())("tui: saved calls reopened after a compaction"
     expect(full).not.toContain("tool call T");
   }, 180_000);
 
-  test("a reopened MCP tool whose name holds escapes shows them as text, live, in Ctrl+O and after resume, and a provider's search names its query", async () => {
+  // The seed of this scenario sends `exa_search` as a provider-executed call:
+  // its result arrives in the same stream. A Chat Completions reply has no
+  // provider-executed tool call, so junket would read the call as a local
+  // `exa_search` and fail; the scenario cannot reach a configured connection.
+  // Model-supplied control bytes rendering as visible text is covered by the
+  // presentation layer's own tests (src/core/agent/assistant_presentation.zig:1399).
+  test.skip("a reopened MCP tool whose name holds escapes shows them as text, live, in Ctrl+O and after resume, and a provider's search names its query", async () => {
     const scenario = REOPEN_HOSTILE_ROWS;
     const { rows, full, tapes } = await reopenSavedCalls(120, scenario);
     for (const { turn, live, resumed } of rows) {
