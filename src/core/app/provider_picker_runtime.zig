@@ -626,6 +626,10 @@ pub fn Runtime(comptime App: type) type {
             if (comptime !supported(App)) return;
             const query = app.input_runtime.picker.activeProviderPickerQuery(&app.input_runtime.edit_state) orelse return;
             if (query.stage != .provider) return;
+            // The composer changed while the refresh ran, so the typed text
+            // owns the highlight and the row it names must not depend on when
+            // the refresh finished.
+            if (app.input_runtime.picker.provider_text_edited) return;
             // A loading column holds one status label and no rows: the row
             // slots still hold whatever the last column left there.
             if (columnStatus(app) != null) return;
@@ -1167,6 +1171,35 @@ test "provider picker opens on the active connection's row" {
     // One Down wraps from the connection in use to the first built-in row, so
     // Enter there reaches Google's methods rather than starting a sign-in.
     rt.navigate(&app, 1, list_window.default_max_picker_rows);
+    try std.testing.expectEqual(@as(usize, 0), app.input_runtime.picker.provider_column_index);
+}
+
+test "provider picker keeps the highlight a filter typed during the refresh set" {
+    const alloc = std.testing.allocator;
+    var app = ColumnTestApp.init(alloc);
+    defer app.deinit();
+
+    const arena = try alloc.create(std.heap.ArenaAllocator);
+    arena.* = .init(alloc);
+    const owned = arena.allocator();
+    const defs = try owned.alloc(configured_provider.Definition, 1);
+    defs[0] = .{
+        .id = "connection",
+        .protocol = .@"openai-chat-completions",
+        .base_url = "http://127.0.0.1:11434/v1",
+        .auth = .none,
+        .mod_name = null,
+    };
+    app.provider_selection.definitions = .{ .definitions = defs, .arena = arena };
+    const connection_id = try model_provider.parse("connection").?.bind(app.provider_selection.definitions);
+    try app.provider_selection.replaceSelection(connection_id, "a-model");
+    try app.input_runtime.textReplacementState().replace(alloc, "/provider ");
+
+    // The filter is typed while the credential refresh is still pending. The
+    // refresh finishes afterwards; `co` must select the row the same text
+    // selects when it is typed after the rows appear (codex, the first row).
+    try app.input_runtime.insertionState().insertSlice(alloc, "co", .preserve);
+    Runtime(ColumnTestApp).highlightActiveProvider(&app);
     try std.testing.expectEqual(@as(usize, 0), app.input_runtime.picker.provider_column_index);
 }
 

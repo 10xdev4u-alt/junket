@@ -175,6 +175,10 @@ pub const State = struct {
     provider_picker_pending_method: std.ArrayList(u8) = .empty,
     provider_column_index: usize = 0,
     provider_column_window_start: usize = 0,
+    /// The composer changed after the picker opened, so its text, not the
+    /// provider in use, owns the highlight. A credential refresh that finishes
+    /// later must not move the highlight off the row the typed text picked.
+    provider_text_edited: bool = false,
     method_column_index: usize = 0,
     method_column_window_start: usize = 0,
     key_source_column_index: usize = 0,
@@ -453,6 +457,9 @@ pub const State = struct {
     }
 
     fn resetActiveProviderPickerIndex(self: *State) void {
+        // A cleared column is also the column the typed text now owns: the
+        // text was edited after the picker opened.
+        self.provider_text_edited = true;
         switch (self.provider_picker_stage) {
             .provider => {
                 self.provider_column_index = 0;
@@ -499,6 +506,7 @@ pub const State = struct {
 
     pub fn clearProviderPickerFlow(self: *State) void {
         self.provider_picker_stage = .provider;
+        self.provider_text_edited = false;
         self.provider_picker_pending_provider.clearRetainingCapacity();
         self.provider_picker_pending_method.clearRetainingCapacity();
         self.provider_column_index = 0;
