@@ -5903,11 +5903,13 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
       expect(result.code).toBe(0);
       expect(gateway.requests).toHaveLength(2);
       const encoded = toolResultText(gateway.requests[1].body, "command_1");
+      // The escape byte is the byte junket must handle, and it survives the
+      // pipe raw, so junket renders it as `\u001b` for the model.
       expect(encoded).toContain("\\u001bname");
-      // `ls` writes to a pipe, not a terminal, so GNU coreutils shows the
-      // newline inside a file name as `?` and leaves the escape byte raw
-      // (`ls` quoting_style; the escaped form is what reaches the model).
-      expect(encoded).toContain("line?name");
+      // How `ls` shows the newline inside a name is its own choice and depends
+      // on the coreutils build: `line?name` here, a literal newline on the CI
+      // runner. Either is one file name, and junket must not split it further.
+      expect(encoded).toMatch(/line(\?|\\n)name/);
       expect(encoded).not.toContain("\x1b");
       expect(encoded).not.toContain("\\x1b");
       expectUserProfileTrace(tracePath);
