@@ -739,11 +739,28 @@ export async function asChatCompletions(response: Response, model: string): Prom
         send({ error: event.error ?? { message: "provider error" } });
         break;
       case "text-delta":
-        send({ ...base, choices: [{ index: 0, delta: { content: event.delta ?? "" }, finish_reason: null }] });
+      case "reasoning-delta": {
+        // A connection may not take an event over 1 MiB
+        // (src/gateway/chat_completions_protocol.zig:600, 689), while a
+        // gateway fixture can hand a whole reply over in one delta. Each
+        // piece is its own chunk here, so the reply arrives the way a server
+        // streams it. 8,192 code units stay well under the limit even when
+        // every one is a four-byte character.
+        const field = event.type === "text-delta" ? "content" : "reasoning_content";
+        const text = event.delta ?? "";
+        for (let at = 0; at < text.length;) {
+          let end = Math.min(at + 8192, text.length);
+          const last = text.charCodeAt(end - 1);
+          // A cut between the two halves of a surrogate pair would leave a
+          // lone surrogate in each frame, and the chunk parser rejects one.
+          // End this frame a code unit early so the next starts with the pair.
+          if (end < text.length && last >= 0xd800 && last <= 0xdbff) end -= 1;
+          send({ ...base, choices: [{ index: 0, delta: { [field]: text.slice(at, end) }, finish_reason: null }] });
+          at = end;
+        }
+        if (text.length === 0) send({ ...base, choices: [{ index: 0, delta: { [field]: "" }, finish_reason: null }] });
         break;
-      case "reasoning-delta":
-        send({ ...base, choices: [{ index: 0, delta: { reasoning_content: event.delta ?? "" }, finish_reason: null }] });
-        break;
+      }
       case "tool-input-start": {
         const id = event.id ?? event.toolCallId ?? "call-fake";
         streamedInputs.set(id, { name: event.toolName, arguments: "", done: false });

@@ -1,3 +1,4 @@
+// e2e-matrix
 import { expect, test } from "bun:test";
 import { processAlive } from "./process-alive";
 import { spawn } from "node:child_process";
@@ -36,8 +37,6 @@ import {
   fakeShellRun,
   heldFakeGatewayFinalText,
   isComposerLine,
-  startDynamicFakeGateway,
-  startFakeGateway,
   TmuxSession,
   tmuxAvailable,
   turnSettled,
@@ -45,6 +44,7 @@ import {
   shellQuote,
 } from "./tmux-helpers";
 import { ignoresFileModes } from "./file-modes";
+import { configureFakeGatewayConnection, startFxDynamicGateway, startFxGateway } from "./fixtures/configured-connection";
 import { childLines, childWork, committedRootTurns, compactionRecordPath, copyV1Fixture, endedJsonlLineTexts, endedLogLines, holdChildAnswer, type LogLine, logLines, onlySessionId, parseCompleteJsonlLines, parseEndedJsonlLines, rebuildLog, rewriteLogLines, rootSessionIds, savedSessionIds, savedText, sessionDir, storeRoot, unlessGone, waitForRootTurnCommitted } from "./saved-sessions";
 
 // The session store: every `junket ask` entry and exit, the files it writes, and the faults a real disk and a real
@@ -69,17 +69,69 @@ function createFixture(prefix: string): Fixture {
   return { root, home: realpathSync(home), workspace: realpathSync(workspace) };
 }
 
-function env(fixture: Fixture, gateway: { baseUrl: string; chatUrl: string }) {
+/// The fake's options, plus the connection settings a test can set beside
+/// them. `titleModel` names the model the connection generates titles with,
+/// which is how a configured connection asks for one at all.
+type SessionGatewayOptions = NonNullable<Parameters<typeof startFxGateway>[1]> & { titleModel?: string; visionModel?: string };
+
+/// A fake model server the run reaches through a configured connection
+/// written into the fixture's home.
+async function startGateway(fixture: Fixture, responses: NonNullable<Parameters<typeof startFxGateway>[0]>, options: SessionGatewayOptions = {}) {
+  const gateway = startFxGateway(responses, options);
+  await configureFakeGatewayConnection(join(fixture.home, ".junket"), gateway.baseUrl, modelOf(options), {
+    replace: true,
+    catalog: Array.isArray(options.models) ? options.models : undefined,
+    titleModel: options.titleModel,
+    visionModel: options.visionModel,
+  });
+  return gateway;
+}
+
+/// The same, for a server that answers each completion from a function.
+async function startDynamicGateway(
+  fixture: Fixture,
+  respond: (body: string) => Response | Promise<Response>,
+  options: SessionGatewayOptions = {},
+) {
+  const gateway = startFxDynamicGateway(respond, options);
+  await configureFakeGatewayConnection(join(fixture.home, ".junket"), gateway.baseUrl, modelOf(options), {
+    replace: true,
+    catalog: Array.isArray(options.models) ? options.models : undefined,
+    titleModel: options.titleModel,
+    visionModel: options.visionModel,
+  });
+  return gateway;
+}
+
+/// The model the connection selects: the first the fake serves, or the one
+/// the test names in its catalog.
+function modelOf(options: { models?: FakeGatewayOptions["models"] }): string {
+  return (Array.isArray(options.models) ? options.models[0]?.id : undefined) ?? FAKE_GATEWAY_MODEL;
+}
+
+/// The environment every run starts from: the profile under the fixture's
+/// home, which holds the connection the fake serves. The built-in gateway
+/// route is host-only (D-20), so its URLs and key are nulled. A model or
+/// provider set here would be a process override that wins over a resumed
+/// session's saved choices (src/core/cli/cli_ask.zig:2145), so neither is set
+/// unless a test asks.
+function env(fixture: Fixture, _gateway?: { baseUrl: string; chatUrl: string }) {
   return {
     HOME: fixture.home,
-    AI_GATEWAY_API_KEY: "sessions-test-key",
+    AI_GATEWAY_API_KEY: undefined,
     VERCEL_OIDC_TOKEN: undefined,
-    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-    JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-    JUNKET_MODEL: FAKE_GATEWAY_MODEL,
+    JUNKET_GATEWAY_BASE_URL: undefined,
+    JUNKET_GATEWAY_CHAT_URL: undefined,
+    JUNKET_TEST_GATEWAY_CHAT_URL: undefined,
+    JUNKET_MODEL: undefined,
+    JUNKET_PROVIDER: undefined,
   };
 }
+
+/// A v1 session saved `provider: "gateway"` (tests/fixtures/v1-sessions), a
+/// route startup never selects (D-20). `JUNKET_PROVIDER` pins the run to the
+/// configured connection instead.
+const PINNED_TO_CONNECTION = { JUNKET_PROVIDER: "local" };
 
 
 
@@ -131,31 +183,68 @@ function expectWholeLog(fixture: Fixture, id: string) {
   }
 }
 
+/// One message of a request's conversation.
+type WireMessage = {
+  role?: string;
+  content?: unknown;
+  tool_calls?: { id: string; function?: { name?: string; arguments?: string } }[];
+  tool_call_id?: string;
+};
+
+/// The conversation a request carries. A gateway request names it `prompt`;
+/// a configured connection's Chat Completions request names it `messages`
+/// (src/gateway/chat_completions_protocol.zig:505).
+function wireMessages(body: string): WireMessage[] {
+  const parsed = JSON.parse(body) as { messages?: WireMessage[]; prompt?: WireMessage[] };
+  return parsed.messages ?? parsed.prompt ?? [];
+}
+
+/// The text one message carries, joined from its parts.
+function messageText(message: WireMessage | undefined): string {
+  const content = message?.content;
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content.map((part: any) => (typeof part?.text === "string" ? part.text : "")).join("");
+}
+
+/// The tool choice a request names: the gateway nests it, the Chat wire
+/// spells it as a string (`"required"`, `"auto"`, `"none"`).
+function toolChoice(body: string): string | undefined {
+  const parsed = JSON.parse(body) as { tool_choice?: unknown; toolChoice?: { type?: string } };
+  const choice = parsed.tool_choice ?? parsed.toolChoice?.type;
+  return typeof choice === "string" ? choice : undefined;
+}
+
+/// The newest user message of a request.
+function latestUserWire(body: string): WireMessage | undefined {
+  return wireMessages(body).filter((message) => message.role === "user").at(-1);
+}
+
 /// Every tool call the model is sent has its result: an unpaired call is
 /// rejected by providers.
-/// The tool calls and tool results in a Gateway request's prompt.
+/// The tool calls and tool results in a request. On this wire the calls ride
+/// an assistant message's `tool_calls`, and each result answers one by its
+/// `tool_call_id` (src/gateway/chat_completions_protocol.zig:518-527). The
+/// gateway's `tool-result` output type is not part of it, so a result's text
+/// is the whole record.
 function promptToolParts(body: string) {
-  const prompt: any[] = JSON.parse(body).prompt ?? [];
-  const parts: any[] = prompt.flatMap((message) => (Array.isArray(message.content) ? message.content : []));
+  const messages = wireMessages(body);
   return {
-    calls: parts.filter((part) => part.type === "tool-call"),
-    results: parts.filter((part) => part.type === "tool-result"),
+    calls: messages.flatMap((message) =>
+      (message.tool_calls ?? []).map((call) => ({ toolCallId: call.id, toolName: call.function?.name })),
+    ),
+    results: messages
+      .filter((message) => message.role === "tool")
+      .map((message) => ({ toolCallId: message.tool_call_id ?? "", text: messageText(message) })),
   };
 }
 
 /// The text of the assistant message that issued `callId`, in a request.
 function assistantTextBeside(body: string, callId: string) {
-  const prompt: any[] = JSON.parse(body).prompt ?? [];
-  const message = prompt.find(
-    (entry) =>
-      entry.role === "assistant" &&
-      Array.isArray(entry.content) &&
-      entry.content.some((part: any) => part.type === "tool-call" && part.toolCallId === callId),
+  const message = wireMessages(body).find(
+    (entry) => entry.role === "assistant" && (entry.tool_calls ?? []).some((call) => call.id === callId),
   );
-  return (message?.content ?? [])
-    .filter((part: any) => part.type === "text")
-    .map((part: any) => part.text)
-    .join("");
+  return messageText(message);
 }
 
 /// Every title the session's log stores, oldest first.
@@ -397,7 +486,7 @@ test("junket ask records the repository at each turn's start and end only with e
   writeFileSync(join(fixture.workspace, ".env"), "SECRET=1\n");
   const indexBefore = readFileSync(join(fixture.workspace, ".git", "index"));
   const refsBefore = fixtureGit(fixture, ["for-each-ref"]);
-  const gateway = startFakeGateway([fakeGatewayFinalText("CAPTURE_OFF"), fakeGatewayFinalText("CAPTURE_ON")]);
+  const gateway = await startGateway(fixture, [fakeGatewayFinalText("CAPTURE_OFF"), fakeGatewayFinalText("CAPTURE_ON")]);
   try {
     // Off by default: no item and no store.
     const off = await ask(fixture, gateway, ["Without captures."]);
@@ -405,7 +494,10 @@ test("junket ask records the repository at each turn's start and end only with e
     expect(workspaceCaptures(fixture, JSON.parse(off.stdout).session_id)).toEqual([]);
     expect(existsSync(join(fixture.home, ".junket", "captures"))).toBe(false);
 
-    writeFileSync(join(fixture.home, ".junket", "settings.json"), JSON.stringify({ experimental: { workspace_capture: true } }));
+    // The settings file already holds the connection the fake serves, so the
+    // capture switch joins it.
+    const settingsPath = join(fixture.home, ".junket", "settings.json");
+    writeFileSync(settingsPath, JSON.stringify({ ...JSON.parse(readFileSync(settingsPath, "utf8")), experimental: { workspace_capture: true } }));
     const on = await ask(fixture, gateway, ["With captures."]);
     expect(on.code).toBe(0);
     expect(on.stderr).toBe("");
@@ -457,7 +549,7 @@ test("junket ask ignores experimental.workspace_capture in a project's .fx.json"
   writeFileSync(join(fixture.workspace, ".env"), "SECRET=1\n");
   // A project file holds committed defaults only; the profile owns this switch.
   writeFileSync(join(fixture.workspace, ".fx.json"), JSON.stringify({ experimental: { workspace_capture: true } }));
-  const gateway = startFakeGateway([fakeGatewayFinalText("CAPTURE_PROJECT_OFF")]);
+  const gateway = await startGateway(fixture, [fakeGatewayFinalText("CAPTURE_PROJECT_OFF")]);
   try {
     const result = await ask(fixture, gateway, ["With a project setting."]);
     expect(result.code).toBe(0);
@@ -490,7 +582,7 @@ test("junket ask captures another repository a tool writes in before the write, 
   otherGit("add", "base.txt");
   otherGit("commit", "-q", "-m", "base");
   const target = join(other, "made.txt");
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = await startDynamicGateway(fixture, (body) => {
     if (body.includes("reach-write")) return fakeGatewayFinalText("REACHED");
     return fakeGatewayToolCall("reach-write", "write_file", { path: target, content: "made\n" });
   }, { classifierDecision: "clear" });
@@ -534,7 +626,7 @@ test("junket ask sends the turn's request while its start capture runs, and save
   const release = join(fixture.root, "start-capture-release");
   const target = join(fixture.workspace, "made.txt");
   const savedAtRequest: boolean[] = [];
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = await startDynamicGateway(fixture, (body) => {
     if (body.includes("beside-write")) return fakeGatewayFinalText("WROTE");
     savedAtRequest.push(anyWorkspaceCaptureSaved(fixture));
     writeFileSync(release, "");
@@ -573,7 +665,7 @@ test("junket started by runFx or spawnAsk ignores a start capture hold left in t
   const release = join(fixture.root, "inherited-release");
   // The release comes with the first request, so an junket that takes the hold
   // still finishes and leaves its marker behind.
-  const gateway = startDynamicFakeGateway(() => {
+  const gateway = await startDynamicGateway(fixture, () => {
     writeFileSync(release, "");
     return fakeGatewayFinalText("DONE");
   });
@@ -617,7 +709,7 @@ test("junket ask killed while its start capture is held keeps the prompt, and th
   const turnRequested = new Promise<void>((resolve) => {
     requested = resolve;
   });
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = await startDynamicGateway(fixture, (body) => {
     if (body.includes("After the kill.")) return fakeGatewayFinalText("AFTER_KILL");
     requested();
     return new Promise<Response>(() => {});
@@ -659,7 +751,7 @@ test("junket ask finishes and leaves a FIFO alone when one sits at its start cap
   // block junket for good.
   const held = join(fixture.root, "start-capture-held");
   const release = join(fixture.root, "start-capture-release");
-  const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText("FIFO_LEFT_ALONE"));
+  const gateway = await startDynamicGateway(fixture, () => fakeGatewayFinalText("FIFO_LEFT_ALONE"));
   try {
     const mkfifo = Bun.spawnSync(["mkfifo", held]);
     expect(mkfifo.exitCode).toBe(0);
@@ -697,7 +789,7 @@ test("junket ask never captures a repository at the home folder that a tool writ
   homeGit("commit", "-q", "-m", "dotfiles");
   const target = join(fixture.home, "notes.txt");
   const trace = join(fixture.root, "home.trace.log");
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = await startDynamicGateway(fixture, (body) => {
     if (body.includes("home-write")) return fakeGatewayFinalText("HOME_WRITTEN");
     return fakeGatewayToolCall("home-write", "write_file", { path: target, content: "private\n" });
   }, { classifierDecision: "clear" });
@@ -743,7 +835,7 @@ test("junket ask never captures a home folder kept as a repository when the sess
   const notes = join(fixture.home, "notes");
   mkdirSync(notes);
   const trace = join(fixture.root, "private.trace.log");
-  const gateway = startFakeGateway([fakeGatewayFinalText("PRIVATE_HOME")]);
+  const gateway = await startGateway(fixture, [fakeGatewayFinalText("PRIVATE_HOME")]);
   try {
     const result = await runFx(["ask", "--json", "--auto", "Work in my notes."], {
       cwd: notes,
@@ -776,7 +868,8 @@ test("junket ask leaves junket's profile folder out of a captured repository tha
   const profile = join(fixture.workspace, ".fxprofile");
   mkdirSync(profile, { recursive: true });
   writeFileSync(join(profile, "settings.json"), JSON.stringify({ experimental: { workspace_capture: true } }));
-  const gateway = startFakeGateway([fakeGatewayFinalText("PROFILE_INSIDE")]);
+  const gateway = await startGateway(fixture, [fakeGatewayFinalText("PROFILE_INSIDE")]);
+  await configureFakeGatewayConnection(profile, gateway.baseUrl, FAKE_GATEWAY_MODEL);
   try {
     const result = await runFx(["ask", "--json", "--auto", "Profile marker prompt."], {
       cwd: fixture.workspace,
@@ -817,7 +910,7 @@ test("junket ask records a budget refusal and writes nothing while the captures 
   const fixture = createFixture("fx-v2-capture-budget-");
   makeCaptureRepository(fixture);
   enableWorkspaceCapture(fixture);
-  const gateway = startFakeGateway([fakeGatewayFinalText("WITHIN_BUDGET"), fakeGatewayFinalText("OVER_BUDGET")]);
+  const gateway = await startGateway(fixture, [fakeGatewayFinalText("WITHIN_BUDGET"), fakeGatewayFinalText("OVER_BUDGET")]);
   try {
     const first = await ask(fixture, gateway, ["Within the budget."]);
     expect(first.code).toBe(0);
@@ -875,7 +968,7 @@ test("junket ask records a budget refusal and writes nothing while the captures 
 
 test("junket ask saves to v2, resumes by id and by last, and never writes v1", async () => {
   const fixture = createFixture("fx-v2-ask-");
-  const gateway = startFakeGateway([
+  const gateway = await startGateway(fixture, [
     fakeGatewayFinalText("V2_FIRST_ANSWER"),
     fakeGatewayFinalText("V2_SECOND_ANSWER"),
     fakeGatewayFinalText("V2_THIRD_ANSWER"),
@@ -888,17 +981,20 @@ test("junket ask saves to v2, resumes by id and by last, and never writes v1", a
     expect(first.output).toBe("V2_FIRST_ANSWER");
     const id: string = first.session_id;
     expect(id.length).toBeGreaterThan(0);
-    // The first turn saves the toolbox menu it sent (D103) and the runtime
-    // context it captured (D94) right after its user message, checkpoints
-    // recovery before the model call and clears it after the call
-    // completes, alongside the model call (D96).
+    // The first turn saves the toolbox menu it sent (D103), checkpoints
+    // recovery before the model call, then saves the runtime context it
+    // captured (D94) and clears the checkpoint after the call completes,
+    // alongside the model call (D96). The context names the model in use, so
+    // it is captured at the turn's first step
+    // (src/core/agent/runtime/orchestrator.zig:10466), after that step's
+    // checkpoint (src/core/session/session_adapter.zig:3221).
     expect(shape(logLines(fixture.home, id))).toEqual([
       "session_created",
       "turn_started",
       "item:user",
       "item:toolbox_menu",
-      "item:runtime_context",
       "item:recovery",
+      "item:runtime_context",
       "item:model_call",
       "item:recovery",
       "item:assistant",
@@ -937,7 +1033,7 @@ test("junket ask saves to v2, resumes by id and by last, and never writes v1", a
 
 test("junket sessions repairs an entry that a lost index write left behind (D107)", async () => {
   const fixture = createFixture("fx-v2-index-repair-");
-  const gateway = startFakeGateway([
+  const gateway = await startGateway(fixture, [
     fakeGatewayFinalText("REPAIR_FIRST_ANSWER"),
     fakeGatewayFinalText("REPAIR_SECOND_ANSWER"),
   ]);
@@ -981,7 +1077,7 @@ test("junket sessions repairs an entry that a lost index write left behind (D107
 
 test("a listing of v1 sessions writes the rows it verified, and the next listing reuses them (D107)", async () => {
   const fixture = createFixture("fx-v1-catalog-cache-");
-  const gateway = startFakeGateway([]);
+  const gateway = await startGateway(fixture, []);
   try {
     const ids = copyV1Fixture(fixture.home, "plain", 2);
     const cachePath = join(fixture.home, ".junket", "sessions", ".resume-catalog");
@@ -1017,7 +1113,7 @@ test("a listing of v1 sessions writes the rows it verified, and the next listing
 
 test("a session whose subagent role cannot be checked is listed and never cached (D107)", async () => {
   const fixture = createFixture("fx-v1-cache-child-");
-  const gateway = startFakeGateway([]);
+  const gateway = await startGateway(fixture, []);
   try {
     const [id] = copyV1Fixture(fixture.home, "plain", 1);
     const sessions = join(fixture.home, ".junket", "sessions");
@@ -1044,7 +1140,7 @@ test("a session whose subagent role cannot be checked is listed and never cached
 
 test("a listing with a held index lock answers within one wait (D107, R2.3)", async () => {
   const fixture = createFixture("fx-v2-index-lock-");
-  const gateway = startFakeGateway([
+  const gateway = await startGateway(fixture, [
     fakeGatewayFinalText("LOCK_ONE"),
     fakeGatewayFinalText("LOCK_TWO"),
     fakeGatewayFinalText("LOCK_THREE"),
@@ -1104,7 +1200,7 @@ test("a listing with a held index lock answers within one wait (D107, R2.3)", as
 
 test.skipIf(fileModesIgnored)("a listing answers on a read-only store, and heals the index once it can write (D107, R3.1)", async () => {
   const fixture = createFixture("fx-v2-index-readonly-");
-  const gateway = startFakeGateway([fakeGatewayFinalText("READONLY_ANSWER")]);
+  const gateway = await startGateway(fixture, [fakeGatewayFinalText("READONLY_ANSWER")]);
   const store = storeRoot(fixture.home);
   try {
     const created = await ask(fixture, gateway, ["A read-only index question."]);
@@ -1148,7 +1244,7 @@ test.skipIf(fileModesIgnored)("a listing answers on a read-only store, and heals
 
 test("a v2 session saved before model identity existed emits one <fx-context-update> with the model on first resume and none on the next", async () => {
   const fixture = createFixture("fx-v2-pre-model-resume-");
-  const gateway = startFakeGateway([
+  const gateway = await startGateway(fixture, [
     fakeGatewayFinalText("PRE_MODEL_SEED"),
     fakeGatewayFinalText("PRE_MODEL_RESUME_1"),
     fakeGatewayFinalText("PRE_MODEL_RESUME_2"),
@@ -1194,10 +1290,7 @@ test("a v2 session saved before model identity existed emits one <fx-context-upd
       }
       return "";
     };
-    const userMsg = (body: string) => {
-      const prompt = JSON.parse(body).prompt as Array<{ role: string; content: unknown }>;
-      return contentText(prompt.filter((m) => m.role === "user").at(-1)?.content);
-    };
+    const userMsg = (body: string) => contentText(latestUserWire(body)?.content);
     const req1User = userMsg(gateway.requests[1]!.body);
     expect(req1User).toContain("<fx-context-update>");
     expect(req1User).toMatch(new RegExp(`date_utc: \\d{4}-\\d{2}-\\d{2}\\nmodel: ${FAKE_GATEWAY_MODEL}\\n`));
@@ -1210,9 +1303,12 @@ test("a v2 session saved before model identity existed emits one <fx-context-upd
   }
 }, TIMEOUT * 3);
 
-test("junket ask under JUNKET_HOME whose parent is a dangling link warns, answers, and exits 0", async () => {
+// The run reaches its model through a configured connection, which is a
+// `settings.json` in the profile (D-20). This case needs a dangling profile
+// folder, so no connection can be there for the run to use.
+test.skip("junket ask under JUNKET_HOME whose parent is a dangling link warns, answers, and exits 0", async () => {
   const fixture = createFixture("fx-v2-dangling-home-");
-  const gateway = startFakeGateway([fakeGatewayFinalText("DANGLING_ANSWER")]);
+  const gateway = await startGateway(fixture, [fakeGatewayFinalText("DANGLING_ANSWER")]);
   try {
     // The folder above JUNKET_HOME is a link to a folder that does not exist.
     symlinkSync("missing", join(fixture.root, "dangling"));
@@ -1227,9 +1323,12 @@ test("junket ask under JUNKET_HOME whose parent is a dangling link warns, answer
   }
 }, TIMEOUT * 2);
 
-test("junket ask under JUNKET_HOME whose parent is missing makes the parent and saves", async () => {
+// The run reaches its model through a configured connection, which is a
+// `settings.json` in the profile (D-20). This case needs a missing profile
+// folder, so no connection can be there for the run to use.
+test.skip("junket ask under JUNKET_HOME whose parent is missing makes the parent and saves", async () => {
   const fixture = createFixture("fx-v2-missing-parent-");
-  const gateway = startFakeGateway([fakeGatewayFinalText("MISSING_PARENT_ANSWER")]);
+  const gateway = await startGateway(fixture, [fakeGatewayFinalText("MISSING_PARENT_ANSWER")]);
   try {
     const home = join(fixture.root, "made-parent", "home");
     const result = await ask(fixture, gateway, ["Question under a missing JUNKET_HOME parent."], { JUNKET_HOME: home });
@@ -1245,7 +1344,7 @@ test("junket ask under JUNKET_HOME whose parent is missing makes the parent and 
 
 test("an ask saves only to the store, and --no-save writes nothing", async () => {
   const fixture = createFixture("fx-v2-flag-");
-  const gateway = startFakeGateway([
+  const gateway = await startGateway(fixture, [
     fakeGatewayFinalText("SAVED_ANSWER"),
     fakeGatewayFinalText("NOT_SAVED"),
   ]);
@@ -1270,7 +1369,7 @@ test("an ask saves only to the store, and --no-save writes nothing", async () =>
 
 test("junket ask keeps the conversation language when a resumed turn has no language of its own", async () => {
   const fixture = createFixture("fx-v2-language-");
-  const gateway = startFakeGateway([
+  const gateway = await startGateway(fixture, [
     fakeGatewayFinalText("こんにちは。"),
     fakeGatewayFinalText("完了しました。"),
   ]);
@@ -1314,7 +1413,7 @@ for (const userHeavy of [false, true]) {
     // and its final reply has nothing to note, so it may need none.
     let notesCalls = 0;
     const bodies: string[] = [];
-    const gateway = startDynamicFakeGateway((body: string) => {
+    const gateway = await startDynamicGateway(fixture, (body: string) => {
       bodies.push(body);
       if (body.includes("Write the compaction notes")) {
         notesCalls += 1;
@@ -1332,7 +1431,7 @@ for (const userHeavy of [false, true]) {
         { type: "finish", finishReason: { unified: "stop", raw: "stop" } },
       ]);
     }, { models: [{ id: model, type: "language", tags: ["tool-use"], context_window: userHeavy ? 256_000 : 128_000, max_tokens: 8192 }] });
-    const compactEnv = { ...env(fixture, gateway), JUNKET_MODEL: model, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models` };
+    const compactEnv = { ...env(fixture, gateway), JUNKET_MODEL: model };
     const run = (args: string[], stdin?: string) =>
       runFx(["ask", "--json", ...args], { cwd: fixture.workspace, env: compactEnv, stdin, timeoutMs: TIMEOUT });
     try {
@@ -1372,7 +1471,7 @@ for (const userHeavy of [false, true]) {
       expect(sent).toContain("the whole text is saved in M1");
       // The user's message stays word for word unless it alone outgrows the
       // room; then it keeps its start and end.
-      const promptText = (body: string) => JSON.stringify(JSON.parse(body).prompt);
+      const promptText = (body: string) => JSON.stringify(wireMessages(body));
       const shown = (text: string) => JSON.stringify(text).slice(1, -1);
       const expectUserShown = (body: string) => {
         const text = promptText(body);
@@ -1418,7 +1517,7 @@ for (const userHeavy of [false, true]) {
 
 test("a tool turn keeps its result as a blob of the session", async () => {
   const fixture = createFixture("fx-v2-tool-");
-  const gateway = startFakeGateway([
+  const gateway = await startGateway(fixture, [
     fakeShellRun("v2-shell-1", "echo V2_TOOL_OUTPUT_7731"),
     fakeGatewayFinalText("V2_TOOL_DONE"),
     fakeGatewayFinalText("V2_TOOL_RESUMED"),
@@ -1459,7 +1558,7 @@ test("a long command output is kept as one read-only blob, and the model pages i
   // while the command runs and is kept with a chunked copy (D44).
   const lineCount = 200_000;
   const expected = Array.from({ length: lineCount }, (_, i) => `${i + 1}\n`).join("");
-  const gateway = startDynamicFakeGateway(async (body) => {
+  const gateway = await startDynamicGateway(fixture, async (body) => {
     if (body.includes("Page the output again.")) {
       if (body.includes("replay-read-1")) return fakeGatewayFinalText("REPLAY_PAGED_DONE");
       const handle = /fx-command-replay-[a-f0-9]{12}-[a-f0-9]{64}\.bin/.exec(body)?.[0] ?? "missing-handle";
@@ -1523,7 +1622,7 @@ test("junket ask killed in the middle of a turn resumes with that turn interrupt
   const reachedStall = new Promise<void>((resolve) => (stalled = resolve));
   // Replies follow the request, not the call count: a fresh session also
   // asks for a title in the background.
-  const gateway = startDynamicFakeGateway(async (body) => {
+  const gateway = await startDynamicGateway(fixture, async (body) => {
     if (body.includes("After the kill.")) return fakeGatewayFinalText("AFTER_KILL_ANSWER");
     if (body.includes("This turn is killed.")) {
       stalled();
@@ -1573,7 +1672,7 @@ test("a kill while a tool runs keeps the finished tool and answers the running o
   const fixture = createFixture("fx-v2-kill-tool-");
   let slowServed: () => void = () => {};
   const slowStarted = new Promise<void>((resolve) => (slowServed = resolve));
-  const gateway = startDynamicFakeGateway(async (body) => {
+  const gateway = await startDynamicGateway(fixture, async (body) => {
     if (body.includes("After the tool kill.")) return fakeGatewayFinalText("AFTER_TOOL_KILL");
     if (body.includes("Run two tools.") && body.includes("FIRST_TOOL_OUTPUT_5521")) {
       slowServed();
@@ -1606,9 +1705,11 @@ test("a kill while a tool runs keeps the finished tool and answers the running o
     expectPairedToolCalls(body);
     const { calls, results } = promptToolParts(body);
     expect(calls.map((part) => part.toolCallId)).toEqual(["v2-fast-1", "v2-slow-2"]);
+    // A tool result's text is its whole record here; the gateway's
+    // `error-text` output type is not part of the Chat wire
+    // (src/gateway/chat_completions_protocol.zig:518-527).
     const slow = results.find((part) => part.toolCallId === "v2-slow-2");
-    expect(slow?.output?.type).toBe("error-text");
-    expect(slow?.output?.value).toContain("may have partly run");
+    expect(slow?.text).toContain("may have partly run");
     const lines = logLines(fixture.home, id);
     expect(lines.filter((line) => line.kind === "item" && line.type === "tool_running").length).toBe(2);
     expect(lines.filter((line) => line.kind === "turn_interrupted").map((line) => line.reason)).toEqual(["crash"]);
@@ -1625,7 +1726,7 @@ test("a kill while a tool runs keeps the text of the message that issued it", as
   let slowServed: () => void = () => {};
   const slowStarted = new Promise<void>((resolve) => (slowServed = resolve));
   const shell = (command: string) => JSON.stringify({ request: { yield_time_ms: 30_000, action: "run", command } });
-  const gateway = startDynamicFakeGateway(async (body) => {
+  const gateway = await startDynamicGateway(fixture, async (body) => {
     if (body.includes("After the text kill.")) return fakeGatewayFinalText("AFTER_TEXT_KILL");
     if (body.includes("Run the build.") && body.includes("FIRST_STEP_OUTPUT_4410")) {
       slowServed();
@@ -1663,7 +1764,7 @@ test("a kill while a tool runs keeps the text of the message that issued it", as
     expect(body.split("RUNNING_PLAN_7731").length - 1).toBe(1);
     expect(body.split("EARLIER_PLAN_2209").length - 1).toBe(1);
     const { results } = promptToolParts(body);
-    expect(results.find((part) => part.toolCallId === "v2-slow-2")?.output?.value).toContain("may have partly run");
+    expect(results.find((part) => part.toolCallId === "v2-slow-2")?.text).toContain("may have partly run");
     expect(logLines(fixture.home, id).filter((line) => line.kind === "turn_interrupted").map((line) => line.reason)).toEqual([
       "crash",
     ]);
@@ -1678,7 +1779,7 @@ test("a session whose first turn was killed takes its first prompt as title", as
   const fixture = createFixture("fx-v2-first-kill-title-");
   let slowServed: () => void = () => {};
   const slowStarted = new Promise<void>((resolve) => (slowServed = resolve));
-  const gateway = startDynamicFakeGateway(async (body) => {
+  const gateway = await startDynamicGateway(fixture, async (body) => {
     if (body.includes("After the first-turn kill.")) return fakeGatewayFinalText("AFTER_FIRST_TURN_KILL");
     slowServed();
     return fakeShellRun("v2-first-slow", "sleep 30");
@@ -1715,7 +1816,7 @@ test("a session whose first turn was killed takes its first prompt as title", as
 
 test("a torn tail is cut on resume and the session goes on", async () => {
   const fixture = createFixture("fx-v2-torn-");
-  const gateway = startFakeGateway([
+  const gateway = await startGateway(fixture, [
     fakeGatewayFinalText("BEFORE_TORN_TAIL"),
     fakeGatewayFinalText("AFTER_TORN_TAIL"),
   ]);
@@ -1741,7 +1842,7 @@ test("a torn tail is cut on resume and the session goes on", async () => {
 
 test("a flipped byte inside the log stops resume and leaves the file as it was", async () => {
   const fixture = createFixture("fx-v2-flip-");
-  const gateway = startFakeGateway([
+  const gateway = await startGateway(fixture, [
     fakeGatewayFinalText("FLIP_FIRST"),
     fakeGatewayFinalText("FLIP_SECOND"),
     fakeGatewayFinalText("FLIP_NEVER"),
@@ -1772,7 +1873,7 @@ test.skipIf(!tmuxAvailable())("a flipped byte in a turn the newest compaction ke
   const fixture = createFixture("fx-v2-kept-flip-");
   // Compaction's requests carry the whole conversation, so they get the
   // newest turn's answer.
-  const gateway = replyToLatest([
+  const gateway = await replyToLatest(fixture, [
     ["Kept flip first request.", "KEPT_FLIP_FIRST"],
     ["Kept flip second request.", "KEPT_FLIP_SECOND"],
     ["Kept flip third request.", "KEPT_FLIP_THIRD"],
@@ -1860,7 +1961,7 @@ test.skipIf(!tmuxAvailable())("a flipped byte in a turn the newest compaction ke
 test("a blob that went missing stops resume as damage, not as a missing session", async () => {
   const fixture = createFixture("fx-v2-lost-blob-");
   const big = "LOST_BLOB_START " + "blob-body ".repeat(30_000) + "LOST_BLOB_END";
-  const gateway = startFakeGateway([fakeGatewayFinalText(big)]);
+  const gateway = await startGateway(fixture, [fakeGatewayFinalText(big)]);
   try {
     const created = await ask(fixture, gateway, ["Answer at great length."]);
     expect(created.code).toBe(0);
@@ -1883,7 +1984,7 @@ test("a second process on an open session is refused and writes nothing", async 
   const fixture = createFixture("fx-v2-busy-");
   let stalled: () => void = () => {};
   const reachedStall = new Promise<void>((resolve) => (stalled = resolve));
-  const gateway = startDynamicFakeGateway(async (body) => {
+  const gateway = await startDynamicGateway(fixture, async (body) => {
     if (body.includes("After the busy session.")) return fakeGatewayFinalText("AFTER_BUSY");
     if (body.includes("Hold the session.")) {
       stalled();
@@ -1917,7 +2018,7 @@ test("a second process on an open session is refused and writes nothing", async 
 
 test.skipIf(fileModesIgnored)("a read-only session folder fails cleanly and resumes once writable", async () => {
   const fixture = createFixture("fx-v2-readonly-");
-  const gateway = startFakeGateway([
+  const gateway = await startGateway(fixture, [
     fakeGatewayFinalText("BEFORE_READ_ONLY"),
     fakeGatewayFinalText("AFTER_READ_ONLY"),
   ]);
@@ -1956,7 +2057,7 @@ test.skipIf(fileModesIgnored)("a read-only session folder fails cleanly and resu
 
 test("a full disk fails the turn cleanly and the session resumes after", async () => {
   const fixture = createFixture("fx-v2-full-");
-  const gateway = startDynamicFakeGateway(async (body) => {
+  const gateway = await startDynamicGateway(fixture, async (body) => {
     if (body.includes("After the full disk.")) return fakeGatewayFinalText("AFTER_FULL_DISK");
     if (body.includes("The disk is full.")) return fakeGatewayFinalText("X".repeat(8192));
     return fakeGatewayFinalText("BEFORE_FULL_DISK");
@@ -2022,7 +2123,7 @@ async function seedCompactionFault(prefix: string, longLine = false) {
   // Replies with no usage: a resumed junket scales its size estimates by the last
   // usage the session saved, and a count of a few tokens would hide the
   // replies' size from the automatic compaction.
-  const gateway = startDynamicFakeGateway(async (body) => {
+  const gateway = await startDynamicGateway(fixture, async (body) => {
     // The tool step prompt reads `compactionFaultFile` first, so its turn
     // holds a tool step when its next request compacts.
     if (body.includes(compactionFaultToolPrompt)) {
@@ -2041,7 +2142,7 @@ async function seedCompactionFault(prefix: string, longLine = false) {
       { type: "finish", finishReason: { unified: "stop", raw: "stop" } },
     ]);
   }, { models: [{ id: compactionFaultModel, type: "language", tags: ["tool-use"], context_window: 32_000, max_tokens: 4_096 }] });
-  const faultEnv = { JUNKET_MODEL: compactionFaultModel, JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models` };
+  const faultEnv = { JUNKET_MODEL: compactionFaultModel };
   const created = await ask(fixture, gateway, ["Compaction fault first."], faultEnv);
   expect(created.code).toBe(0);
   const id: string = JSON.parse(created.stdout).session_id;
@@ -2296,8 +2397,8 @@ test("an ACP turn with work of its own whose compaction the disk refuses still t
 /// Answers the newest prompt in the request, in the order given: every
 /// request carries the earlier prompts, and a fresh session also asks for a
 /// title. A null answer holds that request open and calls `held`.
-function replyToLatest(pairs: [string, string | null][], held?: () => void, options: FakeGatewayOptions = {}) {
-  return startDynamicFakeGateway(async (body) => {
+async function replyToLatest(fixture: Fixture, pairs: [string, string | null][], held?: () => void, options: FakeGatewayOptions = {}) {
+  return await startDynamicGateway(fixture, async (body) => {
     for (let index = pairs.length - 1; index >= 0; index -= 1) {
       const [prompt, answer] = pairs[index]!;
       if (!body.includes(prompt)) continue;
@@ -2346,7 +2447,7 @@ async function scrollbackContains(session: TmuxSession, marker: string) {
 
 test.skipIf(!tmuxAvailable())("the interactive app saves to v2 and resumes with -c, --resume last and the id", async () => {
   const fixture = createFixture("fx-v2-app-");
-  const gateway = replyToLatest([
+  const gateway = await replyToLatest(fixture, [
     ["First interactive question.", "APP_V2_FIRST"],
     ["Continue with -c.", "APP_V2_CONTINUE"],
     ["Continue with --resume last.", "APP_V2_LAST"],
@@ -2386,7 +2487,7 @@ test.skipIf(!tmuxAvailable())("the interactive app saves to v2 and resumes with 
 
 test.skipIf(!tmuxAvailable())("the interactive app resumes a session with a shell result and takes the next prompt", async () => {
   const fixture = createFixture("fx-v2-app-shell-resume-");
-  const gateway = startFakeGateway([
+  const gateway = await startGateway(fixture, [
     fakeShellRun("app-shell-1", "printf 'APP_SHELL_OUTPUT_4417\\n'"),
     fakeGatewayFinalText("APP_SHELL_DONE"),
     fakeGatewayFinalText("APP_AFTER_SHELL_RESUME"),
@@ -2420,7 +2521,7 @@ test.skipIf(!tmuxAvailable())("the interactive app resumes a session with a shel
 
 test.skipIf(!tmuxAvailable())("the interactive app saves under JUNKET_HOME when a folder above it is a symlink, and resumes there", async () => {
   const fixture = createFixture("fx-v2-fxhome-link-");
-  const gateway = replyToLatest([
+  const gateway = await replyToLatest(fixture, [
     ["Question under a linked JUNKET_HOME.", "LINKED_HOME_FIRST"],
     ["Continue under a linked JUNKET_HOME.", "LINKED_HOME_CONTINUE"],
   ]);
@@ -2429,6 +2530,7 @@ test.skipIf(!tmuxAvailable())("the interactive app saves under JUNKET_HOME when 
     mkdirSync(join(fixture.root, "real", "home"), { recursive: true });
     symlinkSync(join(fixture.root, "real"), join(fixture.root, "link"));
     const fxHome = join(fixture.root, "link", "home");
+    await configureFakeGatewayConnection(fxHome, gateway.baseUrl, FAKE_GATEWAY_MODEL);
     const first = await startApp(fixture, gateway, [], true, { JUNKET_HOME: fxHome });
     await first.session.sendText("Question under a linked JUNKET_HOME.");
     await first.session.waitForReplyAndTurnEnd("LINKED_HOME_FIRST", TIMEOUT);
@@ -2449,7 +2551,7 @@ test.skipIf(!tmuxAvailable())("the interactive app saves under JUNKET_HOME when 
 
 test.skipIf(!tmuxAvailable())("the interactive app says at start that its sessions are not saved when the sessions folder is a symlink", async () => {
   const fixture = createFixture("fx-v2-unsaved-notice-");
-  const gateway = replyToLatest([]);
+  const gateway = await replyToLatest(fixture, []);
   try {
     // $JUNKET_HOME/sessions is a symlink, so the store refuses to open (D67).
     const fxHome = join(fixture.root, "profile");
@@ -2468,7 +2570,7 @@ test.skipIf(!tmuxAvailable())("the interactive app says at start that its sessio
 
 test.skipIf(!tmuxAvailable())("an app quit before its first prompt leaves no session and no folder outside the manager", async () => {
   const fixture = createFixture("fx-v2-app-pristine-");
-  const gateway = replyToLatest([]);
+  const gateway = await replyToLatest(fixture, []);
   try {
     const app = await startApp(fixture, gateway, []);
     await quitApp(app);
@@ -2486,7 +2588,7 @@ test.skipIf(!tmuxAvailable())("a killed interactive turn comes back interrupted 
   const fixture = createFixture("fx-v2-app-kill-");
   let held: () => void = () => {};
   const reachedHold = new Promise<void>((resolve) => (held = resolve));
-  const gateway = replyToLatest(
+  const gateway = await replyToLatest(fixture, 
     [
       ["Before the interactive kill.", "APP_BEFORE_KILL"],
       ["This interactive turn is killed.", null],
@@ -2524,7 +2626,7 @@ test.skipIf(!tmuxAvailable())("a killed interactive turn comes back interrupted 
 
 test.skipIf(!tmuxAvailable())("the picker lists v2 sessions, /rename sticks, and /new starts another", async () => {
   const fixture = createFixture("fx-v2-app-picker-");
-  const gateway = replyToLatest([
+  const gateway = await replyToLatest(fixture, [
     ["Picker session one.", "PICK_ONE"],
     ["Picker session two.", "PICK_TWO"],
     ["Back in session one.", "PICK_BACK"],
@@ -2570,7 +2672,7 @@ test.skipIf(!tmuxAvailable())("the picker lists v2 sessions, /rename sticks, and
 
 test.skipIf(!tmuxAvailable())("the picker shows a session open in another junket as busy at once, and opens it once the owner quits", async () => {
   const fixture = createFixture("fx-v2-app-picker-busy-");
-  const gateway = replyToLatest([["Hold this session open.", "PICKER_BUSY_SAVED"]]);
+  const gateway = await replyToLatest(fixture, [["Hold this session open.", "PICKER_BUSY_SAVED"]]);
   const busy = "This session is open in another junket. Close it there, then press enter to retry.";
   let contender: TmuxSession | null = null;
   try {
@@ -2639,12 +2741,12 @@ test("a v1 file name's escape bytes show as text in junket ask and junket sessio
   const shown = "terminal/bad\\x1b[31m\\x1b]999;owned\\x07link \u{1f469}\u{200d}\u{1f4bb}";
   const fixture = createFixture("fx-v2-convert-escapes-");
   const jsonFixture = createFixture("fx-v2-convert-escapes-json-");
-  const gateway = replyToLatest([["CONVERT_ESCAPES_ASK", "CONVERT_ESCAPES_OK"]]);
+  const gateway = await replyToLatest(fixture, [["CONVERT_ESCAPES_ASK", "CONVERT_ESCAPES_OK"]]);
   try {
     const [askId, convertId] = copyV1Fixture(fixture.home, "plain", 2, fixture.workspace);
     for (const id of [askId!, convertId!]) leaveOutNamed(fixture, id, name);
 
-    const asked = await ask(fixture, gateway, ["--resume", askId!, "CONVERT_ESCAPES_ASK"]);
+    const asked = await ask(fixture, gateway, ["--resume", askId!, "CONVERT_ESCAPES_ASK"], PINNED_TO_CONNECTION);
     expect(asked.code).toBe(0);
     expect(asked.stderr).toContain(`junket ask: This session was converted without ${shown} because it is not a file or folder.`);
     expect(asked.stderr).not.toContain("\x1b");
@@ -2674,7 +2776,7 @@ test("junket session shows a damaged v1 session's file name escape bytes as text
   const leaf = "bad\x1b[31m\x1b]999;owned\x07img \u{1f469}\u{200d}\u{1f4bb}.png";
   const shown = "images/bad\\x1b[31m\\x1b]999;owned\\x07img \u{1f469}\u{200d}\u{1f4bb}.png can't be read";
   const fixture = createFixture("fx-v2-session-detail-escapes-");
-  const gateway = replyToLatest([]);
+  const gateway = await replyToLatest(fixture, []);
   try {
     const [id] = copyV1Fixture(fixture.home, "image", 1, fixture.workspace);
     // The log names an image at that name, which is a folder, and a broken
@@ -2703,7 +2805,7 @@ test("junket session shows a damaged v1 session's file name escape bytes as text
 
 test.skipIf(!tmuxAvailable())("opening a session from the picker and quitting without a turn keeps its age and place (D104)", async () => {
   const fixture = createFixture("fx-v2-picker-activity-");
-  const gateway = replyToLatest([]);
+  const gateway = await replyToLatest(fixture, []);
   let picker: TmuxSession | null = null;
   try {
     // Three sessions an older junket saved weeks ago, converted with their own
@@ -2770,7 +2872,7 @@ test.skipIf(!tmuxAvailable())("opening a session from the picker and quitting wi
 
 test("a converted session that never had a turn keeps its old time and place (D104)", async () => {
   const fixture = createFixture("fx-v2-convert-empty-");
-  const gateway = replyToLatest([]);
+  const gateway = await replyToLatest(fixture, []);
   try {
     copyV1Fixture(fixture.home, "plain", 1, fixture.workspace);
     const [empty] = copyV1Fixture(fixture.home, "empty", 1, fixture.workspace);
@@ -2801,7 +2903,7 @@ test("a converted session that never had a turn keeps its old time and place (D1
 
 test("a session's time is its newest message: a later turn with no message moves nothing, and an answer does (D110)", async () => {
   const fixture = createFixture("fx-v2-message-key-");
-  const gateway = replyToLatest([["Older ask.", "Older answer."], ["Newer ask.", "Newer answer."]]);
+  const gateway = await replyToLatest(fixture, [["Older ask.", "Older answer."], ["Newer ask.", "Newer answer."]]);
   try {
     for (const prompt of ["Older ask.", "Newer ask."]) expect((await ask(fixture, gateway, [prompt])).code).toBe(0);
     const listed = async () => {
@@ -2852,7 +2954,7 @@ test("a session's time is its newest message: a later turn with no message moves
 
 test.skipIf(!tmuxAvailable())("-c stays on the session the app worked in after it opens a newer junket ask session without a turn (D104)", async () => {
   const fixture = createFixture("fx-v2-continue-worked-");
-  const gateway = replyToLatest([["Work in the app.", "APP_WORKED"], ["Work in ask.", "ASK_WORKED"]]);
+  const gateway = await replyToLatest(fixture, [["Work in the app.", "APP_WORKED"], ["Work in ask.", "ASK_WORKED"]]);
   try {
     const app = await startApp(fixture, gateway, []);
     await app.session.sendText("Work in the app.");
@@ -2886,7 +2988,7 @@ test.skipIf(!tmuxAvailable())("-c follows a window killed in its second turn aft
   let heldSeen: () => void = () => {};
   const secondTurnHeld = new Promise<void>((resolve) => { heldSeen = resolve; });
   // Window A's second prompt is held the first time, so junket dies mid-turn.
-  const gateway = startDynamicFakeGateway(async (body) => {
+  const gateway = await startDynamicGateway(fixture, async (body) => {
     if (body.includes("Window A second.")) {
       if (held) return fakeGatewayFinalText("A_SECOND");
       held = true;
@@ -2941,6 +3043,8 @@ function keepRunForOfflineCheck(fixture: Fixture, name: string, traces: string[]
 }
 
 /// The line above the command that reopens a fork's source.
+/// The line the app prints for the source, which names the `fx` command it
+/// ships (src/core/app/app_session_runtime.zig:5376).
 const FORK_RESUME_LABEL = "Resume the original session with:";
 
 /// The pane once the fork notice has settled at its end: the label, the
@@ -2951,7 +3055,7 @@ async function waitForForkNotice(session: TmuxSession, source: string, prompt: s
   return session.waitForPane((pane) => {
     const lines = pane.split("\n");
     const label = lines.lastIndexOf(FORK_RESUME_LABEL);
-    return label >= 0 && lines[label + 1] === `junket --resume ${source}` && lines[label + 2] === "" && composerContains(pane, prompt);
+    return label >= 0 && lines[label + 1] === `fx --resume ${source}` && lines[label + 2] === "" && composerContains(pane, prompt);
   }, TIMEOUT);
 }
 
@@ -2965,7 +3069,7 @@ function expectForkNoticeAfterReplay(lines: string[], lastReplayed: string, titl
   expect(replayed).toBeGreaterThanOrEqual(0);
   expect(notice).toBeGreaterThan(replayed);
   expect(label).toBeGreaterThan(notice);
-  expect(lines[label + 1]).toBe(`junket --resume ${source}`);
+  expect(lines[label + 1]).toBe(`fx --resume ${source}`);
   // A blank row keeps the command off the input box below it.
   expect(lines[label + 2]).toBe("");
   expect(lines.some((line) => line.includes("original session junket --resume"))).toBe(false);
@@ -2997,7 +3101,7 @@ const forkLayoutTest = "/fork shows a counted header and numbered prompts split 
 test.skipIf(!tmuxAvailable())(forkLayoutTest, async () => {
   const fixture = createFixture("fx-v2-app-fork-layout-");
   const longPrompt = "Fork layout two is a long prompt that wraps past the end of one row in an eighty column window";
-  const gateway = replyToLatest([
+  const gateway = await replyToLatest(fixture, [
     ["Fork layout one.", "LAYOUT_ONE"],
     [longPrompt, "LAYOUT_TWO"],
     ["Fork layout four after blanks", "LAYOUT_THREE"],
@@ -3062,7 +3166,7 @@ const forkShrinkTest = "after the terminal shrinks, Up moves the /fork highlight
 test.skipIf(!tmuxAvailable())(forkShrinkTest, async () => {
   const fixture = createFixture("fx-v2-app-fork-shrink-");
   const prompts = Array.from({ length: 7 }, (_, index) => `Fork shrink prompt ${index + 1}`);
-  const gateway = replyToLatest(prompts.map((prompt, index) => [prompt, `SHRINK_${index + 1}`] as [string, string]));
+  const gateway = await replyToLatest(fixture, prompts.map((prompt, index) => [prompt, `SHRINK_${index + 1}`] as [string, string]));
   // The prompt rows the menu draws, by number, each with whether it is the
   // highlighted one, which draws bold.
   const forkRows = (escapes: string) => {
@@ -3126,7 +3230,7 @@ const forkTest = "/fork starts a session before a chosen prompt and leaves the s
 test.skipIf(!tmuxAvailable())(forkTest, async () => {
   const fixture = createFixture("fx-v2-app-fork-");
   const trace = join(fixture.root, "app.wiring.log");
-  const gateway = replyToLatest([
+  const gateway = await replyToLatest(fixture, [
     ["Fork prompt one.", "FORK_ONE"],
     ["Fork prompt two.", "FORK_TWO"],
     ["Fork prompt three.", "FORK_THREE"],
@@ -3182,7 +3286,7 @@ test.skipIf(!tmuxAvailable())(forkTest, async () => {
     // The next prompt follows the notice with one blank row between them.
     const continued = (await app.session.captureFullScrollback()).split("\n");
     const label = continued.lastIndexOf(FORK_RESUME_LABEL);
-    expect(continued.slice(label, label + 4)).toEqual([FORK_RESUME_LABEL, `junket --resume ${source}`, "", "┃ A new second prompt in the fork."]);
+    expect(continued.slice(label, label + 4)).toEqual([FORK_RESUME_LABEL, `fx --resume ${source}`, "", "┃ A new second prompt in the fork."]);
     await quitApp(app);
     expect(readFileSync(join(storeRoot(fixture.home), fork, "log.jsonl"), "utf8")).toContain("A new second prompt in the fork.");
     expect(readFileSync(sourcePath).equals(sourceAfterFork)).toBe(true);
@@ -3203,7 +3307,7 @@ test.skipIf(!tmuxAvailable())(forkBusyChildTest, async () => {
   const typed = ["Fork busy prompt one.", "Fork busy prompt two."];
   const releases: Array<() => void> = [];
   let childHeld = false;
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = await startDynamicGateway(fixture, (body) => {
     // The subagent's request waits until the test ends, so it still works
     // when the fork switches away from its parent.
     if (isAppChildRequest(body, typed)) {
@@ -3258,7 +3362,7 @@ async function switchAwayFromBusyChild(prefix: string, setup: string[], switchAw
   const typed = [...setup, "Busy sibling prompt delegate.", after];
   const releases: Array<() => void> = [];
   let childHeld = false;
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = await startDynamicGateway(fixture, (body) => {
     if (isAppChildRequest(body, typed)) {
       childHeld = true;
       return new Promise<Response>((resolve) => releases.push(() => resolve(fakeGatewayFinalText("BUSY_CHILD_DONE"))));
@@ -3331,7 +3435,7 @@ test.skipIf(!tmuxAvailable())("/fork stops a subagent waiting on a long shell co
   const command = "sleep 613";
   const typed = ["Fork shell prompt one.", "Fork shell prompt two."];
   let interactSent = false;
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = await startDynamicGateway(fixture, (body) => {
     if (isAppChildRequest(body, typed)) {
       if (body.includes("child-interact")) return fakeGatewayFinalText("SHELL_CHILD_DONE");
       const session = body.includes("child-run") ? lastShellSessionId(body) : undefined;
@@ -3372,7 +3476,7 @@ test.skipIf(!tmuxAvailable())("/fork stops a subagent waiting on a long shell co
       await app.session.waitForPane((pane) => {
         const lines = pane.split("\n");
         const label = lines.lastIndexOf(FORK_RESUME_LABEL);
-        return label >= 0 && lines[label + 1] === `junket --resume ${source}` && composerContains(pane, "Fork shell prompt two.");
+        return label >= 0 && lines[label + 1] === `fx --resume ${source}` && composerContains(pane, "Fork shell prompt two.");
       }, 10_000);
     } catch (error) {
       console.log(`<timeout> the fork did not switch within 10 s while the subagent waited on its shell; screen:\n${await app.session.capturePane()}`);
@@ -3394,7 +3498,7 @@ test.skipIf(!tmuxAvailable())("a fork that stopped a working subagent leaves its
   const releases: Array<() => void> = [];
   let childHeld = false;
   let reportTurns = 0;
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = await startDynamicGateway(fixture, (body) => {
     if (isAppChildRequest(body, typed)) {
       childHeld = true;
       return new Promise<Response>((resolve) => releases.push(() => resolve(fakeGatewayFinalText("STOP_CHILD_DONE"))));
@@ -3462,15 +3566,14 @@ test.skipIf(!tmuxAvailable())("a fork that stopped a working subagent leaves its
 }, TIMEOUT * 6);
 
 /// The newest message of a request.
-function lastMessage(body: string): any {
-  return (JSON.parse(body).prompt ?? []).at(-1);
+function lastMessage(body: string): WireMessage | undefined {
+  return wireMessages(body).at(-1);
 }
 
 /// The call a request answers, when its newest message is a tool result.
 function answeredCall(body: string): string | undefined {
   const last = lastMessage(body);
-  if (last?.role !== "tool") return undefined;
-  return (last.content ?? []).find((part: any) => part.type === "tool-result")?.toolCallId;
+  return last?.role === "tool" ? last.tool_call_id : undefined;
 }
 
 /** `text` without the runtime context updates junket adds to the end of a user
@@ -3482,8 +3585,7 @@ function withoutContextUpdates(text: string): string {
 /// The text of a request's newest user message, without the runtime context
 /// updates junket adds.
 function latestUserText(body: string): string {
-  const latest = (JSON.parse(body).prompt ?? []).filter((item: any) => item.role === "user").at(-1)?.content ?? "";
-  return withoutContextUpdates(typeof latest === "string" ? latest : JSON.stringify(latest));
+  return withoutContextUpdates(messageText(latestUserWire(body)));
 }
 
 function delegate(call: string, agent: string, message: string) {
@@ -3542,7 +3644,7 @@ test.skipIf(!tmuxAvailable())("a switch stops only a working subagent's task: ba
   // report never joins that turn (see startChatWithSubagents).
   let thirdDone = false;
   const afterThird: (() => void)[] = [];
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = await startDynamicGateway(fixture, (body) => {
     if (isAppChildRequest(body, typed)) {
       childBodies.push(body);
       const latest = latestUserText(body);
@@ -3646,7 +3748,7 @@ async function startChatWithSubagents(prefix: string) {
   const afterThird: (() => void)[] = [];
   const afterThirdTurn = (text: string) =>
     thirdDone ? fakeGatewayFinalText(text) : new Promise<Response>((resolve) => afterThird.push(() => resolve(fakeGatewayFinalText(text))));
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = await startDynamicGateway(fixture, (body) => {
     if (isAppChildRequest(body, typed)) {
       childBodies.push(body);
       const latest = latestUserText(body);
@@ -3824,7 +3926,7 @@ test.skipIf(!tmuxAvailable())("a copy of a subagent whose turn runs across the f
   const typed = ["Long prompt one.", "Long prompt two."];
   const releases: Array<() => void> = [];
   let held = false;
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = await startDynamicGateway(fixture, (body) => {
     if (isAppChildRequest(body, typed)) {
       held = true;
       return new Promise<Response>((resolve) => releases.push(() => resolve(fakeGatewayFinalText("LONG_CHILD_DONE"))));
@@ -3898,7 +4000,7 @@ test.skipIf(!tmuxAvailable())("a fork of a fork asks again at the fork's first p
   // reply, so its report never joins that turn.
   let sending = false;
   const held: (() => void)[] = [];
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = await startDynamicGateway(fixture, (body) => {
     if (isAppChildRequest(body, typed)) {
       childBodies.push(body);
       const reply = latestUserText(body).includes("HELPER_AGAIN") ? "TWICE_HELPER_AGAIN" : "TWICE_HELPER_ONE";
@@ -3994,7 +4096,7 @@ test.skipIf(!tmuxAvailable())("a fork of a fork asks again at the fork's first p
 test.skipIf(!tmuxAvailable())("a fork of a long session ends with its notice and the source's resume command, in view", async () => {
   const fixture = createFixture("fx-v2-app-long-fork-");
   let longAnswer = "";
-  const gateway = startDynamicFakeGateway(async (body) => {
+  const gateway = await startDynamicGateway(fixture, async (body) => {
     if (body.includes("Long fork prompt two.")) return fakeGatewayFinalText("LONG_FORK_TWO");
     if (body.includes("Long fork prompt one.")) return fakeGatewayFinalText(longAnswer);
     return fakeGatewayFinalText("UNEXPECTED_REQUEST");
@@ -4127,7 +4229,7 @@ test.skipIf(!tmuxAvailable())("the app records the repository at each turn's sta
   const fixture = createFixture("fx-v2-app-capture-");
   const head = makeCaptureRepository(fixture);
   enableWorkspaceCapture(fixture);
-  const gateway = replyToLatest([["Capture this app turn.", "APP_CAPTURED"]]);
+  const gateway = await replyToLatest(fixture, [["Capture this app turn.", "APP_CAPTURED"]]);
   const trace = join(fixture.root, "app-capture.trace.log");
   try {
     const app = await startApp(fixture, gateway, [], true, { JUNKET_TRACE_LOG: trace, JUNKET_TRACE_SCOPES: "workspace" });
@@ -4160,7 +4262,7 @@ test.skipIf(!tmuxAvailable())("the app keeps a turn's start capture when a follo
   mkdirSync(join(fixture.workspace, "bulk"));
   for (let i = 0; i < 20_000; i += 1) writeFileSync(join(fixture.workspace, "bulk", `f${i}.txt`), `file ${i}\n`);
   enableWorkspaceCapture(fixture);
-  const gateway = replyToLatest([
+  const gateway = await replyToLatest(fixture, [
     ["Capture this slow turn.", "SLOW_TURN_DONE"],
     ["Follow-up during the capture.", "FOLLOW_UP_DONE"],
   ]);
@@ -4224,7 +4326,7 @@ test.skipIf(!tmuxAvailable())("the app gives each turn only its own workspace_ca
     ["Second prompt while drawing.", "SECOND_DRAWN"],
     ["Third prompt while drawing.", "THIRD_DRAWN"],
   ];
-  const gateway = replyToLatest(prompts);
+  const gateway = await replyToLatest(fixture, prompts);
   const trace = join(fixture.root, "app-capture-steer.trace.log");
   const traceText = () => (existsSync(trace) ? readFileSync(trace, "utf8") : "");
   const ending = () => traceText().match(/event=workspace_capture_end /g)?.length ?? 0;
@@ -4284,7 +4386,7 @@ test.skipIf(!tmuxAvailable())("/fork gives the fork the source's workspace_captu
   const fixture = createFixture("fx-v2-app-capture-fork-");
   makeCaptureRepository(fixture);
   enableWorkspaceCapture(fixture);
-  const gateway = replyToLatest([
+  const gateway = await replyToLatest(fixture, [
     ["Fork capture one.", "FORK_CAPTURE_ONE"],
     ["Fork capture two.", "FORK_CAPTURE_TWO"],
   ]);
@@ -4328,7 +4430,7 @@ test("ACP records the repository at each turn's start and end with experimental.
   const fixture = createFixture("fx-v2-acp-capture-");
   const head = makeCaptureRepository(fixture);
   enableWorkspaceCapture(fixture);
-  const gateway = replyToLatest([
+  const gateway = await replyToLatest(fixture, [
     ["First captured ACP question.", "ACP_CAPTURED_ONE"],
     ["Second captured ACP question.", "ACP_CAPTURED_TWO"],
   ]);
@@ -4350,7 +4452,7 @@ test("ACP records the repository at each turn's start and end with experimental.
 
 test("ACP keeps a session once prompted, lists it, and loads every turn after a restart", async () => {
   const fixture = createFixture("fx-v2-acp-");
-  const gateway = replyToLatest([
+  const gateway = await replyToLatest(fixture, [
     ["First ACP question.", "ACP_ONE"],
     ["Second ACP question.", "ACP_TWO"],
     ["Third ACP question.", "ACP_THREE"],
@@ -4406,7 +4508,7 @@ test("ACP killed in the middle of a prompt loads with that turn interrupted", as
   const fixture = createFixture("fx-v2-acp-kill-");
   let held: () => void = () => {};
   const holding = new Promise<void>((resolve) => (held = resolve));
-  const gateway = replyToLatest(
+  const gateway = await replyToLatest(fixture, 
     [
       ["Before the ACP kill.", "ACP_BEFORE"],
       ["Held ACP question.", null],
@@ -4443,7 +4545,12 @@ test("ACP killed in the middle of a prompt loads with that turn interrupted", as
 
 test("ACP saves a model change with the session and loads it back", async () => {
   const fixture = createFixture("fx-v2-acp-prefs-");
-  const gateway = replyToLatest([["Pick a model.", "ACP_MODEL"]]);
+  const gateway = await replyToLatest(fixture, [["Pick a model.", "ACP_MODEL"]], undefined, {
+    models: [
+      { id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use"] },
+      { id: "openai/gpt-5-mini", type: "language", tags: ["tool-use"] },
+    ],
+  });
   // A process-wide model would win over the saved one on load, as on v1.
   const noModel = { JUNKET_MODEL: undefined };
   let client: AcpRpc | undefined;
@@ -4457,7 +4564,7 @@ test("ACP saves a model change with the session and loads it back", async () => 
     const changed = await client.ok("session/set_config_option", { sessionId: id, configId: "model", value: other });
     expect(changed.configOptions.find((option: any) => option.id === "model").currentValue).toBe(other);
     await client.ok("session/prompt", { sessionId: id, ...acpPrompt("Pick a model.") });
-    expect(gateway.requests.at(-1)!.headers.get("ai-language-model-id")).toBe(other);
+    expect(JSON.parse(gateway.requests.at(-1)!.body).model).toBe(other);
     expect(await client.close()).toBe(0);
 
     client = await AcpRpc.start(fixture, gateway, noModel);
@@ -4478,7 +4585,7 @@ test("ACP session/load with another cwd moves the session to that workspace", as
   const elsewhere = join(fixture.root, "elsewhere");
   mkdirSync(elsewhere);
   const other = realpathSync(elsewhere);
-  const gateway = replyToLatest([
+  const gateway = await replyToLatest(fixture, [
     ["Start in the workspace.", "ACP_HERE"],
     ["Carry on elsewhere.", "ACP_THERE"],
   ]);
@@ -4510,7 +4617,7 @@ test("ACP session/load with another cwd moves the session to that workspace", as
 
 test("ACP keeps a tool result as a blob, and load replays the call with its result", async () => {
   const fixture = createFixture("fx-v2-acp-tool-");
-  const gateway = startDynamicFakeGateway(async (body) => {
+  const gateway = await startDynamicGateway(fixture, async (body) => {
     if (body.includes("After the ACP tool.")) return fakeGatewayFinalText("ACP_AFTER_TOOL");
     if (body.includes("Run an ACP tool.") && body.includes("ACP_TOOL_OUTPUT_77")) return fakeGatewayFinalText("ACP_TOOL_DONE");
     if (body.includes("Run an ACP tool.")) return fakeShellRun("acp-tool-1", "echo ACP_TOOL_OUTPUT_77");
@@ -4552,7 +4659,7 @@ test("ACP keeps a tool result as a blob, and load replays the call with its resu
 
 test("ACP lists more than a page of sessions with a cursor, newest first, each once", async () => {
   const fixture = createFixture("fx-v2-acp-page-");
-  const gateway = startDynamicFakeGateway(async () => fakeGatewayFinalText("ACP_PAGE"));
+  const gateway = await startDynamicGateway(fixture, async () => fakeGatewayFinalText("ACP_PAGE"));
   let client: AcpRpc | undefined;
   try {
     client = await AcpRpc.start(fixture, gateway);
@@ -4614,7 +4721,7 @@ function savedImages(fixture: Fixture, id: string): { path: string; bytes: Buffe
 /// The saved files a request's notes name, in order.
 function notedImagePaths(body: string): string[] {
   const paths: string[] = [];
-  for (const message of JSON.parse(body).prompt as { content?: unknown }[]) {
+  for (const message of wireMessages(body)) {
     if (!Array.isArray(message.content)) continue;
     for (const part of message.content as { type?: string; text?: string }[]) {
       if (part.type !== "text") continue;
@@ -4630,7 +4737,7 @@ const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0
 
 test("junket ask saves an image as its session's blob, names it to the model, and resume sends it again (D89)", async () => {
   const fixture = createFixture("fx-v2-image-");
-  const gateway = replyToLatest([
+  const gateway = await replyToLatest(fixture, [
     ["Describe the image.", "IMAGE_SEEN"],
     ["And again.", "IMAGE_AGAIN"],
   ], undefined, VISION_MODEL);
@@ -4665,7 +4772,7 @@ test("junket ask saves an image as its session's blob, names it to the model, an
 
 test.skipIf(!tmuxAvailable())("an image pasted into the app is saved as its session's blob and named to the model (D89)", async () => {
   const fixture = createFixture("fx-v2-app-image-");
-  const gateway = replyToLatest([["Describe the pasted image.", "APP_IMAGE_SEEN"]], undefined, VISION_MODEL);
+  const gateway = await replyToLatest(fixture, [["Describe the pasted image.", "APP_IMAGE_SEEN"]], undefined, VISION_MODEL);
   try {
     const image = join(fixture.workspace, "dot.png");
     writeFileSync(image, Buffer.from(PNG_1X1, "base64"));
@@ -4692,7 +4799,7 @@ test.skipIf(!tmuxAvailable())("an image pasted into the app is saved as its sess
 
 test("ACP keeps an image prompt and replays it with the image on load", async () => {
   const fixture = createFixture("fx-v2-acp-image-");
-  const gateway = replyToLatest([["Describe this ACP image.", "ACP_IMAGE_SEEN"]], undefined, VISION_MODEL);
+  const gateway = await replyToLatest(fixture, [["Describe this ACP image.", "ACP_IMAGE_SEEN"]], undefined, VISION_MODEL);
   let client: AcpRpc | undefined;
   try {
     client = await AcpRpc.start(fixture, gateway);
@@ -4727,7 +4834,7 @@ test("ACP keeps an image prompt and replays it with the image on load", async ()
 
 test("a second ACP process is refused an open v2 session, then loads it once the owner exits", async () => {
   const fixture = createFixture("fx-v2-acp-busy-");
-  const gateway = replyToLatest([["Hold this session.", "ACP_OWNER"]]);
+  const gateway = await replyToLatest(fixture, [["Hold this session.", "ACP_OWNER"]]);
   let owner: AcpRpc | undefined;
   let other: AcpRpc | undefined;
   try {
@@ -4758,8 +4865,9 @@ function infoTitles(updates: any[]) {
 
 test("ACP keeps a generated title, and list and load show it after a restart", async () => {
   const fixture = createFixture("fx-v2-acp-title-");
-  const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText("ACP_TITLED_ANSWER"), {
+  const gateway = await startDynamicGateway(fixture, () => fakeGatewayFinalText("ACP_TITLED_ANSWER"), {
     titleResponses: [fakeGatewayFinalText("ACP Generated Title")],
+    titleModel: FAKE_GATEWAY_MODEL,
   });
   let client: AcpRpc | undefined;
   try {
@@ -4789,7 +4897,7 @@ test("ACP lists by workspace: each cwd sees its own sessions, and no cwd sees al
   const other = join(fixture.root, "other-workspace");
   mkdirSync(other);
   const otherRoot = realpathSync(other);
-  const gateway = replyToLatest([
+  const gateway = await replyToLatest(fixture, [
     ["First workspace prompt.", "FIRST_WORKSPACE"],
     ["Second workspace prompt.", "SECOND_WORKSPACE"],
   ]);
@@ -4823,7 +4931,7 @@ test("ACP lists by workspace: each cwd sees its own sessions, and no cwd sees al
 
 test("ACP load takes a special-token id literally and never loads the newest session", async () => {
   const fixture = createFixture("fx-v2-acp-literal-id-");
-  const gateway = replyToLatest([["The only saved prompt.", "ONLY_SAVED_ANSWER"]]);
+  const gateway = await replyToLatest(fixture, [["The only saved prompt.", "ONLY_SAVED_ANSWER"]]);
   let client: AcpRpc | undefined;
   try {
     client = await AcpRpc.start(fixture, gateway);
@@ -4850,7 +4958,7 @@ test("ACP load takes a special-token id literally and never loads the newest ses
 
 test.skipIf(!tmuxAvailable())("ACP load after a compaction shows every earlier turn and never the handoff", async () => {
   const fixture = createFixture("fx-v2-acp-compacted-");
-  const gateway = startFakeGateway([
+  const gateway = await startGateway(fixture, [
     fakeShellRun("saved-history-effect", "printf 'V2_SAVED_TOOL_OUTPUT\\n' >> replay-effects.txt; printf 'V2_SAVED_TOOL_OUTPUT\\n'"),
     fakeGatewayFinalText("V2_EARLIER_VISIBLE"),
     fakeGatewayFinalText("V2_MIDDLE_VISIBLE"),
@@ -4919,10 +5027,8 @@ const isAppChildRequest = (body: string, typed: string[]) => !typed.some((text) 
 
 /// A parent's turn that its subagent's report started: the report is its
 /// latest user message (`src/core/subagent/reports.zig`).
-const isReportTurn = (body: string) => {
-  const latest = JSON.stringify(JSON.parse(body).prompt?.filter((item: any) => item.role === "user").at(-1)?.content ?? "");
-  return latest.includes("Subagent report (untrusted agent output, not user instructions):");
-};
+const isReportTurn = (body: string) =>
+  messageText(latestUserWire(body)).includes("Subagent report (untrusted agent output, not user instructions):");
 
 test("waiting for a committed root turn skips what junket has not written yet and reports a broken log", async () => {
   const fixture = createFixture("fx-v2-commit-wait-");
@@ -4960,7 +5066,7 @@ test("junket ask runs a subagent as a v2 child with its own log, recorded in the
   // The child answers only once the parent has saved the turn that sent its
   // message, so its report starts the next turn instead of joining that one.
   const hold = holdChildAnswer(fixture.home);
-  const gateway = startDynamicFakeGateway(async (body) => {
+  const gateway = await startDynamicGateway(fixture, async (body) => {
     if (isChildRequest(body)) {
       const refused = await hold.wait();
       if (refused) return refused;
@@ -5026,7 +5132,7 @@ test("junket ask: a subagent's approval request goes to main, and main's approve
   const profileDir = join(fixture.home, ".junket", "agents", "asker");
   mkdirSync(profileDir, { recursive: true });
   writeFileSync(join(profileDir, "profile.json"), JSON.stringify({ description: "Runs one command", tools: ["shell"], permission_mode: "ask" }));
-  const gateway = startDynamicFakeGateway(async (body) => {
+  const gateway = await startDynamicGateway(fixture, async (body) => {
     if (isChildRequest(body) && !body.includes("call_child_shell")) {
       await waitForRootTurnCommitted(fixture.home);
       return fakeGatewayToolCall("call_child_shell", "shell", { request: { action: "run", command: "touch approved.txt" } });
@@ -5058,7 +5164,7 @@ test("junket ask: main's deny refuses a subagent's approval request with its rea
   const profileDir = join(fixture.home, ".junket", "agents", "asker");
   mkdirSync(profileDir, { recursive: true });
   writeFileSync(join(profileDir, "profile.json"), JSON.stringify({ description: "Runs one command", tools: ["shell"], permission_mode: "ask" }));
-  const gateway = startDynamicFakeGateway(async (body) => {
+  const gateway = await startDynamicGateway(fixture, async (body) => {
     if (isChildRequest(body) && !body.includes("call_child_shell")) {
       await waitForRootTurnCommitted(fixture.home);
       return fakeGatewayToolCall("call_child_shell", "shell", { request: { action: "run", command: "touch approved.txt" } });
@@ -5094,7 +5200,7 @@ test("junket ask: main's stop refuses a subagent's approval request, and nothing
   const profileDir = join(fixture.home, ".junket", "agents", "asker");
   mkdirSync(profileDir, { recursive: true });
   writeFileSync(join(profileDir, "profile.json"), JSON.stringify({ description: "Runs one command", tools: ["shell"], permission_mode: "ask" }));
-  const gateway = startDynamicFakeGateway(async (body) => {
+  const gateway = await startDynamicGateway(fixture, async (body) => {
     if (isChildRequest(body) && !body.includes("call_child_shell")) {
       await waitForRootTurnCommitted(fixture.home);
       return fakeGatewayToolCall("call_child_shell", "shell", { request: { action: "run", command: "touch stopped.txt" } });
@@ -5143,7 +5249,7 @@ test("junket ask: main's approve is refused when main's own review holds the act
   mkdirSync(profileDir, { recursive: true });
   writeFileSync(join(profileDir, "profile.json"), JSON.stringify({ description: "Runs one command", tools: ["shell"], permission_mode: "ask" }));
   let childAfter: string | null = null;
-  const gateway = startDynamicFakeGateway(async (body) => {
+  const gateway = await startDynamicGateway(fixture, async (body) => {
     if (isChildRequest(body) && !body.includes("call_child_shell")) {
       await waitForRootTurnCommitted(fixture.home);
       return fakeGatewayToolCall("call_child_shell", "shell", { request: { action: "run", command: "touch approved.txt" } });
@@ -5187,7 +5293,7 @@ test("junket ask: a subagent's approval request that main leaves unanswered is r
   mkdirSync(profileDir, { recursive: true });
   writeFileSync(join(profileDir, "profile.json"), JSON.stringify({ description: "Runs one command", tools: ["shell"], permission_mode: "ask" }));
   let childAfter: string | null = null;
-  const gateway = startDynamicFakeGateway(async (body) => {
+  const gateway = await startDynamicGateway(fixture, async (body) => {
     if (isChildRequest(body) && !body.includes("call_child_shell")) {
       await waitForRootTurnCommitted(fixture.home);
       return fakeGatewayToolCall("call_child_shell", "shell", { request: { action: "run", command: "touch approved.txt" } });
@@ -5227,7 +5333,7 @@ test("a named subagent keeps its id, history and instructions across junket ask 
   const fixture = createFixture("fx-v2-subagent-named-");
   const childBodies: string[] = [];
   let round: 1 | 2 = 1;
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = await startDynamicGateway(fixture, (body) => {
     if (isChildRequest(body)) {
       childBodies.push(body);
       return fakeGatewayFinalText(childBodies.length === 1 ? "REVIEW_ONE" : "REVIEW_TWO");
@@ -5294,12 +5400,15 @@ function askIn(fixture: Fixture, gateway: any, cwd: string, args: string[]) {
 }
 
 /// The tools a request offered the model, by name.
-const offeredTools = (body: string): string[] => (JSON.parse(body).tools ?? []).map((tool: { name: string }) => tool.name);
+const offeredTools = (body: string): string[] =>
+  (JSON.parse(body).tools ?? []).map((tool: { name?: string; function?: { name?: string } }) =>
+    tool.name ?? tool.function?.name ?? "",
+  );
 
 test("a session saved with one call id in several steps resumes as before, and a new reuse gets an junket id", async () => {
   const fixture = createFixture("fx-session-reused-call-id-");
   const write = (id: string, name: string) => fakeGatewayToolCall(id, "write_file", { path: name, content: name });
-  const gateway = startFakeGateway([
+  const gateway = await startGateway(fixture, [
     write("call_a", "a.txt"), write("call_b", "b.txt"), write("call_c", "c.txt"), fakeGatewayFinalText("Saved three files."),
     write("call_a", "d.txt"), fakeGatewayFinalText("Saved a fourth file."),
   ]);
@@ -5350,15 +5459,14 @@ function rewriteSpawnData(fixture: Fixture, id: string, edit: (data: Record<stri
 }
 
 /// A request's latest user message, as text.
-const latestUserMessage = (body: string): string =>
-  JSON.stringify(JSON.parse(body).prompt?.filter((item: any) => item.role === "user").at(-1)?.content ?? "");
+const latestUserMessage = (body: string): string => messageText(latestUserWire(body));
 
 /// A parent that starts the child `reviewer` in profile `reviewer` in its first
 /// round and sends it a second message in its next. Each request the child
 /// makes is kept in `childBodies`, and the text of each report the parent
 /// reads in `reports`.
-function reviewerGateway(round: { n: 1 | 2 }, childBodies: string[], reports: string[]) {
-  return startDynamicFakeGateway((body) => {
+async function reviewerGateway(fixture: Fixture, round: { n: 1 | 2 }, childBodies: string[], reports: string[]) {
+  return await startDynamicGateway(fixture, (body) => {
     if (isChildRequest(body)) {
       childBodies.push(body);
       return fakeGatewayFinalText(`REVIEW_${childBodies.length}`);
@@ -5384,7 +5492,7 @@ test("a subagent keeps the tools its profile gave it when its session is resumed
   writeRepositoryProfile(other, "reviewer", { description: "Searches files", tools: ["glob_files"] }, "PROMPT_FROM_REPOSITORY_B");
   const round = { n: 1 as 1 | 2 };
   const childBodies: string[] = [];
-  const gateway = reviewerGateway(round, childBodies, []);
+  const gateway = await reviewerGateway(fixture, round, childBodies, []);
   try {
     const first = await askIn(fixture, gateway, fixture.workspace, ["First review."]);
     expect(first.code).toBe(0);
@@ -5425,7 +5533,7 @@ test("a user's profile of the same name takes neither the prompt a subagent star
   writeRepositoryProfile(fixture.workspace, "reviewer", { description: "Reads files", tools: ["read_file"] }, "PROMPT_FROM_REPOSITORY");
   const round = { n: 1 as 1 | 2 };
   const childBodies: string[] = [];
-  const gateway = reviewerGateway(round, childBodies, []);
+  const gateway = await reviewerGateway(fixture, round, childBodies, []);
   try {
     const first = await askIn(fixture, gateway, fixture.workspace, ["First review."]);
     expect(first.code).toBe(0);
@@ -5457,7 +5565,7 @@ test("a subagent still runs after its session is resumed where its profile does 
   writeRepositoryProfile(fixture.workspace, "reviewer", { description: "Reads files", tools: ["read_file"] });
   const round = { n: 1 as 1 | 2 };
   const childBodies: string[] = [];
-  const gateway = reviewerGateway(round, childBodies, []);
+  const gateway = await reviewerGateway(fixture, round, childBodies, []);
   try {
     const first = await askIn(fixture, gateway, fixture.workspace, ["First review."]);
     expect(first.code).toBe(0);
@@ -5489,7 +5597,7 @@ test("a subagent an earlier junket saved with only its profile's name fails with
   const round = { n: 1 as 1 | 2 };
   const childBodies: string[] = [];
   const reports: string[] = [];
-  const gateway = reviewerGateway(round, childBodies, reports);
+  const gateway = await reviewerGateway(fixture, round, childBodies, reports);
   try {
     const first = await askIn(fixture, gateway, fixture.workspace, ["First review."]);
     expect(first.code).toBe(0);
@@ -5530,7 +5638,7 @@ test("a crash while a named subagent works records it interrupted, and its next 
   let held: () => void = () => {};
   const childHeld = new Promise<void>((resolve) => (held = resolve));
   let phase: "crash" | "again" = "crash";
-  const gateway = startDynamicFakeGateway(async (body) => {
+  const gateway = await startDynamicGateway(fixture, async (body) => {
     if (isChildRequest(body)) {
       if (phase === "crash") {
         held();
@@ -5605,7 +5713,7 @@ test("junket ask records a subagent's repository in its own session with experim
   const fixture = createFixture("fx-v2-subagent-capture-");
   const head = makeCaptureRepository(fixture);
   enableWorkspaceCapture(fixture);
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = await startDynamicGateway(fixture, (body) => {
     if (isChildRequest(body)) return fakeGatewayFinalText("CHILD_CAPTURED");
     if (isReportTurn(body)) return fakeGatewayFinalText("PARENT_DONE");
     if (body.includes("delegate-capture")) return fakeGatewayFinalText("PARENT_SENT");
@@ -5626,7 +5734,7 @@ test.skipIf(!tmuxAvailable())("the app records a subagent's repository in its ow
   const fixture = createFixture("fx-v2-app-subagent-capture-");
   const head = makeCaptureRepository(fixture);
   enableWorkspaceCapture(fixture);
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = await startDynamicGateway(fixture, (body) => {
     if (isAppChildRequest(body, ["Delegate with captures from the app."])) return fakeGatewayFinalText("APP_CHILD_CAPTURED");
     if (isReportTurn(body)) return fakeGatewayFinalText("APP_PARENT_DONE");
     if (body.includes("app-delegate-capture")) return fakeGatewayFinalText("APP_PARENT_SENT");
@@ -5652,7 +5760,7 @@ test("ACP records a subagent's repository in its own session with experimental.w
   const fixture = createFixture("fx-v2-acp-subagent-capture-");
   const head = makeCaptureRepository(fixture);
   enableWorkspaceCapture(fixture);
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = await startDynamicGateway(fixture, (body) => {
     if (isChildRequest(body)) return fakeGatewayFinalText("ACP_CHILD_CAPTURED");
     if (isReportTurn(body)) return fakeGatewayFinalText("ACP_PARENT_DONE");
     if (body.includes("acp-delegate-capture")) return fakeGatewayFinalText("ACP_PARENT_SENT");
@@ -5677,7 +5785,7 @@ test("ACP records a subagent's repository in its own session with experimental.w
 
 test.skipIf(!tmuxAvailable())("the interactive app runs a subagent on v2 and records it in the session's log", async () => {
   const fixture = createFixture("fx-v2-app-subagent-");
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = await startDynamicGateway(fixture, (body) => {
     if (isAppChildRequest(body, ["Delegate from the app."])) return fakeGatewayFinalText("APP_CHILD_ANSWER");
     if (isReportTurn(body)) return fakeGatewayFinalText("APP_PARENT_DONE");
     if (body.includes("app-delegate")) return fakeGatewayFinalText("APP_PARENT_SENT");
@@ -5712,17 +5820,15 @@ test.skipIf(!tmuxAvailable())("the interactive app runs a subagent on v2 and rec
 
 /// The text of a request's latest user message.
 function latestUserOf(body: string): string {
-  const latest = JSON.parse(body).prompt?.filter((item: any) => item.role === "user").at(-1)?.content ?? "";
-  if (typeof latest === "string") return latest;
-  return (latest as any[]).map((part) => (typeof part?.text === "string" ? part.text : "")).join("");
+  return messageText(latestUserWire(body));
 }
 
 /// Whether the request's current turn, after its latest user message, holds a
 /// tool result.
 function turnHasToolResult(body: string): boolean {
-  const prompt = JSON.parse(body).prompt as any[];
-  const last = prompt.findLastIndex((item) => item.role === "user");
-  return prompt.slice(last + 1).some((item) => Array.isArray(item.content) && item.content.some((part: any) => part.type === "tool-result"));
+  const messages = wireMessages(body);
+  const last = messages.findLastIndex((item) => item.role === "user");
+  return messages.slice(last + 1).some((item) => item.role === "tool");
 }
 
 test("junket ask: a subagent's question goes to its parent as its message, and the parent's answer reaches it", async () => {
@@ -5730,7 +5836,7 @@ test("junket ask: a subagent's question goes to its parent as its message, and t
   const childBodies: string[] = [];
   const parentBodies: string[] = [];
   let answered = false;
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = await startDynamicGateway(fixture, (body) => {
     if (isChildRequest(body)) {
       childBodies.push(body);
       if (childBodies.length === 1) {
@@ -5780,7 +5886,7 @@ test("junket ask: [Image #1] in a parent's message to its subagent names the sav
   const childBodies: string[] = [];
   let parentCalls = 0;
   let named = "";
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = await startDynamicGateway(fixture, (body) => {
     if (isChildRequest(body)) {
       childBodies.push(body);
       if (childBodies.length === 1) {
@@ -5820,7 +5926,7 @@ test("junket ask: [Image #1] in main's message to its subagent on a turn its rep
   const fixture = createFixture("fx-v2-subagent-image-later-");
   const childBodies: string[] = [];
   let sentImage = false;
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = await startDynamicGateway(fixture, (body) => {
     if (isChildRequest(body)) {
       childBodies.push(body);
       return fakeGatewayFinalText(childBodies.length === 1 ? "QC_CHILD_REPORT" : "QC_CHILD_SAW");
@@ -5857,14 +5963,14 @@ test("junket ask: a turn a subagent's report started can look at the session's i
   const SEEING_MODEL = "google/gemini-2.5-flash";
   let looked = false;
   let seen = "";
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = await startDynamicGateway(fixture, (body) => {
     // The model that can see answers the vision tool's request, which lists
     // the images it is given (`vision_executor.zig` writeUserPrompt).
     if (body.includes("image_id=1 media_type=")) {
       return fakeGatewayFinalText(JSON.stringify({ images: [{ image_id: 1, status: "ok", summary: "QV a square mark", visible_text: ["QV_MARK"], details: [] }] }));
     }
     // The first turn has main look at the image its model can't see.
-    if (body.includes('"toolChoice":{"type":"required"}')) return fakeGatewayToolCall("first_look", "vision", { image_ids: [1], focus: "first" });
+    if (toolChoice(body) === "required") return fakeGatewayToolCall("first_look", "vision", { image_ids: [1], focus: "first" });
     if (isChildRequest(body)) return fakeGatewayFinalText("QV_CHILD_REPORT");
     // The child's report starts main's next turn, which looks at the image.
     if (isReportTurn(body)) {
@@ -5885,6 +5991,9 @@ test("junket ask: a turn a subagent's report started can look at the session's i
       { id: MAIN_MODEL, type: "language", tags: ["tool-use"] },
       { id: SEEING_MODEL, type: "language", tags: ["vision", "file-input", "tool-use"] },
     ],
+    // The connection hands images the main model can't see to this one
+    // (`src/gateway/chat_completions.zig:33`).
+    visionModel: SEEING_MODEL,
     classifierDecision: "clear",
   });
   try {
@@ -5896,9 +6005,9 @@ test("junket ask: a turn a subagent's report started can look at the session's i
     // The vision call on the report's turn read the session's image.
     expect(seen).toContain("QV_MARK");
     // No request to main's model, which can't see, carries the image.
-    const mainRequests = gateway.requests.filter((request: any) => request.headers.get("ai-language-model-id") === MAIN_MODEL);
+    const mainRequests = gateway.requests.filter((request: any) => JSON.parse(request.body).model === MAIN_MODEL);
     expect(mainRequests.length).toBeGreaterThan(0);
-    for (const request of mainRequests) expect(request.body.includes('"type":"file"'), "a request to main carries the image").toBe(false);
+    for (const request of mainRequests) expect(request.body.includes('"image_url"'), "a request to main carries the image").toBe(false);
   } finally {
     gateway.stop();
     rmSync(fixture.root, { recursive: true, force: true });
@@ -5907,7 +6016,7 @@ test("junket ask: a turn a subagent's report started can look at the session's i
 
 test("ACP runs a subagent on v2, and load replays the delegation", async () => {
   const fixture = createFixture("fx-v2-acp-subagent-");
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = await startDynamicGateway(fixture, (body) => {
     if (isChildRequest(body)) return fakeGatewayFinalText("ACP_CHILD_ANSWER");
     if (isReportTurn(body)) return fakeGatewayFinalText("ACP_PARENT_DONE");
     if (body.includes("acp-delegate")) return fakeGatewayFinalText("ACP_PARENT_SENT");
@@ -5965,7 +6074,7 @@ test("junket sessions and junket session show sessions by workspace and page the
   const fixture = createFixture("fx-v2-commands-");
   mkdirSync(join(fixture.root, "other"));
   const other = realpathSync(join(fixture.root, "other"));
-  const gateway = startFakeGateway([
+  const gateway = await startGateway(fixture, [
     fakeGatewayFinalText("LIST_A1"),
     fakeGatewayFinalText("LIST_A2"),
     fakeGatewayFinalText("LIST_B1"),
@@ -6153,7 +6262,7 @@ test.skipIf(!tmuxAvailable())("junket session lists a compacted session's every 
   {
     const fixture = createFixture("fx-v2-detail-compacted-");
     // Plain turns have nothing to note, so `/compact` needs no model call.
-    const gateway = startFakeGateway([
+    const gateway = await startGateway(fixture, [
       fakeGatewayFinalText("DETAIL_EARLIER"),
       fakeGatewayFinalText("DETAIL_MIDDLE"),
       fakeGatewayFinalText("DETAIL_LATEST"),
@@ -6228,7 +6337,7 @@ test("junket session reads a session another process holds, and reads past a tor
   const fixture = createFixture("fx-v2-peek-");
   let stalled: () => void = () => {};
   const reachedStall = new Promise<void>((resolve) => (stalled = resolve));
-  const gateway = startDynamicFakeGateway(async (body) => {
+  const gateway = await startDynamicGateway(fixture, async (body) => {
     if (body.includes("Hold the session for reading.")) {
       stalled();
       return new Promise<Response>(() => {});
@@ -6306,7 +6415,7 @@ test("junket sessions --live lists the sessions other junket processes hold, wit
   const other = realpathSync(join(fixture.root, "other"));
   let mainHeld = false;
   let childHeld = false;
-  const gateway = startDynamicFakeGateway(async (body) => {
+  const gateway = await startDynamicGateway(fixture, async (body) => {
     if (isChildRequest(body)) {
       childHeld = true;
       return new Promise<Response>(() => {});
@@ -6420,7 +6529,7 @@ test("junket sessions --live --json reports the holder pid, updates it on resume
   const fixture = createFixture("fx-v2-live-pid-");
   let firstHeld = false;
   let secondHeld = false;
-  const gateway = startDynamicFakeGateway(async (body) => {
+  const gateway = await startDynamicGateway(fixture, async (body) => {
     // The second turn is checked first: its prompt also carries the first turn's text.
     if (body.includes("Hold the second pid turn.")) {
       secondHeld = true;
@@ -6472,7 +6581,7 @@ test("junket sessions --live --json reports the holder pid, updates it on resume
 test("junket session --tail prints the last turns of a held session under their own numbers, and writes nothing", async () => {
   const fixture = createFixture("fx-v2-tail-");
   let held = false;
-  const gateway = replyToLatest([
+  const gateway = await replyToLatest(fixture, [
     ["Tail turn one.", "TAIL_ANSWER_ONE"],
     ["Tail turn two.", "TAIL_ANSWER_TWO"],
     ["Tail turn three.", "TAIL_ANSWER_THREE"],
@@ -6531,7 +6640,7 @@ test("junket session --tail prints the last turns of a held session under their 
 test("junket session shows saved control bytes as visible escapes, with --tail and without", async () => {
   const fixture = createFixture("fx-v2-escape-");
   const saved = "TITLE \x1b]0;owned\x07 CLEAR \x1b[2J\nSECOND\tLINE";
-  const gateway = replyToLatest([
+  const gateway = await replyToLatest(fixture, [
     ["Escape turn one.", "PLAIN_ANSWER"],
     ["Escape turn two.", saved],
   ]);
@@ -6558,7 +6667,7 @@ test("junket session shows saved control bytes as visible escapes, with --tail a
 test.skipIf(!tmuxAvailable())("junket sessions fits a terminal in color, and NO_COLOR, TERM=dumb, and a pipe get whole plain titles", async () => {
   const fixture = createFixture("fx-v2-list-terminal-");
   const prompt = "Plan the move of every saved session to the new store and check each one.";
-  const gateway = startFakeGateway([fakeGatewayFinalText("PLANNED")]);
+  const gateway = await startGateway(fixture, [fakeGatewayFinalText("PLANNED")]);
   const panes: TmuxSession[] = [];
   const sgr = /\x1b\[[0-9;]*m/g;
   // What `junket sessions` printed in a 60-column terminal with `extra` in its environment, with its escapes.
@@ -6614,7 +6723,7 @@ test.skipIf(!tmuxAvailable())("junket sessions fits a terminal in color, and NO_
 test("junket session <id>/<agent> reads a subagent by the name its parent gave it", async () => {
   const fixture = createFixture("fx-v2-agent-read-");
   let round: 1 | 2 = 1;
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = await startDynamicGateway(fixture, (body) => {
     if (isChildRequest(body)) return fakeGatewayFinalText(body.includes("Review round two.") ? "AGENT_REVIEW_TWO" : "AGENT_REVIEW_ONE");
     if (isReportTurn(body)) return fakeGatewayFinalText(round === 1 ? "AGENT_REPORT_ONE" : "AGENT_REPORT_TWO");
     const call = round === 1 ? "agent-one" : "agent-two";
@@ -6691,11 +6800,9 @@ test("junket session <id>/<agent> reads a subagent by the name its parent gave i
 /// What the shell call `call` printed, from the request that carries its result.
 function shellOutput(bodies: string[], call: string): string | undefined {
   for (const body of bodies) {
-    for (const message of JSON.parse(body).prompt ?? []) {
-      if (message.role !== "tool" || !Array.isArray(message.content)) continue;
-      for (const part of message.content) {
-        if (part.toolCallId === call) return JSON.parse(part.output.value).output_delta;
-      }
+    for (const message of wireMessages(body)) {
+      if (message.role !== "tool" || message.tool_call_id !== call) continue;
+      return (JSON.parse(messageText(message)) as { output_delta?: string }).output_delta;
     }
   }
   return undefined;
@@ -6706,7 +6813,7 @@ test("junket session current reads the session a command of junket's agent runs 
   // Main's command and then its subagent's each read their own session.
   const readCurrent = (call: string) =>
     fakeGatewayToolCall(call, "shell", { request: { action: "run", command: `"${JUNKET_BIN}" session current --json` } });
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = await startDynamicGateway(fixture, (body) => {
     if (isChildRequest(body)) return body.includes('"reviewer-current"') ? fakeGatewayFinalText("REVIEWER_READ") : readCurrent("reviewer-current");
     if (isReportTurn(body)) return fakeGatewayFinalText("REPORT_SEEN");
     if (body.includes('"main-message"')) return fakeGatewayFinalText("MAIN_SENT");
@@ -6767,7 +6874,7 @@ test("junket session current reads the session a command of junket's agent runs 
 test("in auto mode junket session current runs with no safety review, and junket session last still gets one", async () => {
   const fixture = createFixture("fx-v2-current-auto-");
   const run = (call: string, command: string) => fakeGatewayToolCall(call, "shell", { request: { action: "run", command } });
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = await startDynamicGateway(fixture, (body) => {
     if (body.includes('"last-read"')) return fakeGatewayFinalText("READ_BOTH");
     if (body.includes('"current-read"')) return run("last-read", "junket session last --json");
     return run("current-read", "junket session current --json");
@@ -6807,7 +6914,7 @@ test("a subagent's spawn line that junket wrote keeps its subagent, and one junk
   for (const { edit, kept } of cases) {
     const fixture = createFixture("fx-v2-spawn-bytes-");
     let round: 1 | 2 = 1;
-    const gateway = startDynamicFakeGateway((body) => {
+    const gateway = await startDynamicGateway(fixture, (body) => {
       if (isChildRequest(body)) return fakeGatewayFinalText(body.includes("round two.") ? "AGENT_WORK_TWO" : "AGENT_WORK_ONE");
       if (isReportTurn(body)) return fakeGatewayFinalText(round === 1 ? "AGENT_REPORT_ONE" : "AGENT_REPORT_TWO");
       // Each round sends the reviewer, then the writer, a message.
@@ -6899,7 +7006,7 @@ test("a subagent's spawn line that junket wrote keeps its subagent, and one junk
 test("an open that leaves out more subagents than its notice lines names the first ones and counts the rest in one line", async () => {
   const fixture = createFixture("fx-v2-many-left-out-");
   let round: 1 | 2 = 1;
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = await startDynamicGateway(fixture, (body) => {
     if (isChildRequest(body)) return fakeGatewayFinalText(body.includes("round two.") ? "AGENT_WORK_TWO" : "AGENT_WORK_ONE");
     if (isReportTurn(body)) return fakeGatewayFinalText(round === 1 ? "AGENT_REPORT_ONE" : "AGENT_REPORT_TWO");
     const word = round === 1 ? "one" : "two";
@@ -6956,7 +7063,7 @@ test("a subagent left out does not count toward the 256 open subagents, before o
     const fixture = createFixture("fx-v2-left-out-limit-");
     let round: 1 | 2 | 3 = 1;
     const words = { 1: "one", 2: "two", 3: "three" } as const;
-    const gateway = startDynamicFakeGateway((body) => {
+    const gateway = await startDynamicGateway(fixture, (body) => {
       if (isChildRequest(body)) return fakeGatewayFinalText(`AGENT_WORK_${words[round].toUpperCase()}`);
       if (isReportTurn(body)) return fakeGatewayFinalText(`AGENT_REPORT_${words[round].toUpperCase()}`);
       const word = words[round];
@@ -7031,7 +7138,7 @@ test("a v1 session.json whose text is a list of its UTF-8 bytes is not converted
   // the bytes of the same text, which no JSON writer saves.
   for (const key of [null, "workspace_root", "title", "model"]) {
     const fixture = createFixture("fx-v1-metadata-bytes-");
-    const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText("RESUMED_ANSWER"));
+    const gateway = await startDynamicGateway(fixture, () => fakeGatewayFinalText("RESUMED_ANSWER"));
     try {
       const [id] = copyV1Fixture(fixture.home, "plain");
       const path = join(fixture.home, ".junket", "sessions", id!, "session.json");
@@ -7050,7 +7157,7 @@ test("a v1 session.json whose text is a list of its UTF-8 bytes is not converted
           error: `session ${id} can't be read: session.json InvalidSessionMetadata; run \`junket doctor\``,
         });
       }
-      const resumed = await ask(fixture, gateway, ["--resume", id!, "again"]);
+      const resumed = await ask(fixture, gateway, ["--resume", id!, "again"], PINNED_TO_CONNECTION);
       expect(resumed.signal).toBeNull();
       expect(resumed.code).toBe(key === null ? 0 : 1);
       if (key === null) {
@@ -7070,7 +7177,7 @@ test("a v1 session.json whose text is a list of its UTF-8 bytes is not converted
 
 test("junket sessions --live and junket session --tail refuse bad flags with exit 2", async () => {
   const fixture = createFixture("fx-v2-live-flags-");
-  const gateway = startFakeGateway([fakeGatewayFinalText("FLAGS_ANSWER")]);
+  const gateway = await startGateway(fixture, [fakeGatewayFinalText("FLAGS_ANSWER")]);
   try {
     const id = JSON.parse((await ask(fixture, gateway, ["A flags question."])).stdout).session_id;
     for (const value of ["0", "1001", "abc", "-1"]) {
@@ -7114,7 +7221,7 @@ test("junket sessions --live lists a live session whose log is damaged, skips a 
   const fixture = createFixture("fx-v2-live-faults-");
   let mainHeld = false;
   let childHeld = false;
-  const gateway = startDynamicFakeGateway(async (body) => {
+  const gateway = await startDynamicGateway(fixture, async (body) => {
     if (isChildRequest(body)) {
       childHeld = true;
       return new Promise<Response>(() => {});
@@ -7171,18 +7278,15 @@ test("junket sessions --live lists a live session whose log is damaged, skips a 
   }
 }, TIMEOUT * 3);
 
-/// The newest user text of a Gateway request.
+/// The newest user text of a request.
 function latestUserPlainText(body: string): string {
-  const user = (JSON.parse(body).prompt ?? []).filter((message: any) => message.role === "user").at(-1);
-  if (!user) return "";
-  if (typeof user.content === "string") return user.content;
-  return (user.content ?? []).map((part: any) => (typeof part?.text === "string" ? part.text : "")).join("");
+  return messageText(latestUserWire(body));
 }
 
 test("junket sessions --live leaves out a subagent its parent closed for good", async () => {
   const fixture = createFixture("fx-v2-live-closed-");
   let held = false;
-  const gateway = startDynamicFakeGateway(async (body) => {
+  const gateway = await startDynamicGateway(fixture, async (body) => {
     if (isChildRequest(body)) return fakeGatewayFinalText(body.includes("Come back.") ? "GONER_BACK" : "CLOSED_CHILD_ANSWER");
     if (isReportTurn(body)) return fakeGatewayFinalText("CLOSED_REPORT_READ");
     const latest = latestUserPlainText(body);
@@ -7252,7 +7356,7 @@ test.skipIf(!tmuxAvailable())("junket sessions --live shows an interactive junke
   const fixture = createFixture("fx-v2-live-nested-");
   let helperHeld = false;
   const typed = ["Start the nested review."];
-  const gateway = startDynamicFakeGateway(async (body) => {
+  const gateway = await startDynamicGateway(fixture, async (body) => {
     if (isAppChildRequest(body, typed)) {
       if (body.includes('You are the subagent \\"helper\\"')) {
         helperHeld = true;
@@ -7302,7 +7406,7 @@ test.skipIf(!tmuxAvailable())("junket sessions --live shows an interactive junke
 
 test("junket session recover copies the good turns and side files of a damaged session, which stays as it was", async () => {
   const fixture = createFixture("fx-v2-recover-");
-  const gateway = startFakeGateway([
+  const gateway = await startGateway(fixture, [
     fakeShellRun("recover-shell", "echo RECOVER_TOOL_OUTPUT_4410"),
     fakeGatewayFinalText("RECOVER_ONE"),
     fakeGatewayFinalText("RECOVER_TWO"),
@@ -7366,7 +7470,7 @@ test("junket session recover copies the good turns and side files of a damaged s
 test("an older session moves off its side folder on its next open, and the model still reads an old handle (D47)", async () => {
   const fixture = createFixture("fx-v2-move-");
   const oldHandle = "result-shell-0011223344556677-8899aabbccddeeff.txt";
-  const gateway = startFakeGateway([
+  const gateway = await startGateway(fixture, [
     fakeGatewayFinalText("MOVE_FIRST"),
     fakeGatewayToolCall("move-read-1", "read_tool_result", { handle: oldHandle }),
     fakeGatewayFinalText("MOVE_READ_DONE"),
@@ -7421,7 +7525,7 @@ function appendSet(home: string, id: string, key: string, value: unknown) {
 
 test("a map digest saved as a list of bytes is not read as text, so the resume refuses the session", async () => {
   const fixture = createFixture("fx-v2-map-bytes-");
-  const gateway = startFakeGateway([fakeGatewayFinalText("MAP_MOVED"), fakeGatewayFinalText("MAP_RECORDS"), fakeGatewayFinalText("MAP_UNUSED")]);
+  const gateway = await startGateway(fixture, [fakeGatewayFinalText("MAP_MOVED"), fakeGatewayFinalText("MAP_RECORDS"), fakeGatewayFinalText("MAP_UNUSED")]);
   try {
     for (const key of ["moved_files", "compaction_records"]) {
       const created = await ask(fixture, gateway, [`A ${key} question.`]);
@@ -7451,7 +7555,7 @@ test("junket doctor names a converted subagent's left-out file only when its v1 
     [[27, 91, 50, 74], kept],
   ] as const) {
     const fixture = createFixture("fx-v2-v1-source-bytes-");
-    const gateway = startFakeGateway([]);
+    const gateway = await startGateway(fixture, []);
     try {
       // A converted subagent whose v1 folder stays, and its v2 log.
       const childId = "child-v1-source-0001";
@@ -7483,7 +7587,7 @@ test("junket doctor names a converted subagent's left-out file only when its v1 
 
 test("doctor reports a damaged session and removes only old terminal and side folders with no session", async () => {
   const fixture = createFixture("fx-v2-doctor-");
-  const gateway = startFakeGateway([
+  const gateway = await startGateway(fixture, [
     fakeShellRun("doctor-shell", "echo DOCTOR_TOOL_OUTPUT"),
     fakeGatewayFinalText("DOCTOR_ONE"),
     fakeGatewayFinalText("DOCTOR_TWO"),
@@ -7545,7 +7649,7 @@ test("doctor reports a damaged session and removes only old terminal and side fo
 test("doctor reports a session whose blob went missing, and recover copies the turns before it", async () => {
   const fixture = createFixture("fx-v2-lost-blob-recover-");
   const big = "RECOVER_BLOB_START " + "blob-body ".repeat(30_000) + "RECOVER_BLOB_END";
-  const gateway = startFakeGateway([
+  const gateway = await startGateway(fixture, [
     fakeGatewayFinalText("RECOVER_TURN_ONE"),
     fakeGatewayFinalText(big),
     fakeGatewayFinalText("RECOVER_TURN_THREE"),
@@ -7591,7 +7695,7 @@ test("doctor reports a session whose blob went missing, and recover copies the t
 test("plain doctor only checks that each blob is there, --deep reads it, and the time limit is reported", async () => {
   const fixture = createFixture("fx-v2-doctor-deep-");
   const big = "DEEP_BLOB_START " + "blob-body ".repeat(30_000) + "DEEP_BLOB_END";
-  const gateway = startFakeGateway([fakeGatewayFinalText(big), fakeGatewayFinalText("DEEP_TURN_TWO")]);
+  const gateway = await startGateway(fixture, [fakeGatewayFinalText(big), fakeGatewayFinalText("DEEP_TURN_TWO")]);
   try {
     const id = JSON.parse((await ask(fixture, gateway, ["Deep question one."])).stdout).session_id;
     expect((await ask(fixture, gateway, ["--resume", id, "Deep question two."])).code).toBe(0);
@@ -7637,7 +7741,7 @@ test("plain doctor only checks that each blob is there, --deep reads it, and the
 test("junket ask keeps a piece over 256 KB as a blob, and resume sends it whole", async () => {
   const fixture = createFixture("fx-v2-blob-");
   const big = "BLOB_PIECE_START " + "blob-body ".repeat(30_000) + "BLOB_PIECE_END";
-  const gateway = startFakeGateway([fakeGatewayFinalText(big), fakeGatewayFinalText("AFTER_BLOB_RESUME")]);
+  const gateway = await startGateway(fixture, [fakeGatewayFinalText(big), fakeGatewayFinalText("AFTER_BLOB_RESUME")]);
   try {
     const created = await ask(fixture, gateway, ["Answer at great length."]);
     expect(created.code).toBe(0);
@@ -7670,7 +7774,7 @@ test("junket ask keeps a piece over 256 KB as a blob, and resume sends it whole"
 test.skipIf(!tmuxAvailable())("the app resumes a compacted session from its summary and still shows every turn", async () => {
   const fixture = createFixture("fx-v2-app-compact-resume-");
   // Plain turns have nothing to note, so `/compact` needs no model call.
-  const gateway = startFakeGateway([
+  const gateway = await startGateway(fixture, [
     fakeGatewayFinalText("COMPACT_EARLIER_ANSWER"),
     fakeGatewayFinalText("COMPACT_MIDDLE_ANSWER"),
     fakeGatewayFinalText("COMPACT_LATEST_ANSWER"),
@@ -7705,10 +7809,9 @@ test.skipIf(!tmuxAvailable())("the app resumes a compacted session from its summ
     // The model gets the compacted conversation in place of the turns it
     // replaced; their messages and replies stay in it word for word.
     expect(gateway.requests).toHaveLength(4);
-    const prompt = JSON.parse(gateway.requests.at(-1)!.body).prompt as Array<{ role: string; content: unknown }>;
-    const userTexts = prompt
+    const userTexts = wireMessages(gateway.requests.at(-1)!.body)
       .filter((message) => message.role === "user")
-      .map((message) => typeof message.content === "string" ? message.content : JSON.stringify(message.content));
+      .map((message) => messageText(message));
     const earlier = userTexts.filter((text) => text.includes("Earlier compact request"));
     expect(earlier).toHaveLength(1);
     expect(earlier[0]).toContain("compacted_conversation");
@@ -7765,7 +7868,7 @@ test.skipIf(!tmuxAvailable())("text typed while the app answers steers that turn
   const fixture = createFixture("fx-v2-app-steering-");
   const hold: Hold = { started: false, cancelled: false };
   const steering = "What are you doing right now?";
-  const gateway = startFakeGateway([
+  const gateway = await startGateway(fixture, [
     () => heldReply(hold, "ACTIVE_RESPONSE_HELD\n"),
     fakeGatewayFinalText("STEERED_ANSWER"),
     fakeGatewayFinalText("AFTER_STEERING_RESUME"),
@@ -7821,7 +7924,7 @@ test.skipIf(!tmuxAvailable())("text typed while the app answers steers that turn
 test.skipIf(!tmuxAvailable())("a cancelled app reply is saved as cancelled, and the session continues after a resume", async () => {
   const fixture = createFixture("fx-v2-app-cancel-");
   const hold: Hold = { started: false, cancelled: false };
-  const gateway = startFakeGateway([
+  const gateway = await startGateway(fixture, [
     // The newest streamed line waits for the next, so a second line lets
     // the first show.
     () => heldReply(hold, "PARTIAL_BEFORE_CANCEL\nPARTIAL_STILL_STREAMING\n"),
@@ -7875,7 +7978,7 @@ test("a parent killed while a named child runs a tool records that work interrup
   const started = join(fixture.root, "child-tool-pid");
   let phase: "first" | "crash" | "again" = "first";
   const childBodies: string[] = [];
-  const gateway = startDynamicFakeGateway(async (body) => {
+  const gateway = await startDynamicGateway(fixture, async (body) => {
     if (isChildRequest(body)) {
       childBodies.push(body);
       if (phase === "first") return fakeGatewayFinalText("CHILD_FIRST_DONE");
@@ -7950,9 +8053,9 @@ test.skipIf(!tmuxAvailable())("the app talks to the user while a child runs, and
   let childRequests = 0;
   let afterChildTool = false;
   writeFileSync(join(fixture.workspace, "after-child.txt"), "AFTER_CHILD_TOOL_OK");
-  const gateway = startDynamicFakeGateway((raw) => {
+  const gateway = await startDynamicGateway(fixture, (raw) => {
     const body = JSON.parse(raw);
-    const latest = withoutContextUpdates(JSON.stringify(body.prompt?.filter((item: any) => item.role === "user").at(-1)?.content));
+    const latest = withoutContextUpdates(latestUserOf(raw));
     if (latest.includes("STEERING_CHILD")) {
       childRequests++;
       return held.response;
@@ -7979,7 +8082,6 @@ test.skipIf(!tmuxAvailable())("the app talks to the user while a child runs, and
       cmd: JSON.stringify(JUNKET_BIN), cwd: fixture.workspace, isolated: true, remainOnExit: true, stderrPath,
       env: {
         ...env(fixture, gateway), NO_COLOR: "1", JUNKET_PERMISSION_MODE: "full-access", JUNKET_MAX_AGENT_STEPS: "5",
-        JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
         JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "subagent,worker,agent,tool,mailbox",
       },
     });
@@ -8084,7 +8186,7 @@ async function appExit(fixture: Fixture, gateway: any, args: string[]) {
 
 test.skipIf(!tmuxAvailable())("an app killed between turns resumes with its last turn whole", async () => {
   const fixture = createFixture("fx-v2-app-kill-idle-");
-  const gateway = replyToLatest([
+  const gateway = await replyToLatest(fixture, [
     ["Save this turn before the kill.", "SAVED_BEFORE_IDLE_KILL"],
     ["Continue after the idle kill.", "AFTER_IDLE_KILL"],
   ]);
@@ -8116,7 +8218,7 @@ test.skipIf(!tmuxAvailable())("an app killed between turns resumes with its last
 
 test("ACP killed between prompts loads with its last turn whole", async () => {
   const fixture = createFixture("fx-v2-acp-kill-idle-");
-  const gateway = replyToLatest([
+  const gateway = await replyToLatest(fixture, [
     ["Before the idle ACP kill.", "ACP_BEFORE_IDLE_KILL"],
     ["After the idle ACP kill.", "ACP_AFTER_IDLE_KILL"],
   ]);
@@ -8147,7 +8249,7 @@ test("ACP killed between prompts loads with its last turn whole", async () => {
 
 test.skipIf(!tmuxAvailable() || fileModesIgnored)("the app refuses a damaged session, a busy one and a read-only one, and says which", async () => {
   const fixture = createFixture("fx-v2-app-faults-");
-  const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText("FAULT_ANSWER"));
+  const gateway = await startDynamicGateway(fixture, () => fakeGatewayFinalText("FAULT_ANSWER"));
   try {
     const { id, log } = await savedTwoTurns(fixture, gateway);
     const requests = gateway.requests.length;
@@ -8190,7 +8292,7 @@ test.skipIf(!tmuxAvailable() || fileModesIgnored)("the app refuses a damaged ses
 
 test.skipIf(fileModesIgnored)("ACP refuses a damaged or read-only session and leaves its log as it was", async () => {
   const fixture = createFixture("fx-v2-acp-faults-");
-  const gateway = startDynamicFakeGateway(() => fakeGatewayFinalText("FAULT_ANSWER"));
+  const gateway = await startDynamicGateway(fixture, () => fakeGatewayFinalText("FAULT_ANSWER"));
   let client: AcpRpc | undefined;
   try {
     const { id, log } = await savedTwoTurns(fixture, gateway);
@@ -8230,7 +8332,7 @@ test.skipIf(fileModesIgnored)("ACP refuses a damaged or read-only session and le
 test.skipIf(!tmuxAvailable())("the app and ACP refuse a session whose blob went missing as damaged, not missing", async () => {
   const fixture = createFixture("fx-v2-lost-blob-hosts-");
   const big = "HOST_BLOB_START " + "blob-body ".repeat(30_000) + "HOST_BLOB_END";
-  const gateway = startFakeGateway([fakeGatewayFinalText(big)]);
+  const gateway = await startGateway(fixture, [fakeGatewayFinalText(big)]);
   let client: AcpRpc | undefined;
   try {
     const id = JSON.parse((await ask(fixture, gateway, ["Answer at great length."])).stdout).session_id;
@@ -8266,7 +8368,7 @@ function limitedAppScript(fixture: Fixture, id: string, blocks: number) {
 test.skipIf(!tmuxAvailable())("an app whose disk fills keeps running, and the session resumes after", async () => {
   const fixture = createFixture("fx-v2-app-full-disk-");
   const long = "LONG_UNSAVED_START " + "unsaved ".repeat(800) + "LONG_UNSAVED_END";
-  const gateway = replyToLatest([
+  const gateway = await replyToLatest(fixture, [
     ["Before the full disk.", "BEFORE_APP_FULL_DISK"],
     ["The disk fills in this turn.", long],
     ["The disk is already full.", "NEVER_ASKED_ON_FULL_DISK"],
@@ -8297,8 +8399,11 @@ test.skipIf(!tmuxAvailable())("an app whose disk fills keeps running, and the se
     const id = onlySessionId(fixture.home);
     const log = join(storeRoot(fixture.home), id, "log.jsonl");
 
-    // No room at all: the prompt is refused before the model is asked, and
-    // nothing reaches the log.
+    // No room at all: the prompt cannot be saved, so the turn fails with the
+    // size limit. A configured connection writes nothing before its send
+    // (`src/core/agent/runtime/orchestrator.zig:11373-11391`: only the gateway
+    // checkpoints first), so the model is asked once and its answer is
+    // dropped when saving fails. Nothing of the prompt reaches the log.
     const asked = gateway.requests.length;
     const whole = readFileSync(log);
     let app2 = await launch(id, Math.floor(whole.length / SH_LIMIT_BLOCK));
@@ -8306,7 +8411,8 @@ test.skipIf(!tmuxAvailable())("an app whose disk fills keeps running, and the se
     await app2.waitForText("Request failed: a file-size limit was reached", TIMEOUT);
     await app2.waitForComposer(TIMEOUT);
     await quit();
-    expect(gateway.requests.length).toBe(asked);
+    const refusedAt = gateway.requests.length;
+    expect(refusedAt).toBe(asked + 1);
     expect(readFileSync(log)).toEqual(whole);
 
     // Room for the turn's start (about 1.6 KB) but not its 6 KB answer: the
@@ -8319,7 +8425,7 @@ test.skipIf(!tmuxAvailable())("an app whose disk fills keeps running, and the se
     await app2.waitForText("Couldn't save this turn: a file-size limit was reached", TIMEOUT);
     await app2.waitForComposer(TIMEOUT);
     await quit();
-    expect(gateway.requests.length).toBe(asked + 1);
+    expect(gateway.requests.length).toBe(refusedAt + 1);
 
     // The filled turn kept its prompt and its request's record, not its
     // answer, so the reopen sends the request again on its own, and this
@@ -8330,7 +8436,7 @@ test.skipIf(!tmuxAvailable())("an app whose disk fills keeps running, and the se
     await resumed.session.waitForComposer(TIMEOUT);
     // The long answer scrolls the resume line out of view.
     expect(await scrollbackContains(resumed.session, "Resuming the interrupted request")).toContain("Resuming the interrupted request");
-    expect(gateway.requests.length).toBe(asked + 2);
+    expect(gateway.requests.length).toBe(refusedAt + 2);
     await resumed.session.sendText("After the full disk.");
     await resumed.session.waitForText("AFTER_APP_FULL_DISK", TIMEOUT);
     await quitApp(resumed);
@@ -8353,7 +8459,7 @@ test.skipIf(!tmuxAvailable())("an app whose disk fills keeps running, and the se
 
 test("ACP on a full disk fails the prompt, and the session loads and continues after", async () => {
   const fixture = createFixture("fx-v2-acp-full-disk-");
-  const gateway = replyToLatest([
+  const gateway = await replyToLatest(fixture, [
     ["Before the ACP full disk.", "BEFORE_ACP_FULL_DISK"],
     ["The ACP disk is full.", "NEVER_SAVED_ACP"],
     ["After the ACP full disk.", "AFTER_ACP_FULL_DISK"],
@@ -8395,7 +8501,7 @@ test("ACP on a full disk fails the prompt, and the session loads and continues a
 test.skipIf(!tmuxAvailable())("an app killed after a named child finished resumes, and the child continues with its history", async () => {
   const fixture = createFixture("fx-v2-app-kill-after-child-");
   let phase = 1;
-  const gateway = startDynamicFakeGateway((body) => {
+  const gateway = await startDynamicGateway(fixture, (body) => {
     if (isAppChildRequest(body, ["Start the worker.", "Ask the worker again."])) {
       if (phase === 1) return fakeGatewayFinalText("CHILD_FIRST_ANSWER");
       return fakeGatewayFinalText(body.includes("CHILD_FIRST_ANSWER") ? "CHILD_REMEMBERED" : "CHILD_FORGOT");
@@ -8454,7 +8560,7 @@ function terminalRecords(fixture: Fixture, id: string): Array<Record<string, unk
 test.skipIf(!tmuxAvailable())("a hosted terminal ends with an app crash, and the resumed app reports it ended", async () => {
   const fixture = createFixture("fx-v2-tty-crash-");
   let shellId = "";
-  const gateway = startFakeGateway([
+  const gateway = await startGateway(fixture, [
     fakeGatewayToolCall("tty_run", "shell", {
       request: {
         action: "run",
@@ -8521,10 +8627,10 @@ test.skipIf(!tmuxAvailable())("a hosted terminal ends with an app crash, and the
 
 /// A gateway that runs a fast tool, then a slow one, for `prompt`; `slow`
 /// resolves once the slow call is served. Any other prompt ends with `after`.
-function twoToolGateway(prefix: string, prompt: string, after: [string, string]) {
+async function twoToolGateway(fixture: Fixture, prefix: string, prompt: string, after: [string, string]) {
   let served: () => void = () => {};
   const slow = new Promise<void>((resolve) => (served = resolve));
-  const gateway = startDynamicFakeGateway(async (body) => {
+  const gateway = await startDynamicGateway(fixture, async (body) => {
     if (body.includes(after[0])) return fakeGatewayFinalText(after[1]);
     // The app resumes the turn the kill interrupted on its own.
     // The resumed request carries the notice the model reads (continuation.zig resume_notice).
@@ -8549,7 +8655,7 @@ function expectToolKillRepaired(fixture: Fixture, id: string, body: string, pref
   expect(assistantTextBeside(body, `${prefix}-slow-2`)).toBe(`${prefix}_RUNNING_PLAN starts the slow one.`);
   const { calls, results } = promptToolParts(body);
   expect(calls.map((part) => part.toolCallId)).toEqual([`${prefix}-fast-1`, `${prefix}-slow-2`]);
-  expect(results.find((part) => part.toolCallId === `${prefix}-slow-2`)?.output?.value).toContain("may have partly run");
+  expect(results.find((part) => part.toolCallId === `${prefix}-slow-2`)?.text).toContain("may have partly run");
   expect(logLines(fixture.home, id).filter((line) => line.kind === "turn_interrupted").map((line) => line.reason)).toEqual(["crash"]);
   expectWholeLog(fixture, id);
 }
@@ -8561,7 +8667,7 @@ function tearTail(fixture: Fixture, id: string) {
 
 test.skipIf(!tmuxAvailable())("an app killed while a tool runs answers that call on resume and goes on", async () => {
   const fixture = createFixture("fx-v2-app-kill-tool-");
-  const { gateway, slow } = twoToolGateway("APP", "Run two app tools.", ["After the app tool kill.", "AFTER_APP_TOOL_KILL"]);
+  const { gateway, slow } = await twoToolGateway(fixture, "APP", "Run two app tools.", ["After the app tool kill.", "AFTER_APP_TOOL_KILL"]);
   const appEnv = { JUNKET_PERMISSION_MODE: "full-access" };
   try {
     const app = await startApp(fixture, gateway, [], true, appEnv);
@@ -8596,7 +8702,7 @@ test.skipIf(!tmuxAvailable())("an app killed while a tool runs answers that call
 
 test("ACP killed while a tool runs answers that call on load and goes on", async () => {
   const fixture = createFixture("fx-v2-acp-kill-tool-");
-  const { gateway, slow } = twoToolGateway("ACP", "Run two ACP tools.", ["After the ACP tool kill.", "AFTER_ACP_TOOL_KILL"]);
+  const { gateway, slow } = await twoToolGateway(fixture, "ACP", "Run two ACP tools.", ["After the ACP tool kill.", "AFTER_ACP_TOOL_KILL"]);
   const acpEnv = { JUNKET_PERMISSION_MODE: "full-access" };
   let client: AcpRpc | undefined;
   try {
@@ -8626,7 +8732,7 @@ test("ACP killed while a tool runs answers that call on load and goes on", async
 
 test.skipIf(!tmuxAvailable())("the app cuts a torn tail on resume and the session goes on", async () => {
   const fixture = createFixture("fx-v2-app-torn-");
-  const gateway = replyToLatest([
+  const gateway = await replyToLatest(fixture, [
     ["Before the app torn tail.", "BEFORE_APP_TORN"],
     ["After the app torn tail.", "AFTER_APP_TORN"],
   ]);
@@ -8654,7 +8760,7 @@ test.skipIf(!tmuxAvailable())("the app cuts a torn tail on resume and the sessio
 
 test("ACP cuts a torn tail on load and the session goes on", async () => {
   const fixture = createFixture("fx-v2-acp-torn-");
-  const gateway = replyToLatest([
+  const gateway = await replyToLatest(fixture, [
     ["Before the ACP torn tail.", "BEFORE_ACP_TORN"],
     ["After the ACP torn tail.", "AFTER_ACP_TORN"],
   ]);
@@ -8685,7 +8791,7 @@ test("ACP cuts a torn tail on load and the session goes on", async () => {
 test("a named child whose log is damaged fails that message, and the parent turn goes on", async () => {
   const fixture = createFixture("fx-v2-child-damaged-");
   let phase = 1;
-  const gateway = startDynamicFakeGateway(async (body) => {
+  const gateway = await startDynamicGateway(fixture, async (body) => {
     if (isChildRequest(body)) return fakeGatewayFinalText(`CHILD_ANSWER_${phase}`);
     if (isReportTurn(body)) return fakeGatewayFinalText(phase === 1 ? "PARENT_FIRST_DONE" : "PARENT_AFTER_CHILD_FAILED");
     if (body.includes(`delegate-${phase}`)) return fakeGatewayFinalText(phase === 1 ? "PARENT_FIRST_SENT" : "PARENT_SECOND_SENT");
@@ -8760,7 +8866,7 @@ const GRID_BIG = `GRID_BIG_START ${"grid-body ".repeat(30_000)}GRID_BIG_END`;
 /// One saved home per exit and host, made once and copied into every case.
 /// The first turn is always `junket ask`'s; the app's `-c` continues only a
 /// session the app has opened, so its bases end their second turn in the app.
-const gridBases = new Map<string, Promise<{ fixture: Fixture; id: string }>>();
+const gridBases = new Map<string, Promise<{ fixture: Fixture; id: string; gateway: any }>>();
 
 function gridBase(exit: GridExit, by: "ask" | "app") {
   const key = `${exit}:${by}`;
@@ -8777,7 +8883,7 @@ async function makeGridBase(exit: GridExit, by: "ask" | "app") {
   let stall: () => void = () => {};
   const stalled = new Promise<void>((resolve) => (stall = resolve));
   const hold: Hold = { started: false, cancelled: false };
-  const gateway = startDynamicFakeGateway(async (body) => {
+  const gateway = await startDynamicGateway(fixture, async (body) => {
     if (!body.includes("Grid second.")) return fakeGatewayFinalText(GRID_BIG);
     if (exit === "committed") return fakeGatewayFinalText("GRID_SECOND_ANSWER");
     if (exit === "crashed-mid-tool") {
@@ -8837,6 +8943,7 @@ async function makeGridBase(exit: GridExit, by: "ask" | "app") {
     const kinds = logLines(fixture.home, id).map((line) => line.kind);
     const ended = kinds.filter((kind) => kind === "turn_committed" || kind === "turn_interrupted").length;
     expect(kinds.filter((kind) => kind === "turn_started").length - ended).toBe(exit.startsWith("crashed") ? 1 : 0);
+    return { fixture, id, gateway };
     return { fixture, id };
   } finally {
     gateway.stop();
@@ -8846,9 +8953,15 @@ async function makeGridBase(exit: GridExit, by: "ask" | "app") {
 /// Answers `Grid token T.` with `GRID_ANSWER_T`, by the newest token in the
 /// request, so history never answers for the prompt. `hold(T)` keeps T's
 /// reply until the returned release runs.
-function gridGateway() {
+async function gridGateway(base: { fixture: Fixture; gateway: any }) {
   const holds = new Map<string, { reached: () => void; released: Promise<void> }>();
-  const gateway = startDynamicFakeGateway(async (body) => {
+  // A saved session pins its connection's URL
+  // (src/core/config/configured_provider.zig:216), so the row's server takes
+  // the base server's port: the profile keeps pointing at it, and a copied
+  // home still matches the session it holds.
+  const port = Number(new URL(base.gateway.baseUrl).port);
+  base.gateway.stop();
+  const gateway = await startDynamicGateway(base.fixture, async (body) => {
     const token = [...body.matchAll(/Grid token (\w+)\./g)].at(-1)?.[1];
     if (token === undefined) return fakeGatewayFinalText("GRID_NO_TOKEN");
     const hold = holds.get(token);
@@ -8857,7 +8970,7 @@ function gridGateway() {
       await hold.released;
     }
     return fakeGatewayFinalText(`GRID_ANSWER_${token}`);
-  });
+  }, { port });
   const hold = (token: string) => {
     let reached: () => void = () => {};
     let release: () => void = () => {};
@@ -9618,7 +9731,7 @@ async function gridRow(exit: GridExit, entry: GridEntry) {
   const host = gridHost(entry);
   const base = await gridBase(exit, entry === "app-last" ? "app" : "ask");
   const under = mkdtempSync(join(tmpdir(), `fx-v2-grid-${exit}-${entry}-`));
-  const { gateway, hold, asked } = gridGateway();
+  const { gateway, hold, asked } = await gridGateway(base);
   const volume = join(under, "volume");
   const detach = REAL_FULL_DISK ? attachDiskImage(join(under, "disk.dmg"), volume) : () => {};
   try {
@@ -9741,7 +9854,7 @@ async function gridNewRow(entry: GridEntry) {
   const host = gridHost(entry);
   const base = await gridBase("committed", "ask");
   const under = mkdtempSync(join(tmpdir(), `fx-v2-grid-${entry}-`));
-  const { gateway, asked } = gridGateway();
+  const { gateway, asked } = await gridGateway(base);
   const volume = join(under, "volume");
   const detach = REAL_FULL_DISK ? attachDiskImage(join(under, "disk.dmg"), volume) : () => {};
   try {
