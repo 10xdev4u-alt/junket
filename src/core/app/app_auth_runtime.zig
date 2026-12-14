@@ -730,6 +730,12 @@ pub fn Runtime(comptime App: type) type {
             })) {
                 .started => {
                     app.input_runtime.textReplacementState().commit(app.alloc, &prepared);
+                    // The picker opens on the connection in use, so Enter acts
+                    // on it and one Down moves to its neighbour. A run on the
+                    // host's gateway route lists no row to find (D-20), so it
+                    // keeps the first row highlighted.
+                    if (destination == .provider_picker_command)
+                        provider_picker_runtime.Runtime(App).highlightActiveProvider(app);
                     app.shell.render_requests.request(.footer);
                 },
                 .busy => try writeAuthNotice(app, .{
