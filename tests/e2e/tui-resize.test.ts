@@ -1,3 +1,4 @@
+// e2e-matrix
 /**
  * Resize cases deliver SIGWINCH through tmux and locate the inline footer by
  * structure, not by absolute terminal row.
@@ -25,9 +26,8 @@ import {
   fakeShellRun,
   hasEmptyComposer,
   paneExitMatches,
-  startFakeGateway,
-  startDynamicFakeGateway,
   TmuxSession,
+  type FakeGatewayModel,
   tmux,
   tmuxArgv,
   tmuxAvailable,
@@ -35,6 +35,11 @@ import {
   tmuxShell,
   shellQuote,
 } from "./tmux-helpers";
+import {
+  configureFakeGatewayConnection,
+  startFxDynamicGateway,
+  startFxGateway,
+} from "./fixtures/configured-connection";
 import {
   findActiveFileApprovalBlock,
   findFooterBlocks,
@@ -56,6 +61,11 @@ const LARGE_SKILL_TIMEOUT = 180_000;
 const RAPID_SKILL_COUNT = 4;
 const RAPID_SKILL_TIMEOUT = 600_000;
 const MINIMUM_RESIZE_HISTORY_LINES = 2_000;
+// The model a fake serves, as a configured connection describes it: passing it
+// keeps the connection write from spending a scripted reply on the catalog.
+const FAKE_GATEWAY_CATALOG: FakeGatewayModel[] = [
+  { id: FAKE_GATEWAY_MODEL, type: "language", tags: ["tool-use"] },
+];
 const KEEP_LARGE_SKILL_ARTIFACTS =
   process.env.JUNKET_TUI_RESIZE_KEEP_ARTIFACTS === "1";
 
@@ -65,8 +75,15 @@ const gateways: Array<{ stop(): void }> = [];
 
 type TmuxCreateOptions = NonNullable<Parameters<typeof TmuxSession.create>[0]>;
 
+type ResizeSessionOptions = TmuxCreateOptions & {
+  /// The fake server this pane reaches through a configured connection. The
+  /// built-in gateway route is host-only (D-20), so naming the server in
+  /// `JUNKET_GATEWAY_BASE_URL` would leave the run with no model.
+  gateway?: { baseUrl: string; models?: FakeGatewayModel[] };
+};
+
 async function createResizeSession(
-  opts: TmuxCreateOptions = {},
+  opts: ResizeSessionOptions = {},
 ): Promise<TmuxSession> {
   const env = { ...opts.env };
   let home = env.HOME;
@@ -75,6 +92,14 @@ async function createResizeSession(
     tempDirs.push(root);
     home = join(root, "home");
     env.HOME = home;
+  }
+
+  if (opts.gateway) {
+    await configureFakeGatewayConnection(join(home, ".junket"), opts.gateway.baseUrl, FAKE_GATEWAY_MODEL, {
+      replace: true,
+      // A scripted server would spend a reply answering its own catalog.
+      ...(opts.gateway.models ? { catalog: opts.gateway.models } : {}),
+    });
   }
 
   const settingsPath = join(home, ".junket", "settings.json");
@@ -119,6 +144,7 @@ async function launchRecordedSurfaceSession(
   width: number,
   height: number,
   extraEnv: Record<string, string | undefined> = {},
+  gateway?: { baseUrl: string },
 ): Promise<{
   active: TmuxSession;
   stderrPath: string;
@@ -138,6 +164,7 @@ async function launchRecordedSurfaceSession(
   const active = await createResizeSession({
     cmd: shellQuote(JUNKET_BIN),
     cwd: workspace,
+    ...(gateway ? { gateway } : {}),
     env: {
       HOME: home,
       AI_GATEWAY_API_KEY: undefined,
@@ -295,7 +322,7 @@ function selectedSlashRow(escapes: string): string | null {
 }
 
 test("selected slash row ignores the welcome header help hint", () => {
-  const header = `${SELECTED_COMPLETION_SGR}𝒇x\x1b[0m\x1b[38;5;245m v0.3.27 · Run /help for commands`;
+  const header = `${SELECTED_COMPLETION_SGR}Junket\x1b[0m\x1b[38;5;245m v0.2.0 · Run /help for commands`;
   const command = `${SELECTED_COMPLETION_SGR}  /clear\x1b[38;5;245m start a fresh session and keep background processes`;
 
   expect(selectedSlashRow(`${header}\n${command}`)).toBe(command);
@@ -840,8 +867,13 @@ async function waitForQueuedPromptBytes(
   );
 }
 
+type MessageLike = {
+  role: string;
+  content?: string | Array<{ type: string; text?: string }>;
+};
+
 async function waitForSubmittedUserText(
-  gateway: ReturnType<typeof startFakeGateway>,
+  gateway: ReturnType<typeof startFxGateway>,
   tracePath: string,
   stderrPath: string,
   timeoutMs = 60_000,
@@ -860,19 +892,20 @@ async function waitForSubmittedUserText(
   }
 
   const request = JSON.parse(gatewayRequest.body) as {
-    prompt: Array<{
-      role: string;
-      content?: Array<{ type: string; text?: string }>;
-    }>;
+    prompt?: MessageLike[];
+    messages?: MessageLike[];
   };
-  return [...request.prompt]
+  // The request speaks the gateway wire (`prompt` parts) or the Chat
+  // Completions wire (`messages`), depending on how the run reached the fake.
+  const latest = [...(request.messages ?? request.prompt ?? [])]
     .reverse()
-    .find((message) => message.role === "user")
-    ?.content?.find((part) => part.type === "text")?.text;
+    .find((message) => message.role === "user");
+  if (typeof latest?.content === "string") return latest.content;
+  return latest?.content?.find((part) => part.type === "text")?.text;
 }
 
 async function waitForGatewayRequestCount(
-  gateway: ReturnType<typeof startFakeGateway>,
+  gateway: ReturnType<typeof startFxGateway>,
   count: number,
   timeoutMs = 10_000,
 ): Promise<void> {
@@ -971,7 +1004,7 @@ function sendRawTmuxBytes(
 }
 
 function startFileApprovalGateway() {
-  const gateway = startFakeGateway([
+  const gateway = startFxGateway([
     fakeGatewayToolCall(
       "resize_file_1",
       "write_file",
@@ -1235,7 +1268,7 @@ async function runLargeSkillResizeAttempt(attempt: number): Promise<string> {
     const restoredPane = await s.waitForPane((pane) => {
       const grid = pane.split("\n");
       return (
-        pane.includes("𝒇x") &&
+        pane.includes("Junket") &&
         !pane.includes("↑↓ navigate") &&
         findFooter(grid) !== null
       );
@@ -1411,7 +1444,7 @@ async function runRapidSkillResizeAttempt(
     const dismissed = await s.waitForPane(
       (pane) => {
         const grid = pane.replace(/\n$/, "").split("\n");
-        return pane.includes("𝒇x") &&
+        return pane.includes("Junket") &&
           !pane.includes("↑↓ navigate") &&
           findFooter(grid) !== null;
       },
@@ -1633,7 +1666,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
       session = await launchAt(120, 40);
 
       const grid = await session.capturePaneGrid();
-      const headerRow = grid.findIndex((line) => line.includes("𝒇x v"));
+      const headerRow = grid.findIndex((line) => line.includes("Junket v"));
       expect(headerRow).toBe(0);
     },
     TIMEOUT,
@@ -1714,19 +1747,17 @@ describe.skipIf(SKIP)("tui: resize", () => {
             `${marker} keeps this assistant transcript taller than the terminal viewport.`,
         )
         .join("\n");
-      const gateway = startFakeGateway([fakeGatewayFinalText(response)]);
+      const gateway = startFxGateway([fakeGatewayFinalText(response)]);
       gateways.push(gateway);
       session = await createResizeSession({
+        gateway,
         cmd: `sh -c ${shellQuote(
           `printf 'PRE_FX_MARKER_long_resize\\n'; exec ${shellQuote(JUNKET_BIN)}`,
         )}`,
         cwd: workspace,
         env: {
           HOME: home,
-          AI_GATEWAY_API_KEY: "fake-long-resize-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           JUNKET_TRACE_LOG: tracePath,
           JUNKET_TRACE_SCOPES: "frame_schedule,frame_diff,frame_commit,scroll,resize",
@@ -1754,7 +1785,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
         session,
         "PRE_FX_MARKER_",
       );
-      expect(scrollback.match(/𝒇x v\d+\.\d+\.\d+\b/g)).toHaveLength(1);
+      expect(scrollback.match(/Junket v\d+\.\d+\.\d+/g)).toHaveLength(1);
       expect(scrollback.match(/Run \/help for commands/g)).toHaveLength(1);
       expectOrderedMarkersWithoutBlankHole(scrollback, markers);
       const grid = await waitForSettledFooter(session);
@@ -1789,23 +1820,20 @@ describe.skipIf(SKIP)("tui: resize", () => {
 
       const command =
         "for i in $(seq 1 96); do printf 'resize-stream-marker %03d\\n' \"$i\"; sleep 0.03; done";
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeShellRun("resize-live-command", command, { timeout_ms: 600_000 }),
         fakeGatewayFinalText(finalResponse),
       ]);
       gateways.push(gateway);
       session = await createResizeSession({
+        gateway,
         cmd: `sh -c ${shellQuote(
           `printf '${preFxMarker}\\n'; exec ${shellQuote(JUNKET_BIN)}`,
         )}`,
         cwd: workspace,
         env: {
           HOME: home,
-          AI_GATEWAY_API_KEY: "fake-resize-command-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           JUNKET_RECORD: tapePath,
           JUNKET_RECORD_INPUT: "1",
@@ -1832,7 +1860,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
       await waitForLiveScrollbackText(session, finalResponse, TIMEOUT);
 
       const scrollback = await session.captureFullScrollback();
-      expect(scrollback.match(/𝒇x v\d+\.\d+\.\d+\b/g)).toHaveLength(1);
+      expect(scrollback.match(/Junket v\d+\.\d+\.\d+/g)).toHaveLength(1);
       expect(scrollback.match(/Run \/help for commands/g)).toHaveLength(1);
       expect(scrollback).toContain("stream the resize marker command");
       expect(scrollback).not.toContain(preFxMarker);
@@ -1868,7 +1896,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
       const streams: ReadableStreamDefaultController<Uint8Array>[] = [];
       const encoder = new TextEncoder();
       let requestIndex = 0;
-      const gateway = startDynamicFakeGateway(() => {
+      const gateway = startFxDynamicGateway(() => {
         if (requestIndex++ === 1) return fakeGatewaySse([
           ...children.map((path, index) => ({
             type: "tool-call", toolCallId: `retention-read-${index}`,
@@ -1907,14 +1935,13 @@ describe.skipIf(SKIP)("tui: resize", () => {
         : `RETAIN_OLD_${String(id).padStart(4, "0")} immutable sentinel\n\n`;
       const tail = (id: number) => inertRow(`RETAIN_TAIL_${String(id).padStart(4, "0")}`);
       session = await createResizeSession({
+        gateway: { baseUrl: gateway.baseUrl, models: FAKE_GATEWAY_CATALOG },
         cmd: shellQuote(JUNKET_BIN), cwd: workspace, width: 168, height: 75,
         isolated: true, remainOnExit: true, minimumHistoryLines: 10_000, stderrPath,
         env: {
-          HOME: home, AI_GATEWAY_API_KEY: "synthetic-retention-key",
+          HOME: home,
           VERCEL_OIDC_TOKEN: undefined, JUNKET_DISABLE_KEYCHAIN: "1",
           JUNKET_E2E_DISABLE_DOTENV: "1", JUNKET_SOUND: "0",          JUNKET_TEST_SKIP_ONBOARDING: "1", JUNKET_MODEL: FAKE_GATEWAY_MODEL,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_TRACE_SCOPES: "transcript_retention,scroll", JUNKET_TRACE_LOG: tracePath,
           JUNKET_RECORD: join(root, "terminal.fxtape"),
         },
@@ -2040,7 +2067,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
         const oldResponse = oldParagraphs.join("\n\n");
         const laterResponse = laterLabels.join("\n\n") + "\n\nRETENTION_FINISHED";
         let requestCount = 0;
-        const gateway = startDynamicFakeGateway((body) => {
+        const gateway = startFxDynamicGateway((body) => {
           requestCount++;
           writeFileSync(join(root, `request-${requestCount}.json`), body);
           if (requestCount === 1 || requestCount === 3) return fakeGatewaySse([
@@ -2065,14 +2092,11 @@ describe.skipIf(SKIP)("tui: resize", () => {
         gateways.push(gateway);
         const env = {
           PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home,
-          AI_GATEWAY_API_KEY: "synthetic-command-retention", VERCEL_OIDC_TOKEN: undefined,
+          VERCEL_OIDC_TOKEN: undefined,
           JUNKET_DISABLE_KEYCHAIN: "1", JUNKET_E2E_DISABLE_DOTENV: "1",
           JUNKET_MODEL: FAKE_GATEWAY_MODEL, JUNKET_MAX_AGENT_STEPS: "4",
           JUNKET_SOUND: "0", JUNKET_TEST_SKIP_ONBOARDING: "1",
           JUNKET_PERMISSION_MODE: "full-access",
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
           JUNKET_TRACE_SCOPES: "transcript_retention,command_output,scroll,frame_plan,frame_commit,tool,ui_activity" +
             (viewerCols ? ",full_transcript,full_transcript_cache,resize" : ""),
           JUNKET_TRACE_LOG: tracePath, JUNKET_RECORD: tapePath, JUNKET_RECORD_INPUT: "1",
@@ -2118,6 +2142,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
         try {
           session = await createResizeSession({
             cmd: shellQuote(JUNKET_BIN), cwd: workspace, env,
+            gateway: { baseUrl: gateway.baseUrl, models: FAKE_GATEWAY_CATALOG },
             isolated: true, remainOnExit: true, width: 80, height: 32,
             minimumHistoryLines: 20_000, stderrPath,
           });
@@ -2322,22 +2347,19 @@ describe.skipIf(SKIP)("tui: resize", () => {
       ]);
       const command =
         `awk 'BEGIN { for (i = 0; i < 13500; i++) printf "RETENTION_SEED_%05d alpha beta gamma delta epsilon zeta eta theta iota kappa lambda\\n", i }'`;
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeShellRun("retention-seed", command, { timeout_ms: 600_000 }),
         response,
       ]);
       gateways.push(gateway);
 
       session = await createResizeSession({
+        gateway,
         cmd: shellQuote(JUNKET_BIN),
         cwd: workspace,
         env: {
           HOME: home,
-          AI_GATEWAY_API_KEY: "fake-retention-scrollback-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           JUNKET_MAX_AGENT_STEPS: "4",
           NO_COLOR: "1",
@@ -2421,20 +2443,18 @@ describe.skipIf(SKIP)("tui: resize", () => {
         ].join("\n"),
       );
 
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayFinalText(seedMarker),
         fakeShellRun("approval-cancel-resize", command, { timeout_ms: 600_000 }),
       ]);
       gateways.push(gateway);
       const active = await createResizeSession({
+        gateway,
         cmd: shellQuote(JUNKET_BIN),
         cwd: workspace,
         env: {
           HOME: home,
-          AI_GATEWAY_API_KEY: "fake-approval-cancel-resize-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           JUNKET_RECORD: tapePath,
           JUNKET_RECORD_INPUT: "1",
@@ -2523,7 +2543,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
       const afterCancelScrollback = await captureScrollback("after-cancel");
 
       const transcriptCopyCounts = (scrollback: string) => ({
-        startup: scrollback.match(/𝒇x v\d+\.\d+\.\d+\b/g)?.length ?? 0,
+        startup: scrollback.match(/Junket v\d+\.\d+\.\d+/g)?.length ?? 0,
         help: countOccurrences(scrollback, "Run /help for commands"),
         recording: countOccurrences(
           scrollback,
@@ -2580,18 +2600,16 @@ describe.skipIf(SKIP)("tui: resize", () => {
 
       const before = "THEMATIC_RULE_BEFORE";
       const after = "THEMATIC_RULE_AFTER";
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayFinalText(`${before}\n\n---\n${after}`),
       ]);
       gateways.push(gateway);
       session = await createResizeSession({
+        gateway,
         cwd: workspace,
         env: {
           HOME: home,
-          AI_GATEWAY_API_KEY: "fake-thematic-rule-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           NO_COLOR: "1",
         },
@@ -2692,7 +2710,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
         `${paragraph.slice(83)}\n\n- ${paragraph}\n\nWRAP_REPRO_END\n`,
       ];
       expect(chunks.join("")).toBe(source);
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewaySse([
           { type: "text-start", id: "list-paragraph" },
           ...chunks.map((delta) => ({ type: "text-delta", id: "list-paragraph", delta })),
@@ -2706,15 +2724,12 @@ describe.skipIf(SKIP)("tui: resize", () => {
       ]);
       gateways.push(gateway);
       session = await createResizeSession({
+        gateway,
         cmd: shellQuote(JUNKET_BIN),
         cwd: workspace,
         env: {
           HOME: home,
-          AI_GATEWAY_API_KEY: "fake-list-paragraph-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           JUNKET_SOUND: "0",
           JUNKET_RECORD: tapePath,
@@ -2830,20 +2845,18 @@ describe.skipIf(SKIP)("tui: resize", () => {
 
       const sentinel = "NESTED_QUOTE_RESIZE_SENTINEL";
       const lazySentinel = "LAZY_NESTED_QUOTE_RESIZE_SENTINEL";
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayFinalText(
           `> > ${sentinel} keeps the full nested quote prefix visible while this deliberately long assistant response wraps across multiple terminal rows during the live resize exercise.\n${lazySentinel} keeps both quote rules without repeating the source markers while this continuation also wraps during the live resize exercise.`,
         ),
       ]);
       gateways.push(gateway);
       session = await createResizeSession({
+        gateway,
         cwd: workspace,
         env: {
           HOME: home,
-          AI_GATEWAY_API_KEY: "fake-nested-blockquote-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           JUNKET_TRACE_LOG: tracePath,
           JUNKET_TRACE_SCOPES: "resize,frame_schedule,scroll",
@@ -2962,7 +2975,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
         `${markers[1]}\n`,
         `${markers[2]}\n`,
       );
-      const gateway = startFakeGateway([gated.response]);
+      const gateway = startFxGateway([gated.response]);
       gateways.push(gateway);
       writeFileSync(
         join(root, "commands.txt"),
@@ -2981,15 +2994,12 @@ describe.skipIf(SKIP)("tui: resize", () => {
       );
 
       session = await createResizeSession({
+        gateway,
         cmd: shellQuote(JUNKET_BIN),
         cwd: workspace,
         env: {
           HOME: home,
-          AI_GATEWAY_API_KEY: "fake-gated-resize-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           JUNKET_RECORD: tapePath,
           JUNKET_RECORD_INPUT: "1",
@@ -3152,7 +3162,9 @@ describe.skipIf(SKIP)("tui: resize", () => {
       await waitForSelectedSlashLabel(session, "/help");
       const shrinkStage = await session.captureFullScrollback();
       expect(shrinkStage).toMatch(/^commands\s*$/m);
-      expect(shrinkStage).toContain("↓ 41 more");
+      // Three of the catalog's 42 rows fit at 70x16
+      // (src/core/slash_commands/command_specs.zig).
+      expect(shrinkStage).toContain("↓ 39 more");
       writeFileSync(join(root, "scrollback-after-shrink.txt"), shrinkStage);
 
       await session.resizeWindow(120, 34, 250);
@@ -3164,7 +3176,8 @@ describe.skipIf(SKIP)("tui: resize", () => {
         10_000,
       );
       semanticMarkerRows(growStage, [beforeMarker]);
-      expect(growStage).toContain("↓ 39 more");
+      // Five rows fit at 120x34.
+      expect(growStage).toContain("↓ 37 more");
       writeFileSync(join(root, "scrollback-after-grow.txt"), growStage);
 
       await session.sendKeys("C-u");
@@ -3374,7 +3387,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
       `${surfaceCase.issue} ${surfaceCase.label} release does not wait for the next edit to reflow`,
       async () => {
         const gateway = surfaceCase.fakeModels
-          ? startFakeGateway([], {
+          ? startFxGateway([], {
               models: [{
                 id: "provider/model-a",
                 type: "language",
@@ -3388,12 +3401,8 @@ describe.skipIf(SKIP)("tui: resize", () => {
           surfaceCase.label.replaceAll(" ", "-"),
           surfaceCase.width,
           surfaceCase.height,
-          gateway
-            ? {
-                JUNKET_TEST_GATEWAY_MODELS_URL:
-                  `${gateway.baseUrl}/coding-agent/v1/models`,
-              }
-            : {},
+          {},
+          gateway,
         );
         session = fixture.active;
         await surfaceCase.openSurface(session);
@@ -3508,19 +3517,17 @@ describe.skipIf(SKIP)("tui: resize", () => {
 
       const response = "wide user resize response complete";
       const prompt = `${"a".repeat(34)}界🙂`;
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayFinalText(response),
       ]);
       gateways.push(gateway);
       session = await createResizeSession({
+        gateway,
         cmd: shellQuote(JUNKET_BIN),
         cwd: workspace,
         env: {
           HOME: home,
-          AI_GATEWAY_API_KEY: "fake-wide-user-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           JUNKET_RECORD: tapePath,
           JUNKET_RECORD_INPUT: "1",
@@ -3726,14 +3733,12 @@ describe.skipIf(SKIP)("tui: resize", () => {
       const tapePath = join(root.root, "active-file-approval.fxtape");
       writeFileSync(stderrPath, "");
       session = await createResizeSession({
+        gateway,
         cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: {
           HOME: root.home,
-          AI_GATEWAY_API_KEY: "fake-resize-file-approval-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           JUNKET_RECORD: tapePath,
           NO_COLOR: "1",
@@ -3855,7 +3860,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
         "gate-seven",
         "",
       ].join("\n");
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayToolCall("resize_gate_1", "write_file", {
           path: "resize-gated.txt",
           content,
@@ -3866,14 +3871,12 @@ describe.skipIf(SKIP)("tui: resize", () => {
       const stderrPath = join(root.root, "resize-gated-stderr.txt");
       writeFileSync(stderrPath, "");
       session = await createResizeSession({
+        gateway,
         cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: {
           HOME: root.home,
-          AI_GATEWAY_API_KEY: "fake-resize-gate-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           NO_COLOR: "1",
         },
@@ -3936,7 +3939,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
       const finalResponseReady = new Promise<void>((resolve) => {
         releaseFinalResponse = () => resolve();
       });
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayToolCall("resize_after_approval_1", "write_file", {
           path: "resize-after-approval.txt",
           content,
@@ -3951,14 +3954,12 @@ describe.skipIf(SKIP)("tui: resize", () => {
       const tracePath = join(root.root, "resize-after-approval-trace.log");
       writeFileSync(stderrPath, "");
       session = await createResizeSession({
+        gateway,
         cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
         env: {
           HOME: root.home,
-          AI_GATEWAY_API_KEY: "fake-post-approval-resize-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           JUNKET_TRACE_LOG: tracePath,
           JUNKET_TRACE_SCOPES: "frame_schedule",
@@ -4004,21 +4005,14 @@ describe.skipIf(SKIP)("tui: resize", () => {
         "resize_activity_continued\n",
         "resize_activity_done\n",
       );
-      const gateway = startFakeGateway([gated.response]);
+      const gateway = startFxGateway([gated.response]);
       gateways.push(gateway);
       const launched = await launchRecordedSurfaceSession(
         "active-activity",
         120,
         40,
-        {
-          AI_GATEWAY_API_KEY: "fake-resize-activity-key",
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-          JUNKET_TEST_GATEWAY_CREDITS_URL: undefined,
-          JUNKET_MODEL: FAKE_GATEWAY_MODEL,
-        },
+        { JUNKET_MODEL: FAKE_GATEWAY_MODEL },
+        gateway,
       );
       session = launched.active;
       await session.sendText("Reply with exactly resize_activity_done.");
@@ -4110,11 +4104,11 @@ describe.skipIf(SKIP)("tui: resize", () => {
     async () => {
       session = await launchAt(120, 40);
       await session.sendText("/help");
-      await session.waitForText("Commands 44", 5_000);
+      await session.waitForText("Commands 42", 5_000);
       await session.resizeWindow(76, 24, 400);
 
       const grid = await session.capturePaneGrid();
-      expect(grid.join("\n")).toContain("Commands 44");
+      expect(grid.join("\n")).toContain("Commands 42");
       expect(findInlineHelpPicker(grid)).not.toBeNull();
 
       await session.sendKeys("Escape");
@@ -4132,7 +4126,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
     async () => {
       session = await launchAt(120, 40);
       await session.sendText("/help");
-      await session.waitForText("Commands 44", 5_000);
+      await session.waitForText("Commands 42", 5_000);
 
       const captureScrollback = () =>
         session!.run(["capture-pane", "-t", session!.name, "-p", "-S", "-"], {
@@ -4140,7 +4134,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
           stdio: "pipe",
         });
       const expectHelpCatalog = (grid: string[]) => {
-        expect(grid.join("\n")).toContain("Commands 44");
+        expect(grid.join("\n")).toContain("Commands 42");
         expect(findInlineHelpPicker(grid)).not.toBeNull();
       };
 
@@ -4156,9 +4150,9 @@ describe.skipIf(SKIP)("tui: resize", () => {
         5_000,
       );
       const restored = captureScrollback();
-      expect(restored.match(/𝒇x v\d+\.\d+\.\d+\b/g)).toHaveLength(1);
+      expect(restored.match(/Junket v\d+\.\d+\.\d+/g)).toHaveLength(1);
       expect(restored.match(/Run \/help for commands/g)).toHaveLength(1);
-      expect(restored).not.toContain("Commands 44");
+      expect(restored).not.toContain("Commands 42");
       expect(findFooter(await session.capturePaneGrid())).not.toBeNull();
     },
     TIMEOUT,
@@ -4184,7 +4178,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
       mkdirSync(join(home, ".junket"), { recursive: true });
       mkdirSync(workspace, { recursive: true });
       tempDirs.push(root);
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayFinalText(
           `${"alpha response wraps across the medium terminal width ".repeat(5)}${firstMarker}`,
         ),
@@ -4195,6 +4189,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
       gateways.push(gateway);
 
       session = await createResizeSession({
+        gateway,
         cmd: `/bin/sh -c ${shellQuote(launchCommand)}`,
         cwd: workspace,
         width: 80,
@@ -4204,7 +4199,6 @@ describe.skipIf(SKIP)("tui: resize", () => {
           HOME: home,
           AI_GATEWAY_API_KEY: "test-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_RECORD: tapePath,
           JUNKET_RECORD_INPUT: "1",
           JUNKET_TRACE_LOG: tracePath,
@@ -4350,7 +4344,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
       tempDirs.push(dir);
       const tracePath = join(dir, "trace.log");
       const stderrPath = join(dir, "stderr.log");
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayFinalText("large paste resize complete"),
       ], { models: [{
         id: FAKE_GATEWAY_MODEL,
@@ -4362,15 +4356,13 @@ describe.skipIf(SKIP)("tui: resize", () => {
       gateways.push(gateway);
 
       session = await createResizeSession({
+        gateway,
         width: 120,
         height: 40,
         stderrPath,
         env: {
-          AI_GATEWAY_API_KEY: "test-key",
           VERCEL_OIDC_TOKEN: undefined,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_TRACE_LOG: tracePath,
           JUNKET_TRACE_SCOPES: "input,worker,resize",
         },
@@ -4420,7 +4412,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
       tempDirs.push(dir);
       const tracePath = join(dir, "trace.log");
       const stderrPath = join(dir, "stderr.log");
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayFinalText("CPR-shaped paste resize complete"),
       ], { models: [{
         id: FAKE_GATEWAY_MODEL,
@@ -4432,15 +4424,13 @@ describe.skipIf(SKIP)("tui: resize", () => {
       gateways.push(gateway);
 
       session = await createResizeSession({
+        gateway,
         width: 120,
         height: 40,
         stderrPath,
         env: {
-          AI_GATEWAY_API_KEY: "test-key",
           VERCEL_OIDC_TOKEN: undefined,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_TRACE_LOG: tracePath,
           JUNKET_TRACE_SCOPES: "input,worker,resize",
         },
@@ -4510,19 +4500,19 @@ describe.skipIf(SKIP)("tui: resize", () => {
       tempDirs.push(dir);
       const tracePath = join(dir, "trace.log");
       const stderrPath = join(dir, "stderr.log");
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayFinalText("Late CPR-shaped paste resize complete"),
       ]);
       gateways.push(gateway);
 
       session = await createResizeSession({
+        gateway,
         width: 120,
         height: 40,
         stderrPath,
         env: {
           AI_GATEWAY_API_KEY: "test-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_TRACE_LOG: tracePath,
           JUNKET_TRACE_SCOPES: "input,worker,resize",
           TMUX: undefined,
@@ -4621,19 +4611,19 @@ describe.skipIf(SKIP)("tui: resize", () => {
       tempDirs.push(dir);
       const tracePath = join(dir, "trace.log");
       const stderrPath = join(dir, "stderr.log");
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayFinalText("probe timeout complete"),
       ]);
       gateways.push(gateway);
 
       session = await createResizeSession({
+        gateway,
         width: 120,
         height: 40,
         stderrPath,
         env: {
           AI_GATEWAY_API_KEY: "test-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_TRACE_LOG: tracePath,
           JUNKET_TRACE_SCOPES: "input,worker,resize",
           TMUX: undefined,
@@ -4726,7 +4716,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
       expect(await session.captureFullScrollback()).toContain(marker);
 
       await session.sendText("/help");
-      await session.waitForText("Commands 44", 5_000);
+      await session.waitForText("Commands 42", 5_000);
       await session.resizeWindow(84, 28, 500);
 
       const catalog = await session.capturePaneGrid();
@@ -4740,7 +4730,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
       );
       const scrollback = await session.captureFullScrollback();
       expect(scrollback).not.toContain(marker);
-      expect(scrollback).not.toContain("Commands 44");
+      expect(scrollback).not.toContain("Commands 42");
       const finalGrid = await session.capturePaneGrid();
       expect(findFooter(finalGrid), finalGrid.join("\n")).not.toBeNull();
 
@@ -4767,7 +4757,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
 
       const inlineMarker = "THEME_RESET_INLINE_CODE";
       const inlineTailMarker = "THEME_RESET_INLINE_TAIL";
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayFinalText(
           `THEME_RESET_FIRST_RESPONSE \`${inlineMarker} ${"x".repeat(10_000)}\` ${inlineTailMarker}\n`,
         ),
@@ -4775,14 +4765,12 @@ describe.skipIf(SKIP)("tui: resize", () => {
       ]);
       gateways.push(gateway);
       session = await createResizeSession({
+        gateway,
         cmd: shellQuote(JUNKET_BIN),
         cwd: workspace,
         env: {
           HOME: home,
-          AI_GATEWAY_API_KEY: "fake-theme-reset-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           JUNKET_RECORD: tapePath,
           JUNKET_TRACE_LOG: tracePath,
@@ -4914,7 +4902,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
   test(
     "a right-aligned table cell cut at a run of spaces stays flush right after a resize",
     async () => {
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayFinalText(
           "| Name | Value |\n" +
             "|:-----|------:|\n" +
@@ -4925,12 +4913,10 @@ describe.skipIf(SKIP)("tui: resize", () => {
       ]);
       gateways.push(gateway);
       session = await createResizeSession({
+        gateway,
         cmd: shellQuote(JUNKET_BIN),
         env: {
-          AI_GATEWAY_API_KEY: "fake-table-right-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
         },
         width: 80,
@@ -4966,7 +4952,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
       // At 40 columns a reply row holds 38: the span ends with "zetaxxx",
       // and its last space, inside it, does not fit. The span's end sits
       // between that space and the next.
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayFinalText(
           "`alpha beta gamma delta epsilon zetaxxx ` omega\n\n" +
             "[alpha beta gamma delta epsilon zetaxxx ](https://example.com) linknext\n\n" +
@@ -4975,12 +4961,10 @@ describe.skipIf(SKIP)("tui: resize", () => {
       ]);
       gateways.push(gateway);
       session = await createResizeSession({
+        gateway,
         cmd: shellQuote(JUNKET_BIN),
         env: {
-          AI_GATEWAY_API_KEY: "fake-span-space-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
         },
         width: 40,
@@ -5027,7 +5011,7 @@ describe.skipIf(SKIP)("tui: resize", () => {
       const dark = { code: "\x1b[38;2;136;192;208m", link: "\x1b[38;2;129;161;193m" };
       const light = { code: "\x1b[38;2;23;108;116m", link: "\x1b[38;2;0;100;176m" };
 
-      const gateway = startFakeGateway([
+      const gateway = startFxGateway([
         fakeGatewayFinalText(
           "Prose has `PROSE_CODE` and [PROSE_LINK](https://example.com/prose).\n\n" +
             "| Command | Docs |\n" +
@@ -5038,14 +5022,12 @@ describe.skipIf(SKIP)("tui: resize", () => {
       ]);
       gateways.push(gateway);
       session = await createResizeSession({
+        gateway,
         cmd: shellQuote(JUNKET_BIN),
         cwd: workspace,
         env: {
           HOME: home,
-          AI_GATEWAY_API_KEY: "fake-custom-theme-key",
           VERCEL_OIDC_TOKEN: undefined,
-          JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-          JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
           JUNKET_MODEL: FAKE_GATEWAY_MODEL,
           COLORTERM: "truecolor",
           JUNKET_RECORD: tapePath,
