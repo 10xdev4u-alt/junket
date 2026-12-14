@@ -10,6 +10,17 @@ export const startFxGateway = (...args: Parameters<typeof startFakeGateway>) =>
 export const startFxDynamicGateway = (...args: Parameters<typeof startDynamicFakeGateway>) =>
   startDynamicFakeGateway(args[0], { ...args[1], chatCompletions: true });
 
+export type FakeGatewayConnectionOptions = {
+  replace?: boolean;
+  authEnv?: string;
+  visionModel?: string;
+  titleModel?: string;
+  /// The models to derive metadata from, when the server answers its
+  /// catalog from a function: asking it here would consume a scripted
+  /// reply before the run.
+  catalog?: FakeGatewayModel[];
+};
+
 /**
  * A fake gateway speaks the gateway wire protocol, but the built-in gateway
  * route is host-only (D-20). When a test points a run at a fake gateway, give
@@ -20,17 +31,28 @@ export async function configureFakeGatewayConnection(
   profile: string,
   baseUrl: string,
   model: string | undefined,
-  options: {
-    replace?: boolean;
-    authEnv?: string;
-    visionModel?: string;
-    titleModel?: string;
-    /// The models to derive metadata from, when the server answers its
-    /// catalog from a function: asking it here would consume a scripted
-    /// reply before the run.
-    catalog?: FakeGatewayModel[];
-  } = {},
+  options: FakeGatewayConnectionOptions = {},
 ): Promise<void> {
+  if (options.catalog) return writeFakeGatewayConnection(profile, baseUrl, model, options);
+  let served: FakeGatewayModel[] = [];
+  try {
+    const response = await fetch(`${baseUrl}/__junket-test-models`);
+    if (response.ok) {
+      const body = await response.json();
+      if (Array.isArray(body)) served = body as FakeGatewayModel[];
+    }
+  } catch {}
+  return writeFakeGatewayConnection(profile, baseUrl, model, { ...options, catalog: served });
+}
+
+/// The same connection, written before this returns, for a caller that builds a
+/// pane's environment immediately before launch and already holds the catalog.
+export function writeFakeGatewayConnection(
+  profile: string,
+  baseUrl: string,
+  model: string | undefined,
+  options: FakeGatewayConnectionOptions = {},
+): void {
   mkdirSync(profile, { recursive: true, mode: 0o700 });
   const path = join(profile, "settings.json");
   let settings: Record<string, any> = {};
@@ -65,18 +87,7 @@ export async function configureFakeGatewayConnection(
     },
   });
   const metadata: Record<string, unknown> = {};
-  let served: any[] = options.catalog ? [...options.catalog] : [];
-  if (!options.catalog) {
-    try {
-      const response = await fetch(`${baseUrl}/__junket-test-models`);
-      if (response.ok) {
-        const body = await response.json();
-        if (Array.isArray(body)) served = body;
-      }
-    } catch {
-      served = [];
-    }
-  }
+  const served: any[] = options.catalog ?? [];
   for (const entry of served) {
     if (typeof entry?.id !== "string") continue;
     const levels = (entry.reasoning_options ?? [])

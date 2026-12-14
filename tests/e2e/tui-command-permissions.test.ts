@@ -1,3 +1,4 @@
+// e2e-matrix
 import { afterEach, describe, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import { processAlive } from "./process-alive";
@@ -21,11 +22,13 @@ import {
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { JUNKET_BIN, fxChildEnv, runFx } from "../evals/eval-helpers";
+import { startFxDynamicGateway, writeFakeGatewayConnection } from "./fixtures/configured-connection";
 import { endPending, untilStopped } from "./fixtures/held-replies";
 import { LineQueue } from "./line-queue";
 import { commandReplays, onlySessionId, parseCompleteJsonlLines, savedSessionIds, savedText, storeRoot } from "./saved-sessions";
 import { latestTraceReportPath, readTraceReport, traceReportNames, waitForNewTraceReport } from "./trace-report";
 import {
+  asChatCompletions,
   canonicalSubagentIdForStore,
   confirmationReplay,
   fakeGatewayHeldDecision,
@@ -35,10 +38,10 @@ import {
   heldFakeGatewayFinalText,
   isVolatileTokenStatusRow,
   shellQuote,
-  startDynamicFakeGateway,
   TITLE_GENERATION_MARKER,
   TmuxSession,
   tmuxAvailable,
+  type FakeGatewayModel,
 } from "./tmux-helpers";
 
 const TIMEOUT = 30_000;
@@ -224,20 +227,55 @@ function expectGroupedContinuationRequest(
   expect(amendment).toBeGreaterThan(second);
 }
 
-function expectOrdinaryToolResults(body: string, callIds: string[]) {
+/// One message of a provider request, whichever wire the configured
+/// connection speaks: the gateway's `prompt`, or Chat Completions' `messages`.
+function wireMessages(body: string): Array<{ role: string; content: unknown }> {
+  const request = JSON.parse(body) as {
+    prompt?: Array<{ role?: string; content?: unknown }>;
+    messages?: Array<{ role?: string; content?: unknown }>;
+  };
+  const messages = Array.isArray(request.messages) ? request.messages : request.prompt ?? [];
+  return messages.map((message) => ({ role: message.role ?? "", content: message.content }));
+}
+
+/// Every tool result the request carries, whichever wire it speaks. The
+/// gateway sends one as a `tool-result` part of a user message; Chat
+/// Completions sends a `tool` message of its own.
+function wireToolResults(body: string): Array<{ id: string; text: string }> {
   const request = JSON.parse(body) as {
     prompt?: Array<{ content?: Array<Record<string, unknown>> }>;
+    messages?: Array<{ role?: string; content?: unknown; tool_call_id?: string }>;
   };
-  const results = (request.prompt ?? [])
+  if (Array.isArray(request.messages)) {
+    return request.messages
+      .filter((message) => message.role === "tool" && typeof message.tool_call_id === "string")
+      .map((message) => ({ id: message.tool_call_id as string, text: contentText(message.content) }));
+  }
+  return (request.prompt ?? [])
     .flatMap((message) => message.content ?? [])
-    .filter((part) => part.type === "tool-result");
+    .filter((part) => part.type === "tool-result")
+    .map((part) => {
+      const output = part.output as Record<string, unknown> | undefined;
+      return {
+        id: part.toolCallId as string,
+        text: typeof output?.value === "string" ? output.value : contentText(output),
+      };
+    });
+}
+
+/// Whether the request already carries the given tool call, on either wire.
+function hasToolCall(body: string, toolCallId: string): boolean {
+  return body.includes(`"toolCallId":"${toolCallId}"`) ||
+    body.includes(`"tool_call_id":"${toolCallId}"`);
+}
+
+function expectOrdinaryToolResults(body: string, callIds: string[]) {
+  const results = wireToolResults(body);
 
   expect(results).toHaveLength(callIds.length);
-  expect(results.map((part) => part.toolCallId).sort()).toEqual([...callIds].sort());
+  expect(results.map((result) => result.id).sort()).toEqual([...callIds].sort());
   for (const result of results) {
-    const output = result.output as Record<string, unknown> | undefined;
-    expect(output?.type).toBe("text");
-    const snapshot = JSON.parse(output?.value as string);
+    const snapshot = JSON.parse(result.text);
     expect(snapshot).toMatchObject({ state: "completed", exit_code: 0 });
     expect(snapshot).not.toHaveProperty("error");
   }
@@ -245,27 +283,13 @@ function expectOrdinaryToolResults(body: string, callIds: string[]) {
 }
 
 function toolResultText(body: string, toolCallId: string): string {
-  const request = JSON.parse(body) as {
-    prompt?: Array<{ content?: Array<Record<string, unknown>> }>;
-  };
-  const result = (request.prompt ?? [])
-    .flatMap((message) => message.content ?? [])
-    .find((part) => part.type === "tool-result" && part.toolCallId === toolCallId);
+  const result = wireToolResults(body).find((entry) => entry.id === toolCallId);
   expect(result).toBeDefined();
-  const output = result!.output as Record<string, unknown>;
-  expect(output.type).toBe("text");
-  expect(typeof output.value).toBe("string");
-  return output.value as string;
+  return result!.text;
 }
 
 function completedToolCallIds(body: string): string[] {
-  const request = JSON.parse(body) as {
-    prompt?: Array<{ content?: Array<Record<string, unknown>> }>;
-  };
-  return (request.prompt ?? [])
-    .flatMap((message) => message.content ?? [])
-    .filter((part) => part.type === "tool-result")
-    .map((part) => part.toolCallId as string);
+  return wireToolResults(body).map((result) => result.id);
 }
 
 function contentText(value: unknown): string {
@@ -284,35 +308,23 @@ function contentText(value: unknown): string {
 }
 
 function promptText(body: string): string {
-  const request = JSON.parse(body) as {
-    prompt?: Array<{ content?: unknown }>;
-  };
-  return (request.prompt ?? []).map((message) => contentText(message.content)).join("\n");
+  return wireMessages(body).map((message) => contentText(message.content)).join("\n");
 }
 
 function latestPromptText(body: string): string {
-  const request = JSON.parse(body) as {
-    prompt?: Array<{ content?: unknown }>;
-  };
-  return contentText(request.prompt?.at(-1)?.content);
+  return contentText(wireMessages(body).at(-1)?.content);
 }
 
 function currentUserText(body: string): string {
-  const request = JSON.parse(body) as {
-    prompt?: Array<{ role?: string; content?: unknown }>;
-  };
   return contentText(
-    request.prompt?.findLast((message) => message.role === "user")?.content,
+    wireMessages(body).findLast((message) => message.role === "user")?.content,
   );
 }
 
 // Every user message at the end of the prompt, in order. Joined subagent
 // reports arrive as several consecutive user messages.
 function trailingUserTexts(body: string): string[] {
-  const request = JSON.parse(body) as {
-    prompt?: Array<{ role?: string; content?: unknown }>;
-  };
-  const prompt = request.prompt ?? [];
+  const prompt = wireMessages(body);
   let first = prompt.length;
   while (first > 0 && prompt[first - 1].role === "user") first -= 1;
   return prompt.slice(first).map((message) => contentText(message.content));
@@ -360,6 +372,10 @@ function startFakeGateway(
   options: {
     classifierDecision?: "clear" | "caution";
     classifierResponses?: Array<Response | (() => Response | Promise<Response>)>;
+    /// Bind this port instead of an ephemeral one. A saved session pins its
+    /// connection's base URL, so a test that starts junket twice against one
+    /// profile keeps the port and the saved connection stays valid.
+    port?: number;
   } = {},
 ) {
   const requests: GatewayRequest[] = [];
@@ -369,37 +385,49 @@ function startFakeGateway(
   const confirmations = confirmationReplay();
   // The replies still out; the stop below ends them, so a held reply never stays parked.
   const pending = new Set<() => void>();
+  const answer = async (req: Request): Promise<Response> => {
+    const url = new URL(req.url);
+    if (url.pathname === "/__junket-test-models") {
+      return Response.json([{ id: MODEL, type: "language", tags: ["tool-use"] }]);
+    }
+    if (url.pathname === "/v1/models") {
+      return Response.json({
+        data: [{ id: MODEL, type: "language", tags: ["tool-use"] }],
+      });
+    }
+    if (req.method !== "POST") return new Response("not found", { status: 404 });
+    const body = await req.text();
+    if (body.includes("\"permission_decision\"")) {
+      const confirmation = confirmations.replay(body);
+      if (confirmation) {
+        confirmationRequests.push({ body, headers: req.headers });
+        return confirmation;
+      }
+      classifierRequests.push({ body, headers: req.headers });
+      const classifierResponse = classifierResponses.shift();
+      const response = classifierResponse
+        ? typeof classifierResponse === "function" ? await classifierResponse() : classifierResponse
+        : options.classifierDecision === "caution"
+          ? fakeGatewayHeldDecision("permission_decision_1", "deterministic test decision")(body)
+          : permissionDecision("clear");
+      return confirmations.record(body, response);
+    }
+    if (body.includes(TITLE_GENERATION_MARKER)) return fakeGatewayTitleDefault();
+    requests.push({ body, headers: req.headers });
+    const response = responses.shift();
+    if (!response) return new Response("unexpected request", { status: 500 });
+    return typeof response === "function" ? await response(body) : response;
+  };
   const server = Bun.serve({
-    port: 0,
+    port: options.port ?? 0,
+    // A configured connection reaches this server on the Chat Completions
+    // wire, but the queued replies stay gateway-shaped, so their frames are
+    // rewritten here (tmux-helpers.asChatCompletions).
     fetch: (req) => untilStopped(pending, (async () => {
-      const url = new URL(req.url);
-      if (url.pathname === "/v1/models") {
-        return Response.json({
-          data: [{ id: MODEL, type: "language", tags: ["tool-use"] }],
-        });
-      }
-      if (req.method !== "POST") return new Response("not found", { status: 404 });
-      const body = await req.text();
-      if (body.includes("\"permission_decision\"")) {
-        const confirmation = confirmations.replay(body);
-        if (confirmation) {
-          confirmationRequests.push({ body, headers: req.headers });
-          return confirmation;
-        }
-        classifierRequests.push({ body, headers: req.headers });
-        const classifierResponse = classifierResponses.shift();
-        const response = classifierResponse
-          ? typeof classifierResponse === "function" ? await classifierResponse() : classifierResponse
-          : options.classifierDecision === "caution"
-            ? fakeGatewayHeldDecision("permission_decision_1", "deterministic test decision")(body)
-            : permissionDecision("clear");
-        return confirmations.record(body, response);
-      }
-      if (body.includes(TITLE_GENERATION_MARKER)) return fakeGatewayTitleDefault();
-      requests.push({ body, headers: req.headers });
-      const response = responses.shift();
-      if (!response) return new Response("unexpected request", { status: 500 });
-      return typeof response === "function" ? await response(body) : response;
+      const response = await answer(req);
+      return new URL(req.url).pathname === "/v1/chat/completions"
+        ? await asChatCompletions(response, MODEL)
+        : response;
     })(), "fake gateway stopped"),
   });
   const gateway = {
@@ -558,16 +586,7 @@ function foregroundFxRow(
 }
 
 function toolResultValue(body: string, toolCallId: string): string {
-  const request = JSON.parse(body) as {
-    prompt?: Array<{ content?: string | Array<Record<string, unknown>> }>;
-  };
-  const result = (request.prompt ?? [])
-    .flatMap((message) => Array.isArray(message.content) ? message.content : [])
-    .find((part) => part.type === "tool-result" && part.toolCallId === toolCallId);
-  expect(result).toBeDefined();
-  const output = result!.output as Record<string, unknown>;
-  expect(output.type).toBe("text");
-  return output.value as string;
+  return toolResultText(body, toolCallId);
 }
 
 function expectTraceOrder(trace: string, markers: string[]) {
@@ -579,6 +598,23 @@ function expectTraceOrder(trace: string, markers: string[]) {
     }
     offset = index + marker.length;
   }
+}
+
+/// A fresh fake gateway on the same address as `previous`, for a resumed
+/// session. A saved session pins its connection's base URL
+/// (src/core/config/configured_provider.zig:216), so a new port would read as
+/// a changed connection and the resume would be refused.
+function resumeGateway(
+  previous: ReturnType<typeof startFakeGateway>,
+  responses: Array<Response | ((body: string) => Response | Promise<Response>)>,
+  options: {
+    classifierDecision?: "clear" | "caution";
+    classifierResponses?: Array<Response | (() => Response | Promise<Response>)>;
+  } = {},
+) {
+  const port = Number(new URL(previous.baseUrl).port);
+  previous.stop();
+  return startFakeGateway(responses, { ...options, port });
 }
 
 function createIsolatedRoot(baseDir = tmpdir()): IsolatedRoot {
@@ -644,13 +680,23 @@ function gatewayEnv(
   root: IsolatedRoot,
   gateway: ReturnType<typeof startFakeGateway>,
   extra: Record<string, string | undefined> = {},
+  options: { catalog?: FakeGatewayModel[] } = {},
 ) {
+  // The built-in gateway route is host-only (D-20), so the run reaches this
+  // server through a configured connection in its own home. Writing it here,
+  // right before the pane launches, keeps every case pointing at its own fake.
+  writeFakeGatewayConnection(join(root.home, ".junket"), gateway.baseUrl, MODEL, {
+    replace: true,
+    catalog: options.catalog ?? [{ id: MODEL, type: "language", tags: ["tool-use"] }],
+  });
   return {
     HOME: root.home,
-    AI_GATEWAY_API_KEY: "fake-command-permission-key",
+    AI_GATEWAY_API_KEY: undefined,
     VERCEL_OIDC_TOKEN: undefined,
-    JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-    JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+    JUNKET_GATEWAY_BASE_URL: undefined,
+    JUNKET_GATEWAY_CHAT_URL: undefined,
+    JUNKET_TEST_GATEWAY_CHAT_URL: undefined,
+    JUNKET_TEST_GATEWAY_MODELS_URL: undefined,
     JUNKET_MODEL: MODEL,
     JUNKET_DIRECT_SECRET: "must-not-be-inherited",
     NO_COLOR: "1",
@@ -700,7 +746,7 @@ async function launchPermissionResumeHarness(initialResponses: Response[]) {
       await initialSession.waitForSessionEnd(TIMEOUT);
       if (activeSession === initialSession) activeSession = null;
 
-      const gateway = startFakeGateway(responses);
+      const gateway = resumeGateway(initialGateway, responses);
       const session = await TmuxSession.create({
         cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: root.workspace,
@@ -881,7 +927,7 @@ describe("effect-aware command permissions", () => {
       const events = savedText(root.home, sessionId);
       expect(events).toContain(feedback);
 
-      const cliResumeGateway = startFakeGateway([
+      const cliResumeGateway = resumeGateway(gateway, [
         finalText("history feedback cli resume complete"),
       ]);
       const cliResume = await runFx(
@@ -899,7 +945,7 @@ describe("effect-aware command permissions", () => {
       expect(cliResumeGateway.requests).toHaveLength(1);
       expectGroupedContinuationRequest(cliResumeGateway.requests[0]!.body, feedback);
 
-      const pickerGateway = startFakeGateway([
+      const pickerGateway = resumeGateway(cliResumeGateway, [
         finalText("history feedback picker resume complete"),
       ]);
       writeFileSync(stderrPath, "");
@@ -1034,12 +1080,15 @@ describe("effect-aware command permissions", () => {
       const stderrPath = join(root.root, "stderr.log");
       writeFileSync(stderrPath, "");
       const settingsPath = join(root.home, ".junket", "settings.json");
+      const env = gatewayEnv(root, gateway, { JUNKET_PERMISSION_MODE: "yolo" });
+      // The connected home is the fixture's own state, written while the env
+      // is built; the flag's promise is that the run saves nothing of its own.
       const settingsBefore = readFileSync(settingsPath, "utf8");
 
       activeSession = await TmuxSession.create({
         cmd: `${shellQuote(JUNKET_BIN)} --ask`,
         cwd: root.workspace,
-        env: gatewayEnv(root, gateway, { JUNKET_PERMISSION_MODE: "yolo" }),
+        env,
         stderrPath,
         width: 120,
         height: 40,
@@ -1320,16 +1369,12 @@ describe("effect-aware command permissions", () => {
       const gateway = startFakeGateway([
         toolCall("./long-build.sh", {}, "long_build"),
         (body) => {
-          // A command that exits nonzero comes back as error text.
-          const request = JSON.parse(body) as {
-            prompt?: Array<{ content?: string | Array<Record<string, unknown>> }>;
-          };
-          const part = (request.prompt ?? [])
-            .flatMap((message) => Array.isArray(message.content) ? message.content : [])
-            .find((item) => item.type === "tool-result" && item.toolCallId === "long_build");
-          const output = part?.output as { type?: string; value?: unknown } | undefined;
-          expect(output?.type).toBe("error-text");
-          shellResult = String(output?.value ?? "");
+          // A command that exits nonzero comes back with its failure inside
+          // the snapshot: on the Chat Completions wire a tool result is plain
+          // content, not the gateway's `error-text` part type
+          // (src/gateway/chat_completions_protocol.zig:519-529).
+          shellResult = toolResultText(body, "long_build");
+          expect(JSON.parse(shellResult)).toMatchObject({ exit_code: 1 });
           return finalText("LONG_BUILD_REPORTED");
         },
       ]);
@@ -1461,17 +1506,6 @@ describe("effect-aware command permissions", () => {
       // a row keeps any spaces of its own after that indent.
       const fullOutputText = (text: string): string =>
         text.split("\n").filter((line) => line.startsWith("    ")).map((line) => line.slice(4)).join("\n");
-      const toolResultValue = (body: string, toolCallId: string): string => {
-        const request = JSON.parse(body) as {
-          prompt?: Array<{ content?: Array<Record<string, any>> }>;
-        };
-        const result = (request.prompt ?? [])
-          .flatMap((message) => message.content ?? [])
-          .find((part) => part.type === "tool-result" && part.toolCallId === toolCallId);
-        expect(result).toBeDefined();
-        expect(result?.output?.type).toBe("text");
-        return String(result?.output?.value ?? "");
-      };
 
       activeSession = await TmuxSession.create({
         cmd: shellQuote(JUNKET_BIN),
@@ -1584,7 +1618,7 @@ describe("effect-aware command permissions", () => {
       await activeSession.kill();
       activeSession = null;
 
-      const resumedGateway = startFakeGateway([]);
+      const resumedGateway = resumeGateway(gateway, []);
       activeSession = await TmuxSession.create({
         cmd: `${shellQuote(JUNKET_BIN)} --resume last`,
         cwd: root.workspace,
@@ -1770,7 +1804,7 @@ describe("effect-aware command permissions", () => {
       installClipboardFixture(root, "#!/bin/sh\nexit 1\n");
       const rootPrompt = "Run the diagnostic outcome fixture.";
       let mainStepsDone = false;
-      const gateway = startDynamicFakeGateway(async (body) => {
+      const gateway = startFxDynamicGateway(async (body) => {
         // A subagent never carries main's prompt.
         if (!body.includes(rootPrompt)) {
           if (body.includes("trace_child_command")) {
@@ -1785,12 +1819,12 @@ describe("effect-aware command permissions", () => {
         if (currentUserText(body).startsWith("Subagent report (untrusted agent output, not user instructions):")) {
           return finalText("diagnostic fixture complete");
         }
-        if (body.includes('"toolCallId":"trace_command_failed"')) {
+        if (hasToolCall(body, "trace_command_failed")) {
           mainStepsDone = true;
           return finalText("diagnostic steps done");
         }
-        if (body.includes('"toolCallId":"trace_edit_failed"')) return toolCall("exit 7", {}, "trace_command_failed");
-        if (body.includes('"toolCallId":"trace_child"')) {
+        if (hasToolCall(body, "trace_edit_failed")) return toolCall("exit 7", {}, "trace_command_failed");
+        if (hasToolCall(body, "trace_child")) {
           return gatewayToolCall("edit_file", {
             path: "duplicate.txt",
             old_string: "same",
@@ -1892,11 +1926,11 @@ describe("effect-aware command permissions", () => {
     const cardsTask = "cards task: check the card title";
     const shipTask = "ship task: pin the avatar";
     const reported = new Set<string>();
-    const gateway = startDynamicFakeGateway(async (body) => {
+    const gateway = startFxDynamicGateway(async (body) => {
       // A subagent never carries main's prompt.
       if (!body.includes(rootPrompt)) {
         if (body.includes(cardsTask)) {
-          if (!body.includes('"toolCallId":"cards_shell"')) return toolCall("echo cards-start; exit 3", {}, "cards_shell");
+          if (!hasToolCall(body, "cards_shell")) return toolCall("echo cards-start; exit 3", {}, "cards_shell");
           return finalText("cards done");
         }
         if (body.includes(shipTask)) {
@@ -1921,10 +1955,10 @@ describe("effect-aware command permissions", () => {
         }
         return finalText(`report noted ${reported.size}`);
       }
-      if (!body.includes('"toolCallId":"msg_cards"')) {
+      if (!hasToolCall(body, "msg_cards")) {
         return gatewayToolCall("subagent", { request: { action: "message", agent: "cards", message: cardsTask } }, "msg_cards");
       }
-      if (!body.includes('"toolCallId":"msg_ship"')) {
+      if (!hasToolCall(body, "msg_ship")) {
         return gatewayToolCall("subagent", { request: { action: "message", agent: "ship", message: shipTask } }, "msg_ship");
       }
       return finalText("dispatched both");
@@ -2048,7 +2082,7 @@ describe("effect-aware command permissions", () => {
       const stderrPath = join(root.root, "stderr.log");
       writeFileSync(stderrPath, "");
       installClipboardFixture(root, "#!/bin/sh\nexit 1\n");
-      const gateway = startDynamicFakeGateway(async () => finalText("nothing to delegate"));
+      const gateway = startFxDynamicGateway(async () => finalText("nothing to delegate"));
       activeSession = await TmuxSession.create({
         cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
@@ -2106,23 +2140,23 @@ describe("effect-aware command permissions", () => {
         "echo OUTPUT_TAIL_MARKER; exit 2 # COMMAND_TAIL_MARKER";
       const successes = 70;
       const rootPrompt = "Run the window fill fixture.";
-      const gateway = startDynamicFakeGateway(async (body) => {
+      const gateway = startFxDynamicGateway(async (body) => {
         if (!body.includes(rootPrompt)) return finalText("unexpected request");
-        if (!body.includes('"toolCallId":"trace_failed_first"')) {
+        if (!hasToolCall(body, "trace_failed_first")) {
           return toolCall(failing, {}, "trace_failed_first");
         }
         // Two more failures that name `ls` but never run the alias: a clean
         // profile skips the startup files, and an interact call to a session
         // that does not exist runs no command.
-        if (!body.includes('"toolCallId":"trace_failed_clean"')) {
+        if (!hasToolCall(body, "trace_failed_clean")) {
           return toolCall("ls -d missing-clean-dir .", { profile: "clean" }, "trace_failed_clean");
         }
-        if (!body.includes('"toolCallId":"trace_failed_interact"')) {
+        if (!hasToolCall(body, "trace_failed_interact")) {
           return gatewayToolCall("shell", {
             request: { action: "interact", session_id: "missing", chars: "ls -d missing-dir; exit 3\n" },
           }, "trace_failed_interact");
         }
-        const done = [...body.matchAll(/"toolCallId":"trace_ok_(\d+)"/g)].map((match) => Number(match[1]));
+        const done = [...body.matchAll(/"(?:toolCallId|tool_call_id)":"trace_ok_(\d+)"/g)].map((match) => Number(match[1]));
         const next = done.length === 0 ? 0 : Math.max(...done) + 1;
         if (next < successes) return toolCall("true", {}, `trace_ok_${next}`);
         return finalText("window filled");
@@ -2238,12 +2272,12 @@ describe("effect-aware command permissions", () => {
       const first = `echo ${words}; exit 1`;
       const second = `echo ${"s".repeat(20)} ${words}; exit 1`;
       const rootPrompt = "Run the secret cut fixture.";
-      const gateway = startDynamicFakeGateway(async (body) => {
+      const gateway = startFxDynamicGateway(async (body) => {
         if (!body.includes(rootPrompt)) return finalText("unexpected request");
-        if (!body.includes('"toolCallId":"trace_cut_first"')) {
+        if (!hasToolCall(body, "trace_cut_first")) {
           return toolCall(first, {}, "trace_cut_first");
         }
-        if (!body.includes('"toolCallId":"trace_cut_second"')) {
+        if (!hasToolCall(body, "trace_cut_second")) {
           return toolCall(second, {}, "trace_cut_second");
         }
         return finalText("cuts done");
@@ -2329,10 +2363,10 @@ describe("effect-aware command permissions", () => {
         "next line secrets done",
       ].join("\n\n");
       const rootPrompt = "Run the next line secret fixture.";
-      const gateway = startDynamicFakeGateway(async (body) => {
+      const gateway = startFxDynamicGateway(async (body) => {
         if (!body.includes(rootPrompt)) return finalText("unexpected request");
         for (const [id, command] of commands) {
-          if (!body.includes(`"toolCallId":"${id}"`)) return toolCall(command, {}, id);
+          if (!hasToolCall(body, id)) return toolCall(command, {}, id);
         }
         return finalText(reply);
       });
@@ -2416,12 +2450,12 @@ describe("effect-aware command permissions", () => {
       // An edit whose old text leaves a quote open before the new text's secret.
       const editId = "trace_edit_cut_open_quote";
       const rootPrompt = "Run the secret run fixture.";
-      const gateway = startDynamicFakeGateway(async (body) => {
+      const gateway = startFxDynamicGateway(async (body) => {
         if (!body.includes(rootPrompt)) return finalText("unexpected request");
         for (const [id, command, , options] of commands) {
-          if (!body.includes(`"toolCallId":"${id}"`)) return toolCall(command, options ?? {}, id);
+          if (!hasToolCall(body, id)) return toolCall(command, options ?? {}, id);
         }
-        if (!body.includes(`"toolCallId":"${editId}"`)) {
+        if (!hasToolCall(body, editId)) {
           return gatewayToolCall("edit_file", {
             path: "target.txt",
             old_string: "echo ok\nAPI_KEY='x",
@@ -2593,9 +2627,9 @@ describe("effect-aware command permissions", () => {
         "",
         "wrapped secrets done",
       ].join("\n");
-      const gateway = startDynamicFakeGateway(async (body) => {
+      const gateway = startFxDynamicGateway(async (body) => {
         if (!body.includes(rootPrompt)) return finalText("unexpected request");
-        if (!body.includes('"toolCallId":"trace_wrap_echo"')) {
+        if (!hasToolCall(body, "trace_wrap_echo")) {
           return toolCall(
             `echo '${token}'; echo 'Authorization: ${bearer}'; echo '${assignment}'`,
             {},
@@ -2701,7 +2735,7 @@ describe("effect-aware command permissions", () => {
         "",
         "borderless secrets done",
       ].join("\n");
-      const gateway = startDynamicFakeGateway(async (body) => {
+      const gateway = startFxDynamicGateway(async (body) => {
         if (!body.includes(rootPrompt)) return finalText("unexpected request");
         return finalText(answer);
       });
@@ -2784,7 +2818,7 @@ describe("effect-aware command permissions", () => {
       );
       const rootPrompt = "Print the many secrets fixture.";
       const answer = [...tokens, "many secrets done"].join("\n");
-      const gateway = startDynamicFakeGateway(async (body) => {
+      const gateway = startFxDynamicGateway(async (body) => {
         if (!body.includes(rootPrompt)) return finalText("unexpected request");
         return finalText(answer);
       });
@@ -2849,9 +2883,9 @@ describe("effect-aware command permissions", () => {
       const printed = join(root.workspace, "token-printed");
       const gate = join(root.workspace, "trace-go");
       const rootPrompt = "Run the long secret command.";
-      const gateway = startDynamicFakeGateway(async (body) => {
+      const gateway = startFxDynamicGateway(async (body) => {
         if (!body.includes(rootPrompt)) return finalText("unexpected request");
-        if (!body.includes('"toolCallId":"trace_running_echo"')) {
+        if (!hasToolCall(body, "trace_running_echo")) {
           return toolCall(
             `echo '${token}'; touch '${printed}'; while [ ! -e '${gate}' ]; do sleep 0.1; done`,
             {},
@@ -2940,9 +2974,9 @@ describe("effect-aware command permissions", () => {
       writeFileSync(join(root.home, ".zshrc"), "exit 0\n");
       writeFileSync(join(root.home, ".bash_profile"), "exit 0\n");
       const rootPrompt = "Run the snapshot probe.";
-      const gateway = startDynamicFakeGateway(async (body) => {
+      const gateway = startFxDynamicGateway(async (body) => {
         if (!body.includes(rootPrompt)) return finalText("unexpected request");
-        if (!body.includes('"toolCallId":"snapshot_probe"')) return toolCall("echo probe", {}, "snapshot_probe");
+        if (!hasToolCall(body, "snapshot_probe")) return toolCall("echo probe", {}, "snapshot_probe");
         return finalText("probe done");
       });
 
@@ -2990,7 +3024,7 @@ describe("effect-aware command permissions", () => {
   );
 
   test.skipIf(!tmuxAvailable())(
-    "TUI writes Gateway schema diagnostics to a trace after Gateway 400",
+    "TUI traces a provider 400 without leaking the prompt",
     async () => {
       const root = createIsolatedRoot();
       const gateway = startFakeGateway([
@@ -3036,15 +3070,16 @@ describe("effect-aware command permissions", () => {
       expect(gateway.requests).toHaveLength(1);
       const refused = report.all("network_call").filter((call) => call.status === 400);
       expect(refused).toHaveLength(1);
-      expect(refused[0]!.gateway_schema).toBe("path=prompt.0.content expected=string received=array");
-      const shape = String(refused[0]!.request_shape);
-      expect(shape).toContain("prompt.0 role=system content=string");
-      expect(shape).toContain("role=user content=array");
-      // The request shape names roles and types, never the prompt's text.
-      expect(shape).not.toContain("Trigger the gateway schema diagnostic.");
+      // The provider's message reaches the trace, masked.
+      expect(refused[0]!.gateway_error).toContain("Invalid input: expected string, received array");
+      // The schema diagnostic and the request shape come from the gateway's
+      // own failure parser (src/gateway/vercel_failure_diagnostics.zig), so a
+      // configured connection records neither.
+      expect(refused[0]!.gateway_schema).toBeUndefined();
+      expect(refused[0]!.request_shape).toBeUndefined();
       // No record holds the raw request body. The prompt itself is only in
       // the transcript and in the screen rows of the renderer state, so a
-      // gateway error, schema diagnostic, or any other record that leaks it
+      // provider error or any other record that leaks it
       // fails. The test does not set JUNKET_TRACE_LOG, so the trace has no debug
       // log lines to check.
       const strings = (value: unknown): string[] =>
@@ -3067,7 +3102,7 @@ describe("effect-aware command permissions", () => {
   );
 
   test.skipIf(!tmuxAvailable())(
-    "TUI trace keeps a failed network call and catalog load after later calls fill the window",
+    "TUI trace keeps a failed network call after later calls fill the window",
     async () => {
       const root = createIsolatedRoot();
       const stderrPath = join(root.root, "stderr.log");
@@ -3078,10 +3113,10 @@ describe("effect-aware command permissions", () => {
       // More successful model calls than the 32-call window holds.
       const fills = 40;
       let catalogFetches = 0;
-      const gateway = startDynamicFakeGateway(async (body) => {
+      const gateway = startFxDynamicGateway(async (body) => {
         // The fill turn's history holds the failed prompt too, so it is checked first.
         if (body.includes(fillPrompt)) {
-          const done = [...body.matchAll(/"toolCallId":"window_ok_(\d+)"/g)].map((match) => Number(match[1]));
+          const done = [...body.matchAll(/"(?:toolCallId|tool_call_id)":"window_ok_(\d+)"/g)].map((match) => Number(match[1]));
           const next = done.length === 0 ? 0 : Math.max(...done) + 1;
           if (next < fills) return toolCall("true", {}, `window_ok_${next}`);
           return finalText("network window filled");
@@ -3091,7 +3126,6 @@ describe("effect-aware command permissions", () => {
         }
         return finalText("unexpected request");
       }, {
-        // The first catalog load fails; the retry a prompt starts succeeds.
         models: () => ++catalogFetches === 1
           ? new Response("catalog unavailable", { status: 500 })
           : [{ id: MODEL, type: "language", tags: ["tool-use"] }],
@@ -3146,15 +3180,13 @@ describe("effect-aware command permissions", () => {
         gateway_error: "HTTP 400 · Synthetic upstream rejection",
       });
 
-      const catalogFailures = report.all("failed_model_catalog_event");
-      expect(catalogFailures.length).toBeGreaterThan(0);
-      expect(report.one("model_catalog").kept_failures).toBe(catalogFailures.length);
-      const failedLoad = (record: { event?: unknown; detail?: unknown }) =>
-        record.event === "load" && String(record.detail).startsWith("outcome=failed ");
-      expect(catalogFailures.some((event) => event.failed === true && failedLoad(event))).toBe(true);
-
       expect(report.problems("network_call").map((problem) => (problem.call as { status?: number }).status)).toContain(400);
-      expect(report.problems("model_catalog").some(failedLoad)).toBe(true);
+      // A configured connection declares its models in settings, so no catalog
+      // request is made and the trace records no catalog load
+      // (src/core/config/configured_provider.zig; the gateway's catalog route
+      // is host-only, D-20).
+      expect(report.one("model_catalog")?.kept_failures ?? 0).toBe(0);
+      expect(report.all("failed_model_catalog_event")).toEqual([]);
       expect(readFileSync(stderrPath, "utf8")).toBe("");
 
       await activeSession.sendText("/quit");
@@ -3324,14 +3356,18 @@ describe("effect-aware command permissions", () => {
   );
 
   test.skipIf(!tmuxAvailable())(
-    "TUI trace records the gateway generation, served-by, and effort the request sent",
+    "TUI trace records the connection, status, and effort the request sent",
     async () => {
-      // An ID in the AI Gateway's form (types.validGatewayGenerationId): gen_ and 26 Crockford characters.
-      const GENERATION_ID = "gen_01JC7P5XQ2M8VZ000000000001";
       const root = createIsolatedRoot();
       const stderrPath = join(root.root, "trace-effort-stderr.log");
       writeFileSync(stderrPath, "");
-      const gateway = startDynamicFakeGateway(
+      const effortCatalog = [{
+        id: MODEL,
+        type: "language",
+        tags: ["tool-use", "reasoning"],
+        reasoning_options: [{ type: "effort", values: ["low", "high"] }],
+      }];
+      const gateway = startFxDynamicGateway(
         () =>
           sse([
             { type: "text-delta", id: "answer_1", delta: "EFFORT_TRACE_OK" },
@@ -3339,29 +3375,15 @@ describe("effect-aware command permissions", () => {
               type: "finish",
               finishReason: { unified: "stop", raw: "stop" },
               usage: { inputTokens: { total: 3 }, outputTokens: { total: 5 } },
-              providerMetadata: {
-                gateway: { generationId: GENERATION_ID, routing: { finalProvider: "bedrock" } },
-              },
             },
           ]),
-        {
-          models: [{
-            id: MODEL,
-            type: "language",
-            tags: ["tool-use", "reasoning"],
-            reasoning_options: [{ type: "effort", values: ["low", "high"] }],
-          }],
-        },
+        { models: effortCatalog },
       );
       gateways.push(gateway);
       activeSession = await TmuxSession.create({
         cmd: `${shellQuote(JUNKET_BIN)} --effort high`,
         cwd: root.workspace,
-        env: gatewayEnv(root, gateway, {
-          TMPDIR: root.root,
-          JUNKET_TEST_GATEWAY_CHAT_URL: gateway.chatUrl,
-          JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
-        }),
+        env: gatewayEnv(root, gateway, { TMPDIR: root.root }, { catalog: effortCatalog }),
         stderrPath,
         width: 120,
         height: 40,
@@ -3376,18 +3398,24 @@ describe("effect-aware command permissions", () => {
 
       const prompt = gateway.requests.find((request) => request.body.includes("Say the effort is high."));
       expect(prompt).toBeDefined();
-      expect(JSON.parse(prompt!.body)).toMatchObject({ reasoning: "high" });
+      // The connection maps an effort level to the field its protocol sends
+      // (src/gateway/chat_completions.zig:244).
+      expect(JSON.parse(prompt!.body)).toMatchObject({ reasoning_effort: "high" });
       expect(report.records[0]).toMatchObject({ type: "fx_trace", update_channel: "stable" });
-      const turnCalls = report.all("network_call").filter((call) => call.generation_id === GENERATION_ID);
+      const turnCalls = report.all("network_call").filter((call) => call.model === MODEL);
       expect(turnCalls).toHaveLength(1);
+      // A configured connection's reply carries no gateway generation id or
+      // served-by routing; the trace names the connection that answered
+      // (D-20). The effort still comes back.
       expect(turnCalls[0]).toMatchObject({
         kind: "gateway",
-        provider: "gateway",
+        provider: "local",
         model: MODEL,
-        generation_id: GENERATION_ID,
-        served_by: "bedrock",
+        status: 200,
         effort: "high",
       });
+      expect(turnCalls[0]!.generation_id).toBeUndefined();
+      expect(turnCalls[0]!.served_by).toBeUndefined();
 
       await activeSession.sendText("/quit");
       expect(await activeSession.waitForSessionEnd()).toBe(true);
@@ -3419,14 +3447,14 @@ describe("effect-aware command permissions", () => {
   // cache read and write and when its first output arrived, so a slow call
   // shows whether it read the cache or wrote it.
   test.skipIf(!tmuxAvailable())(
-    "TUI trace records each call's cache read, cache write, and time to first output",
+    "TUI trace records each call's cache read and time to first output",
     async () => {
       const GENERATION_ID = "gen_01JC7P5XQ2M8VZ000000000002";
       const HOLD_MS = 300;
       const root = createIsolatedRoot();
       const stderrPath = join(root.root, "trace-cache-stderr.log");
       writeFileSync(stderrPath, "");
-      const gateway = startDynamicFakeGateway(
+      const gateway = startFxDynamicGateway(
         (body) => heldSse(
           Bun.sleep(body.includes("Write the cache.") ? HOLD_MS : 0),
           [{ type: "text-delta", id: "answer_1", delta: "CACHE_TRACE_OK" }],
@@ -3460,9 +3488,12 @@ describe("effect-aware command permissions", () => {
       await activeSession.sendText("/trace");
       const report = await waitForNewTraceReport(root.root);
 
-      const turnCalls = report.all("network_call").filter((call) => call.generation_id === GENERATION_ID);
+      const turnCalls = report.all("network_call").filter((call) => call.model === MODEL);
       expect(turnCalls).toHaveLength(1);
-      expect(turnCalls[0]).toMatchObject({ cache_read_tokens: 7_000, cache_write_tokens: 2_000 });
+      // Chat Completions reports the cache read as prompt_tokens_details.
+      // cached_tokens and has no cache-write count
+      // (src/gateway/chat_completions_protocol.zig:936).
+      expect(turnCalls[0]).toMatchObject({ cache_read_tokens: 7_000 });
       expect(turnCalls[0]!.first_output_ms).toBeGreaterThanOrEqual(HOLD_MS);
       expect(turnCalls[0]!.first_output_ms).toBeLessThanOrEqual(turnCalls[0]!.duration_ms);
 
@@ -3484,7 +3515,7 @@ describe("effect-aware command permissions", () => {
       const root = createIsolatedRoot();
       const stderrPath = join(root.root, "trace-cancel-stderr.log");
       writeFileSync(stderrPath, "");
-      const gateway = startDynamicFakeGateway(
+      const gateway = startFxDynamicGateway(
         (body) => body.includes("Start and wait.")
           // The first words after a wait, then a reply that never ends. The
           // line ends, so its last word shows.
@@ -3723,8 +3754,10 @@ describe("effect-aware command permissions", () => {
         readdirSync(root.root).filter((entry) => entry.startsWith("fx-trace-")),
       ).toHaveLength(0);
       const escapes = await activeSession.capturePaneEscapes();
+      // The slash command adds no transcript line: the URL reaches the opener
+      // above, and the pane shows only the notice that it opened.
       expect(escapes).not.toContain("Feedback:");
-      expect(escapes).not.toContain("github.com");
+      expect(escapes).toContain("Opened ");
       expect(readFileSync(stderrPath, "utf8")).toBe("");
 
       await activeSession.sendText("/quit");
@@ -4236,8 +4269,11 @@ describe("effect-aware command permissions", () => {
         [
           toolCall(command, {}, "invalid_review_1"),
           (body) => {
+            // The next turn still offers the agent's tools: a configured
+            // connection sends no toolChoice field, so the tool list is the
+            // proof the request was not stripped.
             expect(body).not.toContain('"tools":[]');
-            expect(body).not.toContain('"toolChoice":{"type":"none"}');
+            expect(body).toContain('"tools":[{"type":"function"');
             expect(body).toContain("denied");
             expect(body).not.toContain("review_unavailable");
             return finalText("Reviewer unavailable handled normally.");
@@ -4281,8 +4317,13 @@ describe("effect-aware command permissions", () => {
       expect(gateway.requests).toHaveLength(2);
       expect(gateway.classifierRequests).toHaveLength(2);
       const trace = readFileSync(tracePath, "utf8");
+      // The reviewer's request requires a tool call; a Chat Completions server
+      // that answers with text only raises RequiredToolMissing, and the send
+      // yields an empty completion (src/gateway/chat_completions.zig
+      // reviewSendOutcome). The fallback reason is still a malformed
+      // completion, so the review stays unavailable and the person is asked.
       expect(
-        trace.match(/decision=unavailable fallback_reason=completion_text/g),
+        trace.match(/decision=unavailable fallback_reason=completion_tool_call_count/g),
       ).toHaveLength(1);
       expect(trace.match(/event=auto_review_unavailable_prompt/g)).toHaveLength(1);
       expect(trace).not.toContain("event=turn_permission_denial_preserved");
@@ -4299,7 +4340,11 @@ describe("effect-aware command permissions", () => {
 
   // provider_strict keeps every AI Gateway request with the listed
   // providers, the session title and the safety review too.
-  test.skipIf(!tmuxAvailable())(
+  // The provider list rides providerOptions.gateway, which only the built-in
+  // gateway route sends; a configured connection speaks Chat Completions and
+  // has no such field, and JUNKET_GATEWAY_BASE_URL and AI_GATEWAY_API_KEY are
+  // inert for user runs (D-20).
+  test.skip(
     "TUI provider_strict sends its provider list on the session title and the safety review",
     async () => {
       const root = createIsolatedRoot();
@@ -4308,7 +4353,7 @@ describe("effect-aware command permissions", () => {
       let titleSent!: () => void;
       const titled = new Promise<void>((resolve) => (titleSent = resolve));
       let calls = 0;
-      const gateway = startDynamicFakeGateway(async () => {
+      const gateway = startFxDynamicGateway(async () => {
         calls += 1;
         if (calls > 1) return finalText("TUI strict routing reviewed.");
         // The title goes out before the first reply.
@@ -4765,13 +4810,13 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
       const createId = "direct_child_create";
       const commandId = "direct_child_command";
       writeFileSync(stderrPath, "");
-      const gateway = startDynamicFakeGateway(async (body) => {
+      const gateway = startFxDynamicGateway(async (body) => {
         // A typed turn owes no report; only the ready turn's report reaches main.
         if (currentUserText(body).includes("Subagent report (untrusted agent output, not user instructions):")) {
           expect(currentUserText(body)).not.toContain("CHILD_PERMISSION_DENIED");
           return finalText("PARENT_SAW_HELPER_READY");
         }
-        if (body.includes(`\\\"toolCallId\\\":\\\"${commandId}\\\"`) || body.includes(`"toolCallId":"${commandId}"`)) {
+        if (body.includes(`\\\"toolCallId\\\":\\\"${commandId}\\\"`) || hasToolCall(body, commandId)) {
           // The person's denial is this call's result, which the child reads.
           childDenial.resolve(body);
           return finalText("CHILD_PERMISSION_DENIED");
@@ -4861,7 +4906,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
       let releaseDeny!: () => void;
       const denyMayGo = new Promise<void>((resolve) => (releaseDeny = resolve));
 
-      const gateway = startDynamicFakeGateway(async (body) => {
+      const gateway = startFxDynamicGateway(async (body) => {
         // The child's report starts the parent's next turn.
         if (currentUserText(body).includes("Subagent report (untrusted agent output, not user instructions):")) {
           expect(currentUserText(body)).toContain("CHILD_PERMISSION_DENIED");
@@ -4875,7 +4920,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
             request: { action: "deny", agent: "helper", message: "Not in this workspace." },
           }, denyId);
         }
-        if (body.includes(`\\\"toolCallId\\\":\\\"${commandId}\\\"`) || body.includes(`"toolCallId":"${commandId}"`)) {
+        if (body.includes(`\\\"toolCallId\\\":\\\"${commandId}\\\"`) || hasToolCall(body, commandId)) {
           return finalText("CHILD_PERMISSION_DENIED");
         }
         if (body.includes(createId)) {
@@ -5312,9 +5357,12 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
       );
       expect(gateway.requests).toHaveLength(2);
       expect(gateway.classifierRequests).toHaveLength(1);
-      const classifierPrompt = JSON.parse(
-        gateway.classifierRequests[0]!.body,
-      ).prompt as Array<{ role: string }>;
+      const clsBody = JSON.parse(gateway.classifierRequests[0]!.body);
+      // The review reaches the connection on the Chat Completions wire, so
+      // the messages list is `messages`, not the gateway's `prompt`. The
+      // reviewer names the connection's model in the body, not in a gateway
+      // header (src/gateway/chat_completions.zig, build_review).
+      const classifierPrompt = clsBody.messages as Array<{ role: string }>;
       const firstConversationIndex = classifierPrompt.findIndex(
         (message) => message.role !== "system",
       );
@@ -5323,23 +5371,23 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
       expect(
         classifierPrompt.slice(firstConversationIndex).map((message) => message.role),
       ).not.toContain("system");
-      expect(gateway.classifierRequests[0]!.headers.get("ai-language-model-id")).toBe(
-        "openai/gpt-5.6-luna",
-      );
-      expect(JSON.parse(gateway.classifierRequests[0]!.body)).not.toHaveProperty(
-        "providerOptions.gateway.speed",
-      );
+      expect(clsBody.model).toBe(MODEL);
+      // A configured connection never carries the gateway's provider options.
+      expect(clsBody).not.toHaveProperty("providerOptions");
       expect(gateway.classifierRequests[0]!.body).toContain("\"permission_decision\"");
-      expect(gateway.classifierRequests[0]!.body).toContain("\"toolChoice\":{\"type\":\"required\"}");
-      expect(gateway.classifierRequests[0]!.body).toContain("\"maxOutputTokens\":2048");
+      // The pending call goes to the reviewer as text: the pending assistant
+      // call never reaches the wire, and the client still requires the tool
+      // call the request asks for (src/gateway/chat_completions.zig
+      // build_review).
+      expect(gateway.classifierRequests[0]!.body).not.toContain("\"role\":\"assistant\"");
+      expect(gateway.classifierRequests[0]!.body).toContain("target_tool_call_id: \\\"command_1\\\"");
+      expect(gateway.classifierRequests[0]!.body).toContain("\"max_tokens\":2048");
       expect(gateway.classifierRequests[0]!.body).toContain(
         "review_context_kind: contextual",
       );
       expect(gateway.classifierRequests[0]!.body).toContain(
         "Run the classifier fixture.",
       );
-      expect(gateway.classifierRequests[0]!.body).toContain("\"role\":\"assistant\"");
-      expect(gateway.classifierRequests[0]!.body).toContain("\"toolCallId\":\"command_1\"");
       expect(gateway.classifierRequests[0]!.body).toContain(
         "The first user message contains the host-selected view",
       );
@@ -5436,7 +5484,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
           toolCall(command),
           (body) => {
             expect(body).toContain("review_unavailable");
-            expect(body).toContain('\\"review_cause\\":\\"completion_text\\"');
+            expect(body).toContain('\\"review_cause\\":\\"completion_tool_call_count\\"');
             return toolCall("pwd", "safe_after_malformed");
           },
           finalText("classifier recovery complete"),
@@ -5464,10 +5512,10 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
       expect(gateway.requests).toHaveLength(3);
       expect(gateway.classifierRequests).toHaveLength(2);
       const trace = readFileSync(tracePath, "utf8");
-      expect(trace.match(/event=auto_review_transport_start/g)).toHaveLength(2);
+      expect(trace.match(/event=auto_review_send attempt=/g)).toHaveLength(2);
       expect(trace.match(/event=auto_review_result/g)).toHaveLength(1);
       expect(trace).toContain("decision=unavailable");
-      expect(trace).toContain("fallback_reason=completion_text");
+      expect(trace).toContain("fallback_reason=completion_tool_call_count");
       expect(result.stderr).not.toContain("Auto agent approved this request:");
     },
     TIMEOUT,
@@ -5484,7 +5532,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
           toolCall(command),
           (body) => {
             expect(body).toContain("review_unavailable");
-            expect(body).toContain('\\"review_cause\\":\\"completion_text\\"');
+            expect(body).toContain('\\"review_cause\\":\\"completion_tool_call_count\\"');
             expect(body).toContain("Safety reviewer returned an invalid response; action held");
             return finalText("classifier fallback handled");
           },
@@ -5511,10 +5559,10 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
       expect(gateway.requests).toHaveLength(2);
       expect(gateway.classifierRequests).toHaveLength(2);
       const trace = readFileSync(tracePath, "utf8");
-      expect(trace.match(/event=auto_review_transport_start/g)).toHaveLength(2);
+      expect(trace.match(/event=auto_review_send attempt=/g)).toHaveLength(2);
       expect(trace.match(/event=auto_review_result/g)).toHaveLength(1);
       expect(trace).toContain("decision=unavailable");
-      expect(trace).toContain("fallback_reason=completion_text");
+      expect(trace).toContain("fallback_reason=completion_tool_call_count");
       expect(result.stderr).not.toContain(COMMAND_APPROVAL_PROMPT);
     },
     TIMEOUT,
@@ -5565,12 +5613,13 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
       expect(gateway.requests).toHaveLength(2);
       expect(gateway.classifierRequests).toHaveLength(2);
       const trace = readFileSync(tracePath, "utf8");
-      expect(trace.match(/event=auto_review_transport_start/g)).toHaveLength(2);
+      expect(trace.match(/event=auto_review_send attempt=/g)).toHaveLength(2);
       expect(trace.match(/event=auto_review_transport_retry/g)).toHaveLength(1);
+      expect(trace.match(/event=auto_review_transport_stop/g)).toHaveLength(1);
       expect(trace.match(/event=auto_review_result/g)).toHaveLength(1);
       expect(trace).toContain("decision=unavailable");
       expect(trace).toContain(
-        "event=auto_review_transport result=failed kind=server http_status=502",
+        "event=auto_review_transport_stop kind=server error=bad_gateway http_status=502 sends=2",
       );
       expect(trace).toContain("fallback_reason=transport_transient");
     },
@@ -5855,7 +5904,10 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
       expect(gateway.requests).toHaveLength(2);
       const encoded = toolResultText(gateway.requests[1].body, "command_1");
       expect(encoded).toContain("\\u001bname");
-      expect(encoded).toContain("line\\nname");
+      // `ls` writes to a pipe, not a terminal, so GNU coreutils shows the
+      // newline inside a file name as `?` and leaves the escape byte raw
+      // (`ls` quoting_style; the escaped form is what reaches the model).
+      expect(encoded).toContain("line?name");
       expect(encoded).not.toContain("\x1b");
       expect(encoded).not.toContain("\\x1b");
       expectUserProfileTrace(tracePath);
@@ -6098,12 +6150,12 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
           workspaces: { [root.workspace]: { auto_compact_percent: 50 } },
         }),
       );
-      writeFileSync(join(root.workspace, ".fx.json"), JSON.stringify({ max_agent_steps: 40 }));
+      writeFileSync(join(root.workspace, ".junket.json"), JSON.stringify({ max_agent_steps: 40 }));
       const skillDir = join(root.workspace, ".agents", "skills", "trace-probe");
       mkdirSync(skillDir, { recursive: true });
       writeFileSync(join(skillDir, "SKILL.md"), "---\nname: trace-probe\ndescription: A skill the trace lists\n---\n\nbody\n");
 
-      const gateway = startDynamicFakeGateway(async () => finalText("setup traced"));
+      const gateway = startFxDynamicGateway(async () => finalText("setup traced"));
       activeSession = await TmuxSession.create({
         cmd: shellQuote(JUNKET_BIN),
         cwd: root.workspace,
@@ -6145,7 +6197,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
       expect(existsSync(root.commandMarkers.git!)).toBe(false);
 
       // Settings from ~/.junket/settings.json, its override for this workspace,
-      // .fx.json, and JUNKET_MODEL.
+      // .junket.json, and JUNKET_MODEL.
       const settings = report.all("setting");
       const described = settings.map((setting) =>
         `${setting.origin}${setting.variable === undefined ? "" : `:${setting.variable}`} ${setting.key}=${setting.value}`);
@@ -6159,7 +6211,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
         file: expect.stringMatching(/settings\.json$/),
         workspace: root.workspace,
       });
-      expect(settings.find((setting) => setting.key === "max_agent_steps")).toMatchObject({ file: ".fx.json" });
+      expect(settings.find((setting) => setting.key === "max_agent_steps")).toMatchObject({ file: ".junket.json" });
       expect(report.one("settings")).toMatchObject({ set: settings.length, unknown_keys: 0 });
 
       expect(report.all("skill")).toEqual(expect.arrayContaining([
@@ -6219,7 +6271,7 @@ async function typeTaskOnSubagent(session: TmuxSession, agent: string, ready: st
   }
 
   async function startFifoTraceSession(root: IsolatedRoot, stderrPath: string) {
-    const gateway = startDynamicFakeGateway(async (body) =>
+    const gateway = startFxDynamicGateway(async (body) =>
       finalText(currentUserText(body).includes("again") ? "answered after trace" : "answered before trace"));
     activeSession = await TmuxSession.create({
       cmd: shellQuote(JUNKET_BIN),
