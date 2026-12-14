@@ -2541,10 +2541,7 @@ describe("junket mcp add and remove refuse what junket would skip", () => {
     await tui.waitForText('Move its servers into "mcpServers", then delete "mcp_servers".', 10_000);
   }, 120_000);
 
-  // The unported test fails the same way on main: the first two refusals print,
-  // and the closing `--project` add never shows its notice in the pane. The CLI
-  // form of that add succeeds, so the gap is in the shell's notice path.
-  test.skip("/mcp add and /mcp remove print the same refusals and the shell keeps running", async () => {
+  test("/mcp add and /mcp remove print the same refusals and the shell keeps running", async () => {
     const root = fresh({ mcpServers: { a: { command: "true" } }, servers: { b: { command: "true" } } });
     gateway = await startServer(root, [], { models: [{ id: "openai/gpt-5", type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
@@ -2556,10 +2553,19 @@ describe("junket mcp add and remove refuse what junket would skip", () => {
     });
     await tui.waitForComposer(15_000);
     const before = readFileSync(root.profilePath, "utf8");
+    // A refusal is longer than the pane's row, so it wraps; join the rows before
+    // matching the sentence.
+    const flat = (pane: string) => pane.replace(/\s+/g, " ");
     await tui.sendText("/mcp add web https://x.example/mcp");
-    await tui.waitForText(`Couldn't add web to ~/.junket/mcp.json: ${fixFor("servers", "mcpServers")}.`, 10_000);
+    await tui.waitForPane(
+      (pane) => flat(pane).includes(`Couldn't add web to ~/.junket/mcp.json: ${fixFor("servers", "mcpServers")}.`),
+      10_000,
+    );
     await tui.sendText("/mcp remove a");
-    await tui.waitForText(`Couldn't remove a from ~/.junket/mcp.json: ${fixFor("servers", "mcpServers")}.`, 10_000);
+    await tui.waitForPane(
+      (pane) => flat(pane).includes(`Couldn't remove a from ~/.junket/mcp.json: ${fixFor("servers", "mcpServers")}.`),
+      10_000,
+    );
     expect(readFileSync(root.profilePath, "utf8")).toBe(before);
     // The shell still answers.
     await tui.sendText("/mcp list");
