@@ -748,8 +748,15 @@ export async function asChatCompletions(response: Response, model: string): Prom
         // every one is a four-byte character.
         const field = event.type === "text-delta" ? "content" : "reasoning_content";
         const text = event.delta ?? "";
-        for (let at = 0; at < text.length; at += 8192) {
-          send({ ...base, choices: [{ index: 0, delta: { [field]: text.slice(at, at + 8192) }, finish_reason: null }] });
+        for (let at = 0; at < text.length;) {
+          let end = Math.min(at + 8192, text.length);
+          const last = text.charCodeAt(end - 1);
+          // A cut between the two halves of a surrogate pair would leave a
+          // lone surrogate in each frame, and the chunk parser rejects one.
+          // End this frame a code unit early so the next starts with the pair.
+          if (end < text.length && last >= 0xd800 && last <= 0xdbff) end -= 1;
+          send({ ...base, choices: [{ index: 0, delta: { [field]: text.slice(at, end) }, finish_reason: null }] });
+          at = end;
         }
         if (text.length === 0) send({ ...base, choices: [{ index: 0, delta: { [field]: "" }, finish_reason: null }] });
         break;
