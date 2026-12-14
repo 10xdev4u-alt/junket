@@ -2263,6 +2263,28 @@ tmuxTest("provider picker consumes selection keys while inventory is pending", a
   expect(readFileSync(stderrPath, "utf8")).toBe("");
 }, TIMEOUT * 2);
 
+tmuxTest("provider picker opens on the connection in use", async () => {
+  home = mkdtempSync(join(tmpdir(), "fx-provider-picker-current-"));
+  stderrPath = join(home, "stderr.log");
+  writeFileSync(stderrPath, "");
+  gateway = startFxGateway([]);
+  session = await startFx(home, stderrPath, gateway);
+  await session.waitForComposer(TIMEOUT);
+
+  await session.sendText("/provider");
+  await session.waitForPane(
+    (pane) => pane.includes("local · settings · current") && pane.includes("codex"),
+    TIMEOUT,
+  );
+  // The picker used to leave the highlight on the first built-in row, so this
+  // Enter started the Codex sign-in for a home whose connection is local.
+  await session.sendKeys("Enter");
+  await session.waitForText("Already using local.", TIMEOUT);
+  expect(await session.captureFullScrollback()).not.toContain("Sign in with Codex");
+  await session.sendKeys("C-u");
+  expect(readFileSync(stderrPath, "utf8")).toBe("");
+}, 60_000);
+
 for (const scenario of [
   { name: "bare provider", command: "/provider" },
   { name: "login alias", command: "/login" },
@@ -2290,7 +2312,17 @@ for (const scenario of [
       await session.sendText("Keep the response active while I inspect provider settings.");
       await session.waitForText("Generating", TIMEOUT);
 
-      await session.sendText(scenario.command);
+      const command = scenario.command.trimEnd();
+      await session.sendLiteral(command);
+      if (command === "/login") {
+        await session.sendKeys("Enter");
+      } else {
+        // The picker opens on the connection in use, so a bare Enter would
+        // report "Already using local." Type a row to switch to: the busy
+        // rejection is about a switch, not about re-selecting the current
+        // provider.
+        await session.sendText(" codex");
+      }
       const notice = "Provider switching is unavailable until active and queued work finishes.";
       await session.waitForText(notice, TIMEOUT);
       const scrollback = await session.captureFullScrollback();
