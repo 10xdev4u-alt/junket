@@ -722,7 +722,10 @@ export async function asChatCompletions(response: Response, model: string): Prom
       toolName?: string;
       input?: unknown;
       finishReason?: { unified?: string };
-      usage?: { inputTokens?: { total?: number }; outputTokens?: { total?: number } };
+      usage?: {
+        inputTokens?: { total?: number; cacheRead?: number };
+        outputTokens?: { total?: number };
+      };
       error?: { code?: string; message?: string };
       providerMetadata?: { gateway?: { generationId?: string } };
     };
@@ -806,8 +809,17 @@ export async function asChatCompletions(response: Response, model: string): Prom
           : reason === "content_filter" || reason === "content-filter"
             ? "content_filter"
             : sawToolCall ? "tool_calls" : "stop";
+        // Chat Completions reports the cache read as
+        // prompt_tokens_details.cached_tokens and has no cache-write count
+        // (src/gateway/chat_completions_protocol.zig:936).
+        const cacheRead = event.usage?.inputTokens?.cacheRead;
         const usage = event.usage
-          ? { prompt_tokens: event.usage.inputTokens?.total ?? 0, completion_tokens: event.usage.outputTokens?.total ?? 0, total_tokens: (event.usage.inputTokens?.total ?? 0) + (event.usage.outputTokens?.total ?? 0) }
+          ? {
+            prompt_tokens: event.usage.inputTokens?.total ?? 0,
+            completion_tokens: event.usage.outputTokens?.total ?? 0,
+            total_tokens: (event.usage.inputTokens?.total ?? 0) + (event.usage.outputTokens?.total ?? 0),
+            ...(cacheRead !== undefined ? { prompt_tokens_details: { cached_tokens: cacheRead } } : {}),
+          }
           : undefined;
         send({ ...base, choices: [{ index: 0, delta: {}, finish_reason: finish }], ...(usage ? { usage } : {}) });
         break;
