@@ -2360,7 +2360,7 @@ describe("cli: status", () => {
   );
 
   test(
-    "junket config schema prints the settings.json and .fx.json schemas",
+    "junket config schema prints the settings.json and .junket.json schemas",
     async () => {
       const home = realpathSync(mkdtempSync(join(tmpdir(), "fx-e2e-config-schema-")));
       try {
@@ -2448,7 +2448,7 @@ describe("cli: status", () => {
         expect(list.stderr).toBe("junket config: unknown setting fast_mdoe in ~/.junket/settings.json (did you mean fast_mode?)\n");
 
         // get reads the settings the runtime resolves, so it gives the same
-        // warnings a run does: this .fx.json sets a profile-only key.
+        // warnings a run does: this .junket.json sets a profile-only key.
         const projectWarning = "junket: config project: ignored_project_user_only_setting; key=model\n";
         const get = await runFx(["config", "get", "fast_mode"], { cwd, env });
         expect([get.code, get.stdout, get.stderr]).toEqual([0, "false\n", projectWarning]);
