@@ -1,3 +1,4 @@
+// e2e-matrix
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -27,11 +28,11 @@ import { startLegacyStreamableHttpFixture } from "./fixtures/mcp-legacy-remote";
 import { startModernMcpHttpFixture } from "./fixtures/mcp-modern-http";
 import { PtySession, revokeAvailable } from "./pty-session";
 import { stdoutFrames } from "./render-lab/tape";
+import { startFxDynamicGateway, startFxGateway, writeFakeGatewayConnection } from "./fixtures/configured-connection";
 import {
   fakeGatewayFinalText,
   fakeGatewayToolCall,
   isComposerLine,
-  startFakeGateway,
   TmuxSession,
   tmuxAvailable,
 } from "./tmux-helpers";
@@ -56,7 +57,7 @@ let legacyStreamable:
   | ReturnType<typeof startLegacyStreamableHttpFixture>
   | null = null;
 let auth: AuthFixture | null = null;
-let gateway: ReturnType<typeof startFakeGateway> | null = null;
+let gateway: ReturnType<typeof startFxGateway> | null = null;
 let tui: TmuxSession | null = null;
 let tokenProxy: Awaited<ReturnType<typeof startIdleDropProxy>> | null = null;
 
@@ -691,13 +692,22 @@ function baseEnv(root: ReturnType<typeof createRoot>) {
     HOME: root.home,
     ZIG_GLOBAL_CACHE_DIR: zigGlobalCacheDir(),
     PATH: `${root.bin}${delimiter}${process.env.PATH ?? ""}`,
-    AI_GATEWAY_API_KEY: "fake-mcp-auth-key",
     VERCEL_OIDC_TOKEN: undefined,
     JUNKET_PERMISSION_MODE: "auto",
-    JUNKET_MODEL: MODEL,
     JUNKET_TRACE_LOG: root.trace,
     JUNKET_TRACE_SCOPES: "mcp,core",
   };
+}
+
+/// The built-in gateway route is host-only (D-20), so a run reaches the fake
+/// through a configured connection written into its own profile.
+function connect(
+  root: ReturnType<typeof createRoot>,
+  fake: ReturnType<typeof startFxGateway>,
+  env: Record<string, string | undefined> = {},
+) {
+  writeFakeGatewayConnection(join(root.home, ".junket"), fake.baseUrl, MODEL, { replace: true });
+  return env;
 }
 
 /** junket exited 0. When it didn't, the failure shows what it printed. */
@@ -833,7 +843,7 @@ function releaseProcess(pid: number | null) {
 }
 
 function startToolGateway() {
-  return startFakeGateway([
+  return startFxGateway([
     fakeGatewayToolCall("select_mcp", "toolbox", { open: TOOL_NAME }),
     fakeGatewayToolCall("call_mcp", "toolbox", { run: TOOL_NAME, arguments: { text: "authenticated" } }),
     fakeGatewayFinalText("Authenticated MCP call complete."),
@@ -844,7 +854,7 @@ function startToolGateway() {
 
 /// Holds the call to the protected tool until `callAt`, a wall-clock time in ms.
 function startDelayedToolGateway(callAt: number, finalText: string) {
-  return startFakeGateway([
+  return startFxGateway([
     fakeGatewayToolCall("select_mcp", "toolbox", { open: TOOL_NAME }),
     async () => {
       await Bun.sleep(Math.max(0, callAt - Date.now()));
@@ -861,7 +871,7 @@ function startDelayedToolGateway(callAt: number, finalText: string) {
 /// Holds the first call to the protected tool until `callAt()`, a wall-clock
 /// time in ms.
 function startRefreshRecoveryGateway(callAt: () => number) {
-  return startFakeGateway([
+  return startFxGateway([
     fakeGatewayToolCall("select_cancel", "toolbox", { open: TOOL_NAME }),
     async () => {
       await Bun.sleep(Math.max(0, callAt() - Date.now()));
@@ -903,20 +913,35 @@ function toolResultText(
   toolCallId: string,
   outputType: "text" | "error-text" = "text",
 ): string {
-  const request = JSON.parse(body) as {
-    prompt?: Array<{ content?: Array<Record<string, unknown>> }>;
+  const contentText = (content: unknown): string => {
+    if (typeof content === "string") return content;
+    if (Array.isArray(content)) {
+      return content
+        .map((part) => (part && typeof part.text === "string" ? part.text : ""))
+        .join("");
+    }
+    return JSON.stringify(content);
   };
-  const result = (request.prompt ?? [])
-    .flatMap((message) => message.content ?? [])
-    .find((part) =>
-      part.type === "tool-result" && part.toolCallId === toolCallId
-    );
-  if (!result) throw new Error(`Missing tool result for ${toolCallId}`);
-  const output = result.output as Record<string, unknown>;
-  if (output.type !== outputType || typeof output.value !== "string") {
-    throw new Error(`Invalid tool result for ${toolCallId}`);
+  // A configured connection carries the result as a tool message, not as a
+  // tool-result part in a gateway prompt.
+  const messages = (JSON.parse(body) as {
+    messages?: Array<{ role?: string; tool_call_id?: string; content?: unknown }>;
+  }).messages ?? [];
+  const message = messages.find((entry) =>
+    entry.role === "tool" && entry.tool_call_id === toolCallId
+  );
+  if (!message) throw new Error(`Missing tool result for ${toolCallId}`);
+  const content = contentText(message.content);
+  if (outputType === "text") return content;
+  // A failed result is the tool failure envelope; its message is the text the
+  // gateway shows as an error-text output.
+  try {
+    const parsed = JSON.parse(content) as { error?: { message?: unknown } };
+    if (typeof parsed.error?.message === "string") return parsed.error.message;
+  } catch {
+    // Not an envelope: the content is already the error text.
   }
-  return output.value;
+  return content;
 }
 
 describe("MCP login", () => {
@@ -949,7 +974,7 @@ describe("MCP login", () => {
           },
         }),
       );
-      gateway = startFakeGateway([
+      gateway = startFxGateway([
         fakeGatewayToolCall("search_exact", "toolbox", { search: "Please use mcp_linear_echo for this request" }),
         fakeGatewayToolCall("search_noisy", "toolbox", { search: "linear issue" }),
         fakeGatewayToolCall("search_auth_collision", "toolbox", { search: "slack data" }),
@@ -964,11 +989,7 @@ describe("MCP login", () => {
         ["ask", "--json", "--auto", "--no-save", "Exercise mixed MCP search."],
         {
           cwd: root.workspace,
-          env: {
-            ...baseEnv(root),
-            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
-            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-          },
+          env: connect(root, gateway, baseEnv(root)),
           timeoutMs: 20_000,
         },
       );
@@ -1012,7 +1033,7 @@ describe("MCP login", () => {
     return JSON.parse(list.stdout).servers[0].status;
   };
   // What the model is told to ask for depends on where the user is.
-  const searchNeedingLogin = () => startFakeGateway([
+  const searchNeedingLogin = () => startFxGateway([
     fakeGatewayToolCall("search_auth", "toolbox", { search: "fixture", server: "fixture" }),
     fakeGatewayFinalText("Sign in first."),
   ], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
@@ -1024,7 +1045,7 @@ describe("MCP login", () => {
     gateway = searchNeedingLogin();
     const result = await runFx(["ask", "--json", "--auto", "--no-save", "Find the protected MCP tool."], {
       cwd: root.workspace,
-      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: connect(root, gateway, v2Env(root)),
       timeoutMs: 20_000,
     });
     expect(result.code).toBe(0);
@@ -1040,13 +1061,13 @@ describe("MCP login", () => {
     const config = JSON.parse(readFileSync(profile, "utf8"));
     config.mcp.broken = { type: "local", command: ["false"], startup_timeout_ms: 5_000 };
     writeFileSync(profile, JSON.stringify(config));
-    gateway = startFakeGateway([
+    gateway = startFxGateway([
       fakeGatewayToolCall("search_open", "toolbox", { search: "weather forecast" }),
       fakeGatewayFinalText("Nothing found."),
     ], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     const result = await runFx(["ask", "--json", "--auto", "--no-save", "What's the weather?"], {
       cwd: root.workspace,
-      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: connect(root, gateway, v2Env(root)),
       timeoutMs: 30_000,
     });
     expect(result.code).toBe(0);
@@ -1070,13 +1091,13 @@ describe("MCP login", () => {
     writeFileSync(settingsPath, JSON.stringify({ ...settings, permission: { [TOOL_NAME]: "deny" } }));
     const told: Record<string, string> = {};
     for (const mode of ["--auto", "--full-access"]) {
-      gateway = startFakeGateway([
+      gateway = startFxGateway([
         fakeGatewayToolCall("open_login", "toolbox", { open: TOOL_NAME }),
         fakeGatewayFinalText("Sign in first."),
       ], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
       const result = await runFx(["ask", "--json", mode, "--no-save", "Open the protected tool."], {
         cwd: root.workspace,
-        env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+        env: connect(root, gateway, v2Env(root)),
         timeoutMs: 20_000,
       });
       expect(result.code).toBe(0);
@@ -1099,7 +1120,7 @@ describe("MCP login", () => {
       cwd: root.workspace,
       width: 120,
       height: 40,
-      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: connect(root, gateway, v2Env(root)),
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("Find the protected MCP tool.");
@@ -1273,10 +1294,10 @@ describe("MCP login", () => {
     auth = startAuthFixture(upstream.url, options);
     const root = createRoot(auth);
     seedV2Credential(root, auth);
-    gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
+    gateway = startFxGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 110, height: 34,
-      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: connect(root, gateway, v2Env(root)),
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("/mcp logout fixture");
@@ -1990,10 +2011,10 @@ describe("MCP login", () => {
     const env = v2Env(root);
     const storePath = seedV2Credential(root, auth, { refresh: null });
     auth.validTokens.delete(ACCESS_INITIAL);
-    gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
+    gateway = startFxGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 140, height: 36,
-      env: { ...env, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: connect(root, gateway, env),
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("/mcp login fixture");
@@ -2159,7 +2180,7 @@ describe("MCP login", () => {
     gateway = searchNeedingLogin();
     const result = await runFx(["ask", "--json", "--auto", "--no-save", "Find the protected MCP tool."], {
       cwd: root.workspace,
-      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: connect(root, gateway, v2Env(root)),
       timeoutMs: 30_000,
     });
     expect(result.code).toBe(0);
@@ -2173,7 +2194,7 @@ describe("MCP login", () => {
   test("junket mcp call, run from the agent's shell, prints that the server refused the saved login", async () => {
     const root = await refusedSavedLogin();
     let seen = "";
-    gateway = startFakeGateway([
+    gateway = startFxGateway([
       fakeGatewayToolCall("run_call", "shell", { action: "run", command: `"${JUNKET_BIN}" mcp call list fixture; echo "list=$?"` }),
       (body: string) => {
         seen = toolResultText(body, "run_call");
@@ -2182,7 +2203,7 @@ describe("MCP login", () => {
     ], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     const result = await runFx(["ask", "--json", "--full-access", "--no-save", "Run the command."], {
       cwd: root.workspace,
-      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: connect(root, gateway, v2Env(root)),
       timeoutMs: 60_000,
     });
     expect(result.code).toBe(0);
@@ -2205,7 +2226,7 @@ describe("MCP login", () => {
       `"${JUNKET_BIN}" mcp call search fixture 2>&1; echo "search=$?"`,
     ].join("; ");
     let seen = "";
-    gateway = startFakeGateway([
+    gateway = startFxGateway([
       fakeGatewayToolCall("run_call", "shell", { action: "run", command }),
       (body: string) => {
         seen = toolResultText(body, "run_call");
@@ -2214,7 +2235,7 @@ describe("MCP login", () => {
     ], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     const result = await runFx(["ask", "--json", "--full-access", "--no-save", "Run the commands."], {
       cwd: root.workspace,
-      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: connect(root, gateway, v2Env(root)),
       timeoutMs: 60_000,
     });
     expect(result.code).toBe(0);
@@ -2243,7 +2264,7 @@ describe("MCP login", () => {
     gateway = searchNeedingLogin();
     const search = await runFx(["ask", "--json", "--auto", "--no-save", "Find the protected MCP tool."], {
       cwd: root.workspace,
-      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: connect(root, gateway, v2Env(root)),
       timeoutMs: 30_000,
     });
     expect(search.code).toBe(0);
@@ -2271,7 +2292,7 @@ describe("MCP login", () => {
       gateway = startToolGateway();
       const result = await runFx(["ask", "--json", "--auto", "--no-save", "Call the protected fixture."], {
         cwd: root.workspace,
-        env: { ...env, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+        env: connect(root, gateway, env),
         timeoutMs: 30_000,
       });
       expect(result.code).toBe(0);
@@ -2289,10 +2310,10 @@ describe("MCP login", () => {
     const root = await refusedSavedLogin();
     const traceDir = join(root.home, "tmp");
     mkdirSync(traceDir, { recursive: true });
-    gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
+    gateway = startFxGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 140, height: 36,
-      env: { ...v2Env(root), TMPDIR: traceDir, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: connect(root, gateway, { ...v2Env(root), TMPDIR: traceDir }),
     });
     await tui.waitForComposer(15_000);
     // The shell starts the server on its own; the status line says why it needs a login.
@@ -2321,13 +2342,12 @@ describe("MCP login", () => {
   const traceOfSignIn = async (root: ReturnType<typeof createRoot>, drive: (session: TmuxSession) => Promise<void>): Promise<TraceReport> => {
     const traceDir = join(root.home, "tmp");
     mkdirSync(traceDir, { recursive: true });
-    gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
+    gateway = startFxGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 140, height: 36,
-      env: {
+      env: connect(root, gateway, {
         ...v2Env(root), TMPDIR: traceDir, JUNKET_TRACE_LOG: undefined, JUNKET_TRACE_SCOPES: undefined,
-        JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
-      },
+      }),
     });
     await tui.waitForComposer(15_000);
     await drive(tui);
@@ -2532,10 +2552,10 @@ describe("MCP login", () => {
     // The saved login is one the server no longer takes: it needs a login.
     const storePath = seedV2Credential(root, auth, { refresh: null });
     auth.validTokens.delete(ACCESS_INITIAL);
-    gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
+    gateway = startFxGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 140, height: 36,
-      env: { ...env, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: connect(root, gateway, env),
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("/mcp show fixture");
@@ -2571,10 +2591,10 @@ describe("MCP login", () => {
     });
     const root = createRoot(auth);
     const env = v2Env(root);
-    gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
+    gateway = startFxGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 140, height: 36,
-      env: { ...env, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: connect(root, gateway, env),
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("/mcp login fixture");
@@ -2601,10 +2621,10 @@ describe("MCP login", () => {
     const root = createRoot(auth);
     const env = v2Env(root);
     expectExit0(await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 30_000 }));
-    gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
+    gateway = startFxGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 140, height: 36,
-      env: { ...env, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: connect(root, gateway, env),
     });
     await tui.waitForComposer(15_000);
     // Up on the saved login, with the tools listed.
@@ -2644,10 +2664,10 @@ describe("MCP login", () => {
     auth.validTokens.clear();
     const root = createRoot(auth);
     const env = v2Env(root);
-    gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
+    gateway = startFxGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 140, height: 36,
-      env: { ...env, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: connect(root, gateway, env),
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("/mcp login fixture");
@@ -2727,7 +2747,6 @@ describe("MCP login", () => {
         JUNKET_HOME: join(root.home, ".junket"),
         JUNKET_DISABLE_KEYCHAIN: "1",
         JUNKET_SOUND: "0",
-        AI_GATEWAY_API_KEY: "fake-mcp-login-revoked-key",
         DYLD_INSERT_LIBRARIES: library,
         JUNKET_STDIN_EIO_MODE: "revoked",
         JUNKET_STDIN_EIO_RECORD: eioRecord,
@@ -2789,7 +2808,6 @@ describe("MCP login", () => {
         JUNKET_HOME: join(root.home, ".junket"),
         JUNKET_DISABLE_KEYCHAIN: "1",
         JUNKET_SOUND: "0",
-        AI_GATEWAY_API_KEY: "fake-mcp-login-linux-eio-key",
         LD_PRELOAD: library,
         JUNKET_STDIN_EIO_ARM: arm,
         JUNKET_STDIN_EIO_RECORD: eioRecord,
@@ -3152,10 +3170,10 @@ describe("MCP login", () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
-    gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
+    gateway = startFxGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 140, height: 36,
-      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: connect(root, gateway, v2Env(root)),
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("/mcp login fixture");
@@ -3202,10 +3220,10 @@ describe("MCP login", () => {
     auth = startAuthFixture(upstream.url, { registration: true });
     const root = createRoot(auth);
     writeFileSync(join(root.home, ".junket", "mcp.json"), JSON.stringify({ mcp: {} }));
-    gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
+    gateway = startFxGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 140, height: 36,
-      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: connect(root, gateway, v2Env(root)),
     });
     await tui.waitForComposer(15_000);
     await tui.sendText(`/mcp add web ${auth.url}`);
@@ -3225,10 +3243,10 @@ describe("MCP login", () => {
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth, true, "http", auth.url, false);
     const tapePath = join(root.root, "no-browser.fxtape");
-    gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
+    gateway = startFxGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 140, height: 36,
-      env: { ...v2Env(root), JUNKET_RECORD: tapePath, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: connect(root, gateway, { ...v2Env(root), JUNKET_RECORD: tapePath }),
     });
     await tui.waitForComposer(15_000);
     // The flag after the name, which the parser takes like the flag before it.
@@ -3273,10 +3291,10 @@ describe("MCP login", () => {
       await tui!.sendText("/trace");
       return waitForNewTraceReport(traceDir, before);
     };
-    gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
+    gateway = startFxGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 140, height: 36,
-      env: { ...v2Env(root), TMPDIR: traceDir, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: connect(root, gateway, { ...v2Env(root), TMPDIR: traceDir }),
     });
     await tui.waitForComposer(15_000);
     // Started on its own, it wants a login; the status line says so, not the transcript.
@@ -3329,10 +3347,10 @@ describe("MCP login", () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
-    gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
+    gateway = startFxGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 100, height: 40,
-      env: { ...v2Env(root), JUNKET_NO_OPEN_BROWSER: "1", JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: connect(root, gateway, { ...v2Env(root), JUNKET_NO_OPEN_BROWSER: "1" }),
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("/mcp");
@@ -3358,10 +3376,10 @@ describe("MCP login", () => {
     auth = startAuthFixture(upstream.url, { discoveryDelayMs: 2_000 });
     const root = createRoot(auth);
     const tapePath = join(root.root, "sign-in.fxtape");
-    gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
+    gateway = startFxGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 100, height: 40,
-      env: { ...v2Env(root), JUNKET_NO_OPEN_BROWSER: "1", JUNKET_RECORD: tapePath, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: connect(root, gateway, { ...v2Env(root), JUNKET_NO_OPEN_BROWSER: "1", JUNKET_RECORD: tapePath }),
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("/mcp");
@@ -3399,10 +3417,10 @@ describe("MCP login", () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
-    gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
+    gateway = startFxGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 140, height: 36,
-      env: { ...v2Env(root), JUNKET_NO_OPEN_BROWSER: "1", JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: connect(root, gateway, { ...v2Env(root), JUNKET_NO_OPEN_BROWSER: "1" }),
     });
     await tui.waitForComposer(15_000);
     // No browser opens, so the sign-in waits.
@@ -3744,10 +3762,10 @@ describe("MCP login", () => {
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
     seedV2Credential(root, auth);
-    gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
+    gateway = startFxGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 140, height: 36,
-      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: connect(root, gateway, v2Env(root)),
     });
     await tui.waitForComposer(15_000);
     // The host read the store when it started; a newer junket saves it now.
@@ -3765,7 +3783,8 @@ describe("MCP login", () => {
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
     const env = v2Env(root);
-    tui = await TmuxSession.create({ isolated: true, cwd: root.workspace, width: 120, height: 40, env });
+    gateway = startFxGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
+    tui = await TmuxSession.create({ isolated: true, cwd: root.workspace, width: 120, height: 40, env: connect(root, gateway, env) });
     await tui.waitForComposer(15_000);
     await tui.sendText("/mcp show fixture");
     await tui.waitForText(/status +needs login/, 15_000);
@@ -3787,7 +3806,8 @@ describe("MCP login", () => {
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
     const env = v2Env(root);
-    tui = await TmuxSession.create({ isolated: true, cwd: root.workspace, width: 120, height: 40, env });
+    gateway = startFxGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
+    tui = await TmuxSession.create({ isolated: true, cwd: root.workspace, width: 120, height: 40, env: connect(root, gateway, env) });
     await tui.waitForComposer(15_000);
     await tui.sendText("/mcp show fixture");
     await tui.waitForText(/status +needs login/, 15_000);
@@ -3805,7 +3825,8 @@ describe("MCP login", () => {
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
     const env = v2Env(root);
-    tui = await TmuxSession.create({ isolated: true, cwd: root.workspace, width: 120, height: 40, env });
+    gateway = startFxGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
+    tui = await TmuxSession.create({ isolated: true, cwd: root.workspace, width: 120, height: 40, env: connect(root, gateway, env) });
     await tui.waitForComposer(15_000);
     expectExit0(await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 }));
     await tui.sendText("/mcp show fixture");
@@ -3823,7 +3844,8 @@ describe("MCP login", () => {
     // The server stops taking that login, and its refresh.
     auth.validTokens.clear();
     options.rejectRefresh = true;
-    tui = await TmuxSession.create({ isolated: true, cwd: root.workspace, width: 120, height: 40, env });
+    gateway = startFxGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
+    tui = await TmuxSession.create({ isolated: true, cwd: root.workspace, width: 120, height: 40, env: connect(root, gateway, env) });
     await tui.waitForComposer(15_000);
     await tui.sendText("/mcp show fixture");
     await tui.waitForText(/status +needs login/, 15_000);
@@ -3845,7 +3867,7 @@ describe("MCP login", () => {
     const root = createRoot(auth);
     const env = v2Env(root);
     expectExit0(await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 }));
-    gateway = startFakeGateway([
+    gateway = startFxGateway([
       fakeGatewayToolCall("select", "toolbox", { open: "mcp_fixture_echo" }),
       fakeGatewayToolCall("first", "toolbox", { run: "mcp_fixture_echo", arguments: { text: "first" } }),
       fakeGatewayFinalText("First call done."),
@@ -3859,7 +3881,7 @@ describe("MCP login", () => {
     ], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 120, height: 40,
-      env: { ...env, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_MODEL: MODEL },
+      env: connect(root, gateway, env),
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("Call the fixture.");
@@ -3891,7 +3913,7 @@ describe("MCP login", () => {
     const env = v2Env(root);
     const storePath = join(root.home, ".junket", "mcp-credentials", "credentials-v3.json");
     expectExit0(await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 }));
-    gateway = startFakeGateway([
+    gateway = startFxGateway([
       fakeGatewayToolCall("select", "toolbox", { open: "mcp_fixture_echo" }),
       fakeGatewayToolCall("first", "toolbox", { run: "mcp_fixture_echo", arguments: { text: "first" } }),
       fakeGatewayFinalText("First call done."),
@@ -3904,7 +3926,7 @@ describe("MCP login", () => {
     ], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 120, height: 40,
-      env: { ...env, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_MODEL: MODEL },
+      env: connect(root, gateway, env),
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("Call the fixture.");
@@ -3936,7 +3958,7 @@ describe("MCP login", () => {
     const env = v2Env(root);
     const storePath = join(root.home, ".junket", "mcp-credentials", "credentials-v3.json");
     expectExit0(await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 }));
-    gateway = startFakeGateway([
+    gateway = startFxGateway([
       fakeGatewayToolCall("select", "toolbox", { open: "mcp_fixture_echo" }),
       fakeGatewayToolCall("first", "toolbox", { run: "mcp_fixture_echo", arguments: { text: "first" } }),
       fakeGatewayFinalText("First call done."),
@@ -3946,7 +3968,7 @@ describe("MCP login", () => {
     ], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 120, height: 40,
-      env: { ...env, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_MODEL: MODEL },
+      env: connect(root, gateway, env),
     });
     await tui.waitForComposer(15_000);
     // The first token stops working, so the shell refreshes and saves the new one.
@@ -3994,7 +4016,7 @@ describe("MCP login", () => {
     const env = v2Env(root);
     const storePath = join(root.home, ".junket", "mcp-credentials", "credentials-v3.json");
     expectExit0(await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 }));
-    gateway = startFakeGateway([
+    gateway = startFxGateway([
       fakeGatewayToolCall("select", "toolbox", { open: "mcp_fixture_echo" }),
       fakeGatewayToolCall("first", "toolbox", { run: "mcp_fixture_echo", arguments: { text: "first" } }),
       fakeGatewayFinalText("First call done."),
@@ -4007,7 +4029,7 @@ describe("MCP login", () => {
     ], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 120, height: 40,
-      env: { ...env, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_MODEL: MODEL },
+      env: connect(root, gateway, env),
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("Call the fixture.");
@@ -4066,48 +4088,56 @@ describe("MCP login", () => {
     };
     const models = { models: [{ id: MODEL, type: "language" as const, tags: ["tool-use"] }] };
     // The first junket calls once the second is connected, and finds the token
-    // withdrawn; the second calls once the first's refresh is out.
-    let second: ReturnType<typeof startFakeGateway> | null = null;
-    gateway = startFakeGateway([
-      fakeGatewayToolCall("select_first", "toolbox", { open: TOOL_NAME }),
-      async () => {
-        await until("the second junket to connect", () => (second?.requests.length ?? 0) >= 2);
-        activeAuth.validTokens.delete(ACCESS_INITIAL);
-        return fakeGatewayToolCall("first", "toolbox", { run: TOOL_NAME, arguments: { text: "first" } });
-      },
-      fakeGatewayFinalText("First call done."),
-    ], models);
-    const first = gateway;
-    second = startFakeGateway([
-      fakeGatewayToolCall("select_second", "toolbox", { open: TOOL_NAME }),
-      async () => {
-        await until("the first junket's refresh", () => activeAuth.refreshes >= 1);
-        return fakeGatewayToolCall("second", "toolbox", { run: TOOL_NAME, arguments: { text: "second" } });
-      },
-      fakeGatewayFinalText("Second call done."),
-    ], models);
-    const other = second;
-    try {
-      const ask = (g: ReturnType<typeof startFakeGateway>) => runFx(["ask", "--json", "--auto", "--no-save", "Call the protected fixture."], {
-        cwd: root.workspace,
-        env: { ...env, JUNKET_GATEWAY_BASE_URL: g.baseUrl, JUNKET_GATEWAY_CHAT_URL: g.chatUrl },
-        timeoutMs: 60_000,
-      });
-      const [a, b] = await Promise.all([ask(first), ask(other)]);
-      // Refreshing with the token the first sent is refused, and both lose the login.
-      expect(auth.replays).toBe(0);
-      expect(auth.refreshes).toBe(1);
-      expectExit0(a);
-      expectExit0(b);
-      expect(toolResultText(first.requests.at(-1)?.body ?? "", "first")).toContain("first");
-      expect(toolResultText(other.requests.at(-1)?.body ?? "", "second")).toContain("second");
-      // Both called the tool with the one refreshed login.
-      const calls = auth.requests.filter((r) => r.body.includes("\"tools/call\"") && r.authorization === `Bearer ${ACCESS_REFRESHED}-1`);
-      expect(calls.length).toBe(2);
-      expect(readFileSync(storePath, "utf8")).toContain(`${REFRESH_ROTATED}-1`);
-    } finally {
-      other.stop();
-    }
+    // withdrawn; the second calls once the first's refresh is out. Both runs
+    // share one profile, so they share one connection: each run's replies are
+    // keyed by the marker in its own prompt.
+    const seen = { first: 0, second: 0 };
+    const lastBody = { first: "", second: "" };
+    const queues: Record<"first" | "second", Array<Response | (() => Promise<Response>)>> = {
+      first: [
+        fakeGatewayToolCall("select_first", "toolbox", { open: TOOL_NAME }),
+        async () => {
+          await until("the second junket to connect", () => seen.second >= 2);
+          activeAuth.validTokens.delete(ACCESS_INITIAL);
+          return fakeGatewayToolCall("first", "toolbox", { run: TOOL_NAME, arguments: { text: "first" } });
+        },
+        fakeGatewayFinalText("First call done."),
+      ],
+      second: [
+        fakeGatewayToolCall("select_second", "toolbox", { open: TOOL_NAME }),
+        async () => {
+          await until("the first junket's refresh", () => activeAuth.refreshes >= 1);
+          return fakeGatewayToolCall("second", "toolbox", { run: TOOL_NAME, arguments: { text: "second" } });
+        },
+        fakeGatewayFinalText("Second call done."),
+      ],
+    };
+    gateway = startFxDynamicGateway((body) => {
+      const run = body.includes("fx-run-first") ? "first" : "second";
+      seen[run] += 1;
+      lastBody[run] = body;
+      const next = queues[run].shift();
+      if (!next) return new Response("unexpected request", { status: 500 });
+      return typeof next === "function" ? next() : next;
+    }, models);
+    connect(root, gateway, env);
+    const ask = (marker: string) => runFx(["ask", "--json", "--auto", "--no-save", `Call the protected fixture (${marker}).`], {
+      cwd: root.workspace,
+      env,
+      timeoutMs: 60_000,
+    });
+    const [a, b] = await Promise.all([ask("fx-run-first"), ask("fx-run-second")]);
+    // Refreshing with the token the first sent is refused, and both lose the login.
+    expect(auth.replays).toBe(0);
+    expect(auth.refreshes).toBe(1);
+    expectExit0(a);
+    expectExit0(b);
+    expect(toolResultText(lastBody.first, "first")).toContain("first");
+    expect(toolResultText(lastBody.second, "second")).toContain("second");
+    // Both called the tool with the one refreshed login.
+    const calls = auth.requests.filter((r) => r.body.includes("\"tools/call\"") && r.authorization === `Bearer ${ACCESS_REFRESHED}-1`);
+    expect(calls.length).toBe(2);
+    expect(readFileSync(storePath, "utf8")).toContain(`${REFRESH_ROTATED}-1`);
   }, 90_000);
 
   // A load balancer resets the token endpoint's keep-alive connection once it
@@ -4129,7 +4159,7 @@ describe("MCP login", () => {
       activeAuth.validTokens.delete(withdrawn);
       return fakeGatewayToolCall(id, "toolbox", { run: TOOL_NAME, arguments: { text: id } });
     };
-    gateway = startFakeGateway([
+    gateway = startFxGateway([
       fakeGatewayToolCall("select_mcp", "toolbox", { open: TOOL_NAME }),
       renewed(ACCESS_INITIAL, "first", 0),
       renewed(`${ACCESS_REFRESHED}-1`, "second", 600),
@@ -4137,7 +4167,7 @@ describe("MCP login", () => {
     ], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     const result = await runFx(["ask", "--json", "--auto", "--no-save", "Call the protected fixture twice."], {
       cwd: root.workspace,
-      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: connect(root, gateway, v2Env(root)),
       timeoutMs: 30_000,
     });
     expectExit0(result);
@@ -4265,7 +4295,7 @@ describe("MCP login", () => {
     const env = v2Env(root);
     const storePath = join(root.home, ".junket", "mcp-credentials", "credentials-v3.json");
     expectExit0(await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 }));
-    gateway = startFakeGateway([
+    gateway = startFxGateway([
       fakeGatewayToolCall("select", "toolbox", { open: "mcp_fixture_echo" }),
       fakeGatewayToolCall("first", "toolbox", { run: "mcp_fixture_echo", arguments: { text: "first" } }),
       fakeGatewayFinalText("First call done."),
@@ -4278,7 +4308,7 @@ describe("MCP login", () => {
     ], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 120, height: 40,
-      env: { ...env, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl, JUNKET_MODEL: MODEL },
+      env: connect(root, gateway, env),
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("Call the fixture.");
@@ -4335,17 +4365,19 @@ describe("MCP login", () => {
       fakeGatewayFinalText(done),
     ];
     const models = [{ id: MODEL, type: "language", tags: ["tool-use"] }];
-    const gatewayA = startFakeGateway(call("a", "A call done."), { models });
     let shellA: TmuxSession | null = null;
     let paused: number | null = null;
     let watcher: { pid: Promise<number | null>; stop: () => void } | null = null;
     try {
       expectExit0(await runFx(["mcp", "login", "fixture"], { cwd: root.workspace, env, timeoutMs: 20_000 }));
       expect(mcpKeychainItem("load", account, root.home)).toContain(ACCESS_INITIAL);
-      gateway = startFakeGateway([...call("first", "First call done."), ...call("second", "Second call done.")], { models });
+      // Both shells share one profile, so they share one connection: the turns
+      // arrive in the order the test drives them (B, B again, A).
+      gateway = startFxGateway([...call("first", "First call done."), ...call("second", "Second call done."), ...call("a", "A call done.")], { models });
+      connect(root, gateway, env);
       tui = await TmuxSession.create({
         isolated: true, cwd: root.workspace, width: 220, height: 40,
-        env: { ...env, JUNKET_TRACE_LOG: `${root.trace}.b`, JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+        env: { ...env, JUNKET_TRACE_LOG: `${root.trace}.b` },
       });
       await tui.waitForComposer(15_000);
       await tui.sendText("Call the fixture.");
@@ -4356,7 +4388,7 @@ describe("MCP login", () => {
       watcher = pauseNextKeychainRead(account);
       const starting = TmuxSession.create({
         isolated: true, cwd: root.workspace, width: 220, height: 40, startupWaitMs: 0,
-        env: { ...env, JUNKET_TRACE_LOG: `${root.trace}.a`, JUNKET_GATEWAY_BASE_URL: gatewayA.baseUrl, JUNKET_GATEWAY_CHAT_URL: gatewayA.chatUrl },
+        env: { ...env, JUNKET_TRACE_LOG: `${root.trace}.a` },
       });
       paused = await watcher.pid;
       shellA = await starting;
@@ -4390,7 +4422,6 @@ describe("MCP login", () => {
       releaseProcess(paused);
       watcher?.stop();
       await shellA?.kill();
-      gatewayA.stop();
       try { mcpKeychainItem("delete", account, root.home); } catch (err) { console.log(String(err)); }
       // Only the link goes, never the Keychains it points at.
       unlinkSync(join(root.home, "Library", "Keychains"));
@@ -4531,7 +4562,7 @@ describe("MCP login", () => {
       gateway = startToolGateway();
       const result = await runFx(["ask", "--json", "--auto", "--no-save", "Call the protected fixture."], {
         cwd: root.workspace,
-        env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+        env: connect(root, gateway, v2Env(root)),
         timeoutMs: 20_000,
       });
       expect(result.code).toBe(0);
@@ -4557,7 +4588,7 @@ describe("MCP login", () => {
     gateway = startDelayedToolGateway(savedAt + 16_000, "Renewed call complete.");
     const result = await runFx(["ask", "--json", "--auto", "--no-save", "Call the protected fixture."], {
       cwd: root.workspace,
-      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: connect(root, gateway, v2Env(root)),
       timeoutMs: 45_000,
     });
     expect(result.code).toBe(0);
@@ -4616,10 +4647,10 @@ describe("MCP login", () => {
     upstream = startModernMcpHttpFixture("json");
     auth = startAuthFixture(upstream.url);
     const root = createRoot(auth);
-    gateway = startFakeGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
+    gateway = startFxGateway([], { models: [{ id: MODEL, type: "language", tags: ["tool-use"] }] });
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 110, height: 34,
-      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: connect(root, gateway, v2Env(root)),
     });
     await tui.waitForComposer(15_000);
     // Another terminal signs in while the shell runs.
@@ -4646,7 +4677,7 @@ describe("MCP login", () => {
     gateway = startToolGateway();
     tui = await TmuxSession.create({
       isolated: true, cwd: root.workspace, width: 110, height: 34,
-      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: connect(root, gateway, v2Env(root)),
     });
     await tui.waitForComposer(15_000);
     const connectedBy = Date.now() + 9_000;
@@ -4675,7 +4706,7 @@ describe("MCP login", () => {
     const root = createRoot(auth, false, "http", upstream.url);
     const listens = () => upstream!.requests.filter((request) => request.message.method === "subscriptions/listen");
     const calls = () => upstream!.requests.filter((request) => request.message.method === "tools/call");
-    gateway = startFakeGateway([
+    gateway = startFxGateway([
       fakeGatewayToolCall("select_first", "toolbox", { open: TOOL_NAME }),
       fakeGatewayToolCall("call_first", "toolbox", { run: TOOL_NAME, arguments: { text: "first" } }),
       fakeGatewayFinalText("First call complete."),
@@ -4688,7 +4719,7 @@ describe("MCP login", () => {
       cwd: root.workspace,
       width: 110,
       height: 34,
-      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: connect(root, gateway, v2Env(root)),
     });
     await tui.waitForComposer(15_000);
     await tui.sendText("Call the MCP fixture.");
@@ -4769,7 +4800,7 @@ describe("MCP login", () => {
       cwd: root.workspace,
       width: 110,
       height: 34,
-      env: { ...v2Env(root), JUNKET_GATEWAY_BASE_URL: gateway.baseUrl, JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl },
+      env: connect(root, gateway, v2Env(root)),
     });
     await tui.waitForComposer(15_000);
     // Renewed 6 s before it expires, 21 s from now: the tool is found well
@@ -4803,7 +4834,7 @@ describe("MCP login", () => {
     expect(auth.refreshes).toBe(1);
     expect(auth.refreshCancellations).toBe(1);
     expect(auth.protectedToolCalls).toBe(0);
-    const retried = gateway.requests.find((r) => r.body.includes('"toolCallId":"call_retry"'))?.body ?? "{}";
+    const retried = gateway.requests.find((r) => r.body.includes('"tool_call_id":"call_retry"'))?.body ?? "{}";
     expect(toolResultText(retried, "call_retry", "error-text")).toContain("couldn't be renewed because the sign-in server didn't answer");
     expect(readFileSync(store, "utf8")).toContain(ACCESS_INITIAL);
     await tui.waitForComposer(10_000);
