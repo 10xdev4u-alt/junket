@@ -1817,7 +1817,7 @@ type ReopenScenario = {
   turns: ReopenTurn[];
   /// The text of each workspace file the seed reads, by path.
   files: Record<string, string>;
-  /// The workspace's `.fx.json`, when the scenario needs one.
+  /// The workspace's `.junket.json`, when the scenario needs one.
   project?: Record<string, unknown>;
   /// The widths the terminal takes after the reopening turns, in order.
   resizes?: number[];
@@ -1941,7 +1941,7 @@ async function reopenSavedCalls(cols: number, scenario: ReopenScenario = REOPEN_
   mkdirSync(join(home, ".junket"), { recursive: true });
   mkdirSync(join(workspace, "src"), { recursive: true });
   for (const [path, text] of Object.entries(scenario.files)) writeFileSync(join(workspace, path), text);
-  if (scenario.project) writeFileSync(join(workspace, ".fx.json"), JSON.stringify(scenario.project));
+  if (scenario.project) writeFileSync(join(workspace, ".junket.json"), JSON.stringify(scenario.project));
   const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=Example", "-c", "user.email=example@example.com", ...args], { cwd: workspace, stdio: "ignore" });
   git("init", "-q");
   git("commit", "-q", "--allow-empty", "-m", "Add the client");

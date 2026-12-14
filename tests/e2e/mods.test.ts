@@ -1195,10 +1195,10 @@ describe("mod threats", () => {
     } finally { f.close(); }
   }, 60000);
 
-  test("a project .fx.json cannot add a mod or a mod provider", async () => {
+  test("a project .junket.json cannot add a mod or a mod provider", async () => {
     const f = fixture(() => completion("glm-model", "unused"));
     try {
-      writeFileSync(join(f.workspace, ".fx.json"), JSON.stringify({ providers: { glm: { protocol: "openai-chat-completions", base_url: f.settings.providers.local.base_url, auth: { type: "none" } } } }));
+      writeFileSync(join(f.workspace, ".junket.json"), JSON.stringify({ providers: { glm: { protocol: "openai-chat-completions", base_url: f.settings.providers.local.base_url, auth: { type: "none" } } } }));
       const listed = await listJson(f);
       expect(listed.count).toBe(0);
       expect(isModLink(f, "glm")).toBe(false);
@@ -3073,13 +3073,13 @@ describe("with experimental.mods off", () => {
     } finally { f.close(); }
   }, 120000);
 
-  test("a project .fx.json can't turn mods on", async () => {
+  test("a project .junket.json can't turn mods on", async () => {
     const f = fixture(() => completion("glm-model", "unused"));
     try {
       const folder = makeModFolder(f, "glm", glmManifest(f.settings.providers.local.base_url, null));
       expect((await fxMod(f, ["add", "--yes", folder])).code).toBe(0);
       setModsExperiment(f, false);
-      writeFileSync(join(f.workspace, ".fx.json"), JSON.stringify({ experimental: { mods: true, google: true } }));
+      writeFileSync(join(f.workspace, ".junket.json"), JSON.stringify({ experimental: { mods: true, google: true } }));
       const before = f.requests.length;
       const listed = await fxMod(f, ["list"]);
       expect(listed.code).not.toBe(0);

@@ -539,7 +539,7 @@ test("junket ask records the repository at each turn's start and end only with e
   }
 }, TIMEOUT);
 
-test("junket ask ignores experimental.workspace_capture in a project's .fx.json", async () => {
+test("junket ask ignores experimental.workspace_capture in a project's .junket.json", async () => {
   const fixture = createFixture("fx-v2-capture-project-");
   fixtureGit(fixture, ["init", "-q", "-b", "main"]);
   writeFileSync(join(fixture.workspace, "a.txt"), "one\n");
@@ -548,7 +548,7 @@ test("junket ask ignores experimental.workspace_capture in a project's .fx.json"
   writeFileSync(join(fixture.workspace, "a.txt"), "two\n");
   writeFileSync(join(fixture.workspace, ".env"), "SECRET=1\n");
   // A project file holds committed defaults only; the profile owns this switch.
-  writeFileSync(join(fixture.workspace, ".fx.json"), JSON.stringify({ experimental: { workspace_capture: true } }));
+  writeFileSync(join(fixture.workspace, ".junket.json"), JSON.stringify({ experimental: { workspace_capture: true } }));
   const gateway = await startGateway(fixture, [fakeGatewayFinalText("CAPTURE_PROJECT_OFF")]);
   try {
     const result = await ask(fixture, gateway, ["With a project setting."]);

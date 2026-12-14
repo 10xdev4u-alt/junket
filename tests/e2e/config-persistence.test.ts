@@ -649,6 +649,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
         const workspaceRoot = realpathSync(workspace);
         const projectBytes =
           "{\"output_level\":{\"legacy\":true},\"future\":{\"keep\":true}}\n";
+        // legacy-file: nothing reads `.fx.json`, so the run must leave the file alone.
         writeFileSync(join(workspace, ".fx.json"), projectBytes);
         const unrelatedWorkspace = join(root, "unrelated-workspace");
         const settingsBytes =
@@ -704,6 +705,7 @@ describe.skipIf(!tmuxAvailable())("config persistence", () => {
           model: 123,
           future_workspace: { preserve: true },
         });
+        // legacy-file: the inert file's bytes are the assertion's subject here.
         expect(readFileSync(join(workspace, ".fx.json"), "utf8")).toBe(projectBytes);
         expect(readFileSync(stderrPath, "utf8")).toBe("");
       } finally {

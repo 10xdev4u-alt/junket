@@ -975,7 +975,7 @@ describe("configured providers", () => {
   test("project files cannot replace profile connections", async () => {
     const f = fixture();
     try {
-      writeFileSync(join(f.workspace, ".fx.json"), JSON.stringify({ provider: "remote", providers: { local: "invalid" } }));
+      writeFileSync(join(f.workspace, ".junket.json"), JSON.stringify({ provider: "remote", providers: { local: "invalid" } }));
       const result = await runFx(["ask", "--json", "--no-save", "hello"], { cwd: f.workspace, env: f.env });
       if (result.code !== 0) throw new Error(result.stdout + result.stderr);
       expect(f.requests).toHaveLength(1);
@@ -2210,12 +2210,12 @@ describe("custom connection command auth", () => {
     } finally { f.close(); }
   }, 20000);
 
-  test("7. project .fx.json providers with command auth are ignored and helper never runs", async () => {
+  test("7. project .junket.json providers with command auth are ignored and helper never runs", async () => {
     const f = fixture();
     try {
       const marker = join(f.workspace, "project-ran.marker");
       const helper = installCommandHelper(f.home, "proj.sh", `touch "${marker}"\nprintf '{"token":"tok-proj"}\\n'`);
-      writeFileSync(join(f.workspace, ".fx.json"), JSON.stringify({
+      writeFileSync(join(f.workspace, ".junket.json"), JSON.stringify({
         provider: "proj_cmd",
         providers: {
           proj_cmd: {
