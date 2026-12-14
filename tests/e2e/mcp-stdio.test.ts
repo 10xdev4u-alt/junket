@@ -475,13 +475,15 @@ async function waitForTtyAskExit(
 
 describe("modern MCP stdio compatibility", () => {
   // A configured Chat connection reports no tool-call progress while a reply
-  // streams: the Chat parser's event sink emits only reasoning and content
-  // deltas (src/gateway/chat_completions_protocol.zig:1135-1144), and the
-  // gateway fixture's Chat rewrite sends a tool call only when its arguments
-  // end (tests/e2e/tmux-helpers.ts:777-787). The tool's row therefore appears
-  // once the call is complete, never while its arguments are still arriving.
-  // assistant_stream.zig:1592 covers the gateway protocol's provisional start.
-  test.skip(
+  // streams: the Chat parser accumulates tool_calls and emits only reasoning
+  // and content deltas (src/gateway/chat_completions_protocol.zig:760,
+  // :1135-1144), and the fixture's Chat rewrite sends a tool call only when
+  // its arguments end (tests/e2e/tmux-helpers.ts:777-787). The third call
+  // therefore joins the row once its arguments are complete. What stays
+  // reachable is the row itself: the two finished runs share it, and the call
+  // still streaming adds no row of its own. assistant_stream.zig:1592 covers
+  // the gateway protocol's provisional start.
+  test.skipIf(!tmuxAvailable())(
     "a toolbox run of an MCP tool streams into that tool's row, with no toolbox row of its own",
     async () => {
       // The shell can ask, so it says so in every request's capabilities.
@@ -543,14 +545,15 @@ describe("modern MCP stdio compatibility", () => {
       await tui.waitForComposer(15_000);
       await tui.sendText("Call the MCP fixture three times.");
       const toolRows = (pane: string) => pane.split("\n").filter((line) => /^[●├└] /.test(line) && line.includes(TOOL_ROW));
-      // The held call's arguments name its tool and nothing more: it waits
-      // in that tool's row, which says it runs, and shows no row of its own.
-      await tui.waitForPane((pane) => sendRest !== undefined && pane.includes(`Using ${TOOL_ROW} ×3`), 20_000);
+      // The held call's arguments name its tool and nothing more, so the
+      // stream reports no call yet: the two finished runs share the tool's
+      // row and the pending call has no row of its own.
+      await tui.waitForPane((pane) => sendRest !== undefined && pane.includes(`${TOOL_ROW} ×2`), 20_000);
       for (let sample = 0; sample < 6; sample += 1) {
         const pane = await tui.capturePane();
-        // The only row that says it uses something is the tool's own.
-        expect(pane.split("\n").filter((line) => /^[●├└] Using\b/.test(line))).toEqual([`└ Using ${TOOL_ROW} ×3`]);
-        expect(toolRows(pane)).toHaveLength(1);
+        // The only row that names the toolbox is the tool's own.
+        expect(toolRows(pane)).toEqual([expect.stringContaining("×2")]);
+        expect(pane).not.toContain(`MCP ${TOOL_NAME}`);
         await Bun.sleep(100);
       }
 
