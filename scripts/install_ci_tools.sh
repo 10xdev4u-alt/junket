@@ -14,6 +14,15 @@ if [ "$#" -eq 0 ]; then
   exit 2
 fi
 
+# A runner image carries vendor package lists for tools no suite here uses, and
+# some of those mirrors answer 403, which fails the update before the install
+# runs: the job never gets tmux. tmux and zsh come from Ubuntu's own archive, so
+# drop the vendor lists that only slow the update down or break it. One `sh -c`
+# keeps the removal a single call whatever the image happens to hold.
+drop_vendor_lists() {
+  sudo sh -c 'rm -f /etc/apt/sources.list.d/*microsoft* /etc/apt/sources.list.d/*azure-cli*'
+}
+
 missing=()
 for package in "$@"; do
   command -v "$package" >/dev/null 2>&1 || missing+=("$package")
@@ -21,6 +30,8 @@ done
 if [ "${#missing[@]}" -eq 0 ]; then
   exit 0
 fi
+
+drop_vendor_lists
 
 attempts=3
 for ((attempt = 1; attempt <= attempts; attempt++)); do

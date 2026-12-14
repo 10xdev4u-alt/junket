@@ -117,6 +117,7 @@ class InstallCiToolsTests(unittest.TestCase):
         self.assertEqual(
             self.calls(),
             [
+                "sh -c rm -f /etc/apt/sources.list.d/*microsoft* /etc/apt/sources.list.d/*azure-cli*",
                 "apt-get update -o Acquire::Retries=3",
                 "apt-get install -y -o Acquire::Retries=3 junket-missing-tool",
             ],
@@ -128,6 +129,7 @@ class InstallCiToolsTests(unittest.TestCase):
         self.assertEqual(
             self.calls(),
             [
+                "sh -c rm -f /etc/apt/sources.list.d/*microsoft* /etc/apt/sources.list.d/*azure-cli*",
                 "apt-get update -o Acquire::Retries=3",
                 "apt-get install -y -o Acquire::Retries=3 junket-missing-tool",
                 "sleep 5",
@@ -143,6 +145,7 @@ class InstallCiToolsTests(unittest.TestCase):
         self.assertEqual(
             self.calls(),
             [
+                "sh -c rm -f /etc/apt/sources.list.d/*microsoft* /etc/apt/sources.list.d/*azure-cli*",
                 "apt-get update -o Acquire::Retries=3",
                 "sleep 5",
                 "rm -rf /var/lib/apt/lists",
@@ -157,6 +160,10 @@ class InstallCiToolsTests(unittest.TestCase):
         calls = self.calls()
         self.assertEqual(calls.count("apt-get install -y -o Acquire::Retries=3 junket-missing-tool"), 3)
         self.assertEqual(calls.count("rm -rf /var/lib/apt/lists"), 2)
+        self.assertEqual(
+            calls.count("sh -c rm -f /etc/apt/sources.list.d/*microsoft* /etc/apt/sources.list.d/*azure-cli*"),
+            1,
+        )
         # No sleep after the last attempt, so a broken mirror costs no extra time.
         self.assertEqual(calls.count("sleep 5"), 1)
         self.assertEqual(calls.count("sleep 10"), 1)
