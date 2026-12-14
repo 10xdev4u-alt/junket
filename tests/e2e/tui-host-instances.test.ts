@@ -2065,7 +2065,7 @@ await withHost(grantRuns(new Set(), true), { env: { JUNKET_PERMISSION_MODE: "ask
         const printed = await quitWith(session, "/exit");
         const second = sessionHolding(home, "HOST_ANSWER_B");
         expect(second).not.toBeNull();
-        expect(printed).toContain(`Resume this session with:\nfx --resume ${second}\n`);
+        expect(printed).toContain(`Resume this session with:\njunket --resume ${second}\n`);
         expect(printed).not.toContain(`junket --resume ${sessionHolding(home, "HOST_ANSWER_A")}`);
       });
     },
@@ -2093,7 +2093,7 @@ await withHost(grantRuns(new Set(), true), { env: { JUNKET_PERMISSION_MODE: "ask
         });
         const saved = sessionHolding(home, "HOST_ANSWER_A");
         expect(saved).not.toBeNull();
-        expect(printed).toContain(`Resume this session with:\nfx --resume ${saved}\n`);
+        expect(printed).toContain(`Resume this session with:\njunket --resume ${saved}\n`);
         // Resuming it brings back junket 1 alone, with no notice about the others.
         await withHost(answerByLetter, { args: `--resume ${saved}`, reuse: { home, workspace } }, async ({ session }) => {
           const pane = await session.waitForPane((value) => value.includes("HOST_ANSWER_A"), 30_000);
@@ -2120,7 +2120,7 @@ await withHost(grantRuns(new Set(), true), { env: { JUNKET_PERMISSION_MODE: "ask
         const printed = await quitWith(session, "/close");
         const last = sessionHolding(home, "HOST_ANSWER_B");
         expect(last).not.toBeNull();
-        expect(printed).toContain(`Resume this session with:\nfx --resume ${last}\n`);
+        expect(printed).toContain(`Resume this session with:\njunket --resume ${last}\n`);
       });
     },
     TIMEOUT,

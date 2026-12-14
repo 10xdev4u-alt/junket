@@ -5373,7 +5373,7 @@ pub fn Runtime(comptime App: type) type {
                     // selecting that line copies only the command. The blank
                     // line keeps a row between it and the input box while it
                     // is the newest entry.
-                    const lines = try app.alloc.print("Resume the original session with:\nfx --resume {s}\n\n", .{source_id});
+                    const lines = try app.alloc.print("Resume the original session with:\njunket --resume {s}\n\n", .{source_id});
                     defer app.alloc.free(lines);
                     try sink.appendRaw(lines);
                 },

@@ -946,7 +946,7 @@ test "terminal title clear restores a predictable empty state" {
 pub fn formatResumeHandoff(buffer: []u8, session_id: []const u8) ![]const u8 {
     return std.mem.print(
         buffer,
-        "{s}Resume this session with:\nfx --resume {s}{s}\n",
+        "{s}Resume this session with:\njunket --resume {s}{s}\n",
         .{ dim_style, session_id, reset_style },
     );
 }
@@ -1011,7 +1011,7 @@ test "resume handoff puts the command alone on the line under its label" {
     var buffer: [128]u8 = undefined;
     const message = try formatResumeHandoff(&buffer, "session-123");
     try std.testing.expectEqualStrings(
-        "\x1b[38;5;245mResume this session with:\nfx --resume session-123\x1b[0m\n",
+        "\x1b[38;5;245mResume this session with:\njunket --resume session-123\x1b[0m\n",
         message,
     );
 }
@@ -1023,7 +1023,7 @@ test "resume handoff follows the active muted theme shade" {
     var buffer: [128]u8 = undefined;
     const message = try formatResumeHandoff(&buffer, "session-123");
     try std.testing.expectEqualStrings(
-        "\x1b[38;5;247mResume this session with:\nfx --resume session-123\x1b[0m\n",
+        "\x1b[38;5;247mResume this session with:\njunket --resume session-123\x1b[0m\n",
         message,
     );
 }
