@@ -2263,6 +2263,28 @@ tmuxTest("provider picker consumes selection keys while inventory is pending", a
   expect(readFileSync(stderrPath, "utf8")).toBe("");
 }, TIMEOUT * 2);
 
+tmuxTest("provider picker opens on the connection in use", async () => {
+  home = mkdtempSync(join(tmpdir(), "fx-provider-picker-current-"));
+  stderrPath = join(home, "stderr.log");
+  writeFileSync(stderrPath, "");
+  gateway = startFxGateway([]);
+  session = await startFx(home, stderrPath, gateway);
+  await session.waitForComposer(TIMEOUT);
+
+  await session.sendText("/provider");
+  await session.waitForPane(
+    (pane) => pane.includes("local · settings · current") && pane.includes("codex"),
+    TIMEOUT,
+  );
+  // The picker used to leave the highlight on the first built-in row, so this
+  // Enter started the Codex sign-in for a home whose connection is local.
+  await session.sendKeys("Enter");
+  await session.waitForText("Already using local.", TIMEOUT);
+  expect(await session.captureFullScrollback()).not.toContain("Sign in with Codex");
+  await session.sendKeys("C-u");
+  expect(readFileSync(stderrPath, "utf8")).toBe("");
+}, 60_000);
+
 for (const scenario of [
   { name: "bare provider", command: "/provider" },
   { name: "login alias", command: "/login" },
@@ -2290,7 +2312,17 @@ for (const scenario of [
       await session.sendText("Keep the response active while I inspect provider settings.");
       await session.waitForText("Generating", TIMEOUT);
 
-      await session.sendText(scenario.command);
+      const command = scenario.command.trimEnd();
+      await session.sendLiteral(command);
+      if (command === "/login") {
+        await session.sendKeys("Enter");
+      } else {
+        // The picker opens on the connection in use, so a bare Enter would
+        // report "Already using local." Type a row to switch to: the busy
+        // rejection is about a switch, not about re-selecting the current
+        // provider.
+        await session.sendText(" codex");
+      }
       const notice = "Provider switching is unavailable until active and queued work finishes.";
       await session.waitForText(notice, TIMEOUT);
       const scrollback = await session.captureFullScrollback();
@@ -2468,7 +2500,9 @@ tmuxTest(
       session = await startFx(home, stderrPath, gateway, oauth.issuerUrl, undefined, env);
       await session.waitForComposer(TIMEOUT);
       await openProviderPicker(session);
-      await session.sendKeys("Enter");
+      // The picker opens on the connection in use (highlightActiveProvider),
+      // so a bare Enter would pick local. Type the sign-in row instead.
+      await session.sendText("codex");
       await session.waitForText("Saved credential storage is unavailable", TIMEOUT);
       expect(await session.captureFullScrollback()).not.toContain("Authorize with Codex");
       for (const name of ["auth.json", "chatgpt-auth.json", "grok-auth.json"]) {
@@ -3301,8 +3335,7 @@ tmuxTest(
     await session.sendText("/model openai/gpt-5.6-sol");
     await session.waitForText("Switched to openai/gpt-5.6-sol", TIMEOUT);
     await openProviderPicker(session);
-    await session.sendKeys("Down");
-    await session.sendKeys("Enter");
+    await session.sendText("codex");
     await session.waitForText("Sign in with Codex", TIMEOUT);
     await completeDisplayedCodexLogin(session, chatgptOauth);
     await session.waitForText("Switched to Codex subscription with gpt-5.6-sol.", TIMEOUT);
@@ -3406,8 +3439,7 @@ tmuxTest(
     // model stays beside the Codex model across the restart.
     expect(JSON.parse(readFileSync(settingsPath, "utf8")).models.local).toBe(localModelBefore);
     await openProviderPicker(session);
-    await session.sendKeys("Down");
-    await session.sendKeys("Enter");
+    await session.sendText("codex");
     await session.waitForText("Already using Codex subscription.", TIMEOUT);
     const restoredCodex = JSON.parse(readFileSync(settingsPath, "utf8"));
     expect(restoredCodex.provider).toBe("codex");
@@ -3428,8 +3460,7 @@ tmuxTest(
       { slug: "gpt-5.6-luna", visibility: "list", supported_in_api: true, supported_reasoning_levels: [{ effort: "medium" }], additional_speed_tiers: [], input_modalities: ["text"], context_window: 272000 },
     ]);
     await openProviderPicker(session);
-    await session.sendKeys("Down");
-    await session.sendKeys("Enter");
+    await session.sendText("codex");
     await session.waitForText("Sign in with Codex", TIMEOUT);
     await completeDisplayedCodexLogin(session, chatgptOauth);
     await session.waitForText("Switched to Codex subscription with gpt-5.4-mini.", TIMEOUT);
@@ -6218,9 +6249,7 @@ tmuxTest(
 
       const tokenCallsAfterLogin = grok.tokenCalls();
       await openProviderPicker(session);
-      await session.sendKeys("Down");
-      await session.sendKeys("Down");
-      await session.sendKeys("Enter");
+      await session.sendText("grok");
       await session.waitForText("Already using Grok subscription.", TIMEOUT);
       await session.sendText("/model");
       const grokCatalog = await session.waitForPane(
@@ -9772,7 +9801,7 @@ tmuxTest(
     );
     expect(providerList).not.toContain("Gemini API key");
 
-    await session.sendKeys("Enter");
+    await session.sendText("google");
     const methodList = await session.waitForPane(
       (pane) =>
         pane.includes("plan    · Sign in with Google (AI Ultra)") &&

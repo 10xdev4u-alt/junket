@@ -618,6 +618,39 @@ pub fn Runtime(comptime App: type) type {
             }
         }
 
+        /// Puts the highlight on the provider the session is using, so the
+        /// picker opens on the connection in use and one Down moves to its
+        /// neighbour. The host's gateway route lists no row (D-20), so a run on
+        /// it keeps the first row, as every run did before.
+        pub fn highlightActiveProvider(app: *App) void {
+            if (comptime !supported(App)) return;
+            const query = app.input_runtime.picker.activeProviderPickerQuery(&app.input_runtime.edit_state) orelse return;
+            if (query.stage != .provider) return;
+            // The composer changed while the refresh ran, so the typed text
+            // owns the highlight and the row it names must not depend on when
+            // the refresh finished.
+            if (app.input_runtime.picker.provider_text_edited) return;
+            // A loading column holds one status label and no rows: the row
+            // slots still hold whatever the last column left there.
+            if (columnStatus(app) != null) return;
+            var column: ColumnBuffer = .{};
+            const count = columnOptions(app, query, &column);
+            const active = provider_runtime.provider(app);
+            for (column.provider_rows[0..count], 0..) |row, index| {
+                const matches = switch (row) {
+                    .builtin => |id| id.eql(active),
+                    .configured => |definition_index| blk: {
+                        if (comptime !@hasField(App, "provider_selection")) break :blk false;
+                        break :blk active == .configured and
+                            std.mem.eql(u8, active.label(), app.provider_selection.definitions.definitions[definition_index].id);
+                    },
+                };
+                if (!matches) continue;
+                pinProviderHighlight(app, index, count);
+                return;
+            }
+        }
+
         fn pinProviderHighlight(app: *App, index: usize, count: usize) void {
             const picker = &app.input_runtime.picker;
             picker.provider_column_index = index;
@@ -1108,6 +1141,76 @@ test "provider column lists configured connections after built-ins with source a
     try std.testing.expectEqual(@as(usize, 1), column.count);
     try std.testing.expectEqualStrings("gw-demo", column.labels[0]);
     try std.testing.expectEqualStrings("mod demo-kit", column.annotations[0]);
+}
+
+test "provider picker opens on the active connection's row" {
+    const alloc = std.testing.allocator;
+    var app = ColumnTestApp.init(alloc);
+    defer app.deinit();
+
+    const arena = try alloc.create(std.heap.ArenaAllocator);
+    arena.* = .init(alloc);
+    const owned = arena.allocator();
+    const defs = try owned.alloc(configured_provider.Definition, 1);
+    defs[0] = .{
+        .id = "local",
+        .protocol = .@"openai-chat-completions",
+        .base_url = "http://127.0.0.1:11434/v1",
+        .auth = .none,
+        .mod_name = null,
+    };
+    app.provider_selection.definitions = .{ .definitions = defs, .arena = arena };
+    const local_id = try model_provider.parse("local").?.bind(app.provider_selection.definitions);
+    try app.provider_selection.replaceSelection(local_id, "local-model");
+    try app.input_runtime.textReplacementState().replace(alloc, "/provider ");
+
+    const rt = Runtime(ColumnTestApp);
+    rt.highlightActiveProvider(&app);
+    try std.testing.expectEqual(@as(usize, 3), app.input_runtime.picker.provider_column_index);
+
+    // One Down wraps from the connection in use to the first built-in row, so
+    // Enter there reaches Google's methods rather than starting a sign-in.
+    rt.navigate(&app, 1, list_window.default_max_picker_rows);
+    try std.testing.expectEqual(@as(usize, 0), app.input_runtime.picker.provider_column_index);
+}
+
+test "provider picker keeps the highlight a filter typed during the refresh set" {
+    const alloc = std.testing.allocator;
+    var app = ColumnTestApp.init(alloc);
+    defer app.deinit();
+
+    const arena = try alloc.create(std.heap.ArenaAllocator);
+    arena.* = .init(alloc);
+    const owned = arena.allocator();
+    const defs = try owned.alloc(configured_provider.Definition, 1);
+    defs[0] = .{
+        .id = "connection",
+        .protocol = .@"openai-chat-completions",
+        .base_url = "http://127.0.0.1:11434/v1",
+        .auth = .none,
+        .mod_name = null,
+    };
+    app.provider_selection.definitions = .{ .definitions = defs, .arena = arena };
+    const connection_id = try model_provider.parse("connection").?.bind(app.provider_selection.definitions);
+    try app.provider_selection.replaceSelection(connection_id, "a-model");
+    try app.input_runtime.textReplacementState().replace(alloc, "/provider ");
+
+    // The filter is typed while the credential refresh is still pending. The
+    // refresh finishes afterwards; `co` must select the row the same text
+    // selects when it is typed after the rows appear (codex, the first row).
+    try app.input_runtime.insertionState().insertSlice(alloc, "co", .preserve);
+    Runtime(ColumnTestApp).highlightActiveProvider(&app);
+    try std.testing.expectEqual(@as(usize, 0), app.input_runtime.picker.provider_column_index);
+}
+
+test "provider picker keeps the first row when the host gateway route lists none" {
+    const alloc = std.testing.allocator;
+    var app = ColumnTestApp.init(alloc);
+    defer app.deinit();
+    try app.input_runtime.textReplacementState().replace(alloc, "/provider ");
+
+    Runtime(ColumnTestApp).highlightActiveProvider(&app);
+    try std.testing.expectEqual(@as(usize, 0), app.input_runtime.picker.provider_column_index);
 }
 
 test "provider column fits all built-ins plus max configured connections" {
