@@ -2468,7 +2468,9 @@ tmuxTest(
       session = await startFx(home, stderrPath, gateway, oauth.issuerUrl, undefined, env);
       await session.waitForComposer(TIMEOUT);
       await openProviderPicker(session);
-      await session.sendKeys("Enter");
+      // The picker opens on the connection in use (highlightActiveProvider),
+      // so a bare Enter would pick local. Type the sign-in row instead.
+      await session.sendText("codex");
       await session.waitForText("Saved credential storage is unavailable", TIMEOUT);
       expect(await session.captureFullScrollback()).not.toContain("Authorize with Codex");
       for (const name of ["auth.json", "chatgpt-auth.json", "grok-auth.json"]) {
@@ -3301,8 +3303,7 @@ tmuxTest(
     await session.sendText("/model openai/gpt-5.6-sol");
     await session.waitForText("Switched to openai/gpt-5.6-sol", TIMEOUT);
     await openProviderPicker(session);
-    await session.sendKeys("Down");
-    await session.sendKeys("Enter");
+    await session.sendText("codex");
     await session.waitForText("Sign in with Codex", TIMEOUT);
     await completeDisplayedCodexLogin(session, chatgptOauth);
     await session.waitForText("Switched to Codex subscription with gpt-5.6-sol.", TIMEOUT);
@@ -3406,8 +3407,7 @@ tmuxTest(
     // model stays beside the Codex model across the restart.
     expect(JSON.parse(readFileSync(settingsPath, "utf8")).models.local).toBe(localModelBefore);
     await openProviderPicker(session);
-    await session.sendKeys("Down");
-    await session.sendKeys("Enter");
+    await session.sendText("codex");
     await session.waitForText("Already using Codex subscription.", TIMEOUT);
     const restoredCodex = JSON.parse(readFileSync(settingsPath, "utf8"));
     expect(restoredCodex.provider).toBe("codex");
@@ -3428,8 +3428,7 @@ tmuxTest(
       { slug: "gpt-5.6-luna", visibility: "list", supported_in_api: true, supported_reasoning_levels: [{ effort: "medium" }], additional_speed_tiers: [], input_modalities: ["text"], context_window: 272000 },
     ]);
     await openProviderPicker(session);
-    await session.sendKeys("Down");
-    await session.sendKeys("Enter");
+    await session.sendText("codex");
     await session.waitForText("Sign in with Codex", TIMEOUT);
     await completeDisplayedCodexLogin(session, chatgptOauth);
     await session.waitForText("Switched to Codex subscription with gpt-5.4-mini.", TIMEOUT);
@@ -6218,9 +6217,7 @@ tmuxTest(
 
       const tokenCallsAfterLogin = grok.tokenCalls();
       await openProviderPicker(session);
-      await session.sendKeys("Down");
-      await session.sendKeys("Down");
-      await session.sendKeys("Enter");
+      await session.sendText("grok");
       await session.waitForText("Already using Grok subscription.", TIMEOUT);
       await session.sendText("/model");
       const grokCatalog = await session.waitForPane(
@@ -9772,7 +9769,7 @@ tmuxTest(
     );
     expect(providerList).not.toContain("Gemini API key");
 
-    await session.sendKeys("Enter");
+    await session.sendText("google");
     const methodList = await session.waitForPane(
       (pane) =>
         pane.includes("plan    · Sign in with Google (AI Ultra)") &&
