@@ -92,6 +92,10 @@ export async function configureFakeGatewayConnection(
       protocol: "openai-chat-completions",
       base_url: `${baseUrl}/v1`,
       auth: options.authEnv ? { type: "bearer", env: options.authEnv } : { type: "none" },
+      // The gateway fixtures name a `toolChoice`; a connection sends the
+      // same choice as `tool_choice` only in this mode
+      // (src/gateway/chat_completions_protocol.zig:571-573).
+      tool_choice_mode: "send",
       fetch_models: true,
       ...(options.visionModel ? { vision_model: options.visionModel } : {}),
       ...(options.titleModel ? { title_model: options.titleModel } : {}),
