@@ -1896,11 +1896,11 @@ pub fn Runtime(comptime App: type) type {
                     const menu_owns_query = paste_rt.catalogMenuOwnsComposer(app);
                     if (app.input_runtime.edit_state.selectionRange() == null and
                         !menu_owns_query and
-                        completion_rt.hasModelQuery(app))
+                        completion_rt.hasModelQuery(app) and
+                        try completion_rt.advanceModelPickerOnSpace(app, agent))
                     {
-                        if (try completion_rt.advanceModelPickerOnSpace(app, agent)) {
-                            app.shell.render_requests.request(.footer);
-                        }
+                        // The picker took the space and moved to its next stage.
+                        app.shell.render_requests.request(.footer);
                     } else if (app.input_runtime.edit_state.selectionRange() == null and
                         !menu_owns_query and
                         !agent.stream.active and
@@ -7633,6 +7633,35 @@ test "model picker spaces do not commit before enter" {
     );
     try std.testing.expectEqualStrings(
         "/model anthropic/claude-sonnet-4.6 auto",
+        app.input_runtime.edit_state.input.items,
+    );
+}
+
+test "model picker space on a model with no speed stage keeps the typed space" {
+    const alloc = std.testing.allocator;
+    var app = try RoutingFakeApp.init(alloc);
+    defer app.deinit();
+    const model = "acme/thinker";
+    const efforts = [_]types.ReasoningEffort{
+        types.ReasoningEffort.literal("low"),
+        types.ReasoningEffort.literal("high"),
+    };
+    app.setGatewayControls(model, &efforts, false);
+    app.model_completion_values = &.{model};
+
+    // The space after the id opens the level list and leaves the picker there.
+    try feedRoutingBytes(&app, "/model " ++ model ++ " ");
+    try std.testing.expectEqual(
+        picker_state.ModelPickerStage.effort,
+        app.input_runtime.picker.model_picker_stage,
+    );
+
+    // This model has no speed stage, so the space cannot advance the picker. It
+    // still belongs to the composer: typed `/model acme/thinker low fast` keeps
+    // its space instead of submitting the level `lowfast`.
+    try feedRoutingBytes(&app, "low ");
+    try std.testing.expectEqualStrings(
+        "/model " ++ model ++ " low ",
         app.input_runtime.edit_state.input.items,
     );
 }
