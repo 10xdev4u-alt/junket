@@ -1894,9 +1894,10 @@ pub fn Runtime(comptime App: type) type {
                     // Under a catalog menu the composer is only its query, so
                     // a typed `/model <id> ` switches nothing.
                     const menu_owns_query = paste_rt.catalogMenuOwnsComposer(app);
-                    if (app.input_runtime.edit_state.selectionRange() == null and
+                    const space_at_model_picker = app.input_runtime.edit_state.selectionRange() == null and
                         !menu_owns_query and
-                        completion_rt.hasModelQuery(app) and
+                        completion_rt.hasModelQuery(app);
+                    if (space_at_model_picker and
                         try completion_rt.advanceModelPickerOnSpace(app, agent))
                     {
                         // The picker took the space and moved to its next stage.
@@ -1909,7 +1910,11 @@ pub fn Runtime(comptime App: type) type {
                     {
                         app.shell.render_requests.request(.footer);
                     } else {
-                        switch (try insertComposerSliceBounded(app, agent, " ", max_input_len, false)) {
+                        // A staged model picker that declined the space keeps
+                        // its choice: a model with no speed stage falls through
+                        // with the level staged, and the speed stage keeps the
+                        // highlighted fast mode, so Enter still submits it.
+                        switch (try insertComposerSliceBounded(app, agent, " ", max_input_len, space_at_model_picker)) {
                             .inserted => {
                                 syncCatalogMenus(app, agent);
                                 app.shell.render_requests.request(.footer);
@@ -7664,6 +7669,39 @@ test "model picker space on a model with no speed stage keeps the typed space" {
         "/model " ++ model ++ " low ",
         app.input_runtime.edit_state.input.items,
     );
+}
+
+test "model picker space at the speed stage keeps the staged fast choice" {
+    const alloc = std.testing.allocator;
+    var app = try RoutingFakeApp.init(alloc);
+    defer app.deinit();
+    const model = "acme/fast-thinker";
+    const efforts = [_]types.ReasoningEffort{types.ReasoningEffort.literal("high")};
+    app.setGatewayControls(model, &efforts, true);
+    app.model_completion_values = &.{model};
+
+    // The level's space opens the speed stage with Fast highlighted.
+    try feedRoutingBytes(&app, "/model " ++ model ++ " high ");
+    try std.testing.expectEqual(
+        picker_state.ModelPickerStage.fast,
+        app.input_runtime.picker.model_picker_stage,
+    );
+    try std.testing.expect(app.input_runtime.picker.selectedModelPickerFast());
+
+    // The speed stage never takes a space, so the picker keeps its choice and
+    // the space joins the composer. Clearing it here would make Enter submit
+    // the text instead of the highlighted speed.
+    try feedRoutingBytes(&app, " ");
+    try std.testing.expectEqualStrings(
+        "/model " ++ model ++ " high  ",
+        app.input_runtime.edit_state.input.items,
+    );
+    try std.testing.expect(app.input_runtime.picker.hasPendingModelPickerSelection());
+    try std.testing.expectEqual(
+        picker_state.ModelPickerStage.fast,
+        app.input_runtime.picker.model_picker_stage,
+    );
+    try std.testing.expect(app.input_runtime.picker.selectedModelPickerFast());
 }
 
 test "model picker space from effort reads the picked model's capabilities once" {
