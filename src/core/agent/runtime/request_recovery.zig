@@ -266,6 +266,18 @@ pub const RequestRecovery = struct {
         return .{ .save = .{ .record = record, .own_resend = self.record_own_resend } };
     }
 
+    /// Hands the record back when the write it went out with was refused, so
+    /// it is owed again. A record write the sink refuses stays owed the same
+    /// way (`writeRecordLocked` marks it written only after a `save` that
+    /// returns true, `:828-835`).
+    pub fn undoSendRecord(self: *RequestRecovery) void {
+        const io = io_mod.getIo();
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
+        self.record_written = false;
+        self.record_live = false;
+    }
+
     /// The record for the write that saves a response: a complete response
     /// clears it there, before its pieces reach the turn, so a death after
     /// that is not a death with a send in flight

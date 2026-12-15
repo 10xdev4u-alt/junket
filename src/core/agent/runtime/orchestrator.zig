@@ -5230,12 +5230,19 @@ fn persistSendProgress(
     const arena = scratch.allocator();
     const execution = try runtime_execution_memory.buildExecutionMemory(arena, current_turn_messages);
     const projected = try finalization.persistedExecution(arena, execution);
-    try appendTurnPiece(deps, finalization, .{
+    const record = request_recovery.sendRecord();
+    appendTurnPiece(deps, finalization, .{
         .user = .{ .text = @constCast(job.prompt), .images = job.images, .work_id = job.work_id, .author = job.author, .input_id = job.input_id },
         .execution = projected,
         .saved_execution = finalization.savedExecution(execution),
-        .recovery_record = request_recovery.sendRecord(),
-    });
+        .recovery_record = record,
+    }) catch |err| {
+        // The record went out with the pieces, and this write never landed, so
+        // it is owed again: a record write the sink refuses stays owed the
+        // same way (`src/core/agent/runtime/request_recovery.zig:828-835`).
+        if (std.meta.activeTag(record) == .save) request_recovery.undoSendRecord();
+        return err;
+    };
 }
 
 /// Hands the model's tool calls to `append_turn_piece` before any of them
@@ -5820,6 +5827,22 @@ test "a send on a provider with no write before it puts a resumed turn on disk" 
     // The record alone has no open turn to go in, so it waits for the pieces.
     try persistSendProgress(&deps, &finalization, fixture.job(), &.{}, &request);
     try std.testing.expectEqual(@as(usize, 0), fake.recovery_record_writes);
+
+    // A write the log refuses hands the record back: it never landed, so it is
+    // owed again rather than read as written.
+    const RefusedSink = struct {
+        fn append(_: *anyopaque, _: runtime_deps.TurnProgress) !void {
+            return error.SessionCommitFailed;
+        }
+    };
+    {
+        var refused = runtime_request_recovery.RequestRecovery.init(&deps, &fixture.cancel_flag, .{});
+        defer refused.deinit();
+        _ = try refused.start(false, .{ .record = on_the_wire, .crashes = 1 });
+        deps.append_turn_piece = RefusedSink.append;
+        try std.testing.expectError(error.SessionCommitFailed, persistSendProgress(&deps, &finalization, fixture.job(), &.{}, &refused));
+        try std.testing.expect(refused.sendRecord() == .save);
+    }
 
     // With a session log, the send's first write carries the pieces and the
     // record, so a kill with the request unanswered leaves them on disk.
