@@ -68,22 +68,24 @@ class StaleLegacyNamesTest(unittest.TestCase):
 
 
 class MainTest(unittest.TestCase):
-    def run_main(self, files: dict[str, str]) -> tuple[int, str, str]:
+    def run_main(
+        self,
+        files: dict[str, str],
+        out_of_matrix: dict[str, str] | None = None,
+    ) -> tuple[int, str, str]:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for name, text in files.items():
                 (root / name).write_text(text, encoding="utf-8")
             stdout, stderr = io.StringIO(), io.StringIO()
-            with mock.patch.object(e2e_matrix, "FILES", root), contextlib.redirect_stdout(
-                stdout
-            ), contextlib.redirect_stderr(stderr):
+            with mock.patch.object(e2e_matrix, "FILES", root), mock.patch.object(
+                e2e_matrix, "OUT_OF_MATRIX", out_of_matrix or {}
+            ), contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
                 code = e2e_matrix.main()
             return code, stdout.getvalue(), stderr.getvalue()
 
     def test_prints_only_the_marked_files(self):
-        code, stdout, stderr = self.run_main(
-            {"clean.test.ts": CLEAN, "plain.test.ts": 'test("x", () => {});\n'}
-        )
+        code, stdout, stderr = self.run_main({"clean.test.ts": CLEAN})
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(stdout), ["clean.test.ts"])
         self.assertEqual(stderr, "")
@@ -100,6 +102,41 @@ class MainTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(stdout, "")
         self.assertIn("// e2e-matrix", stderr)
+
+    def test_a_suite_with_no_marker_and_no_reason_fails(self):
+        code, stdout, stderr = self.run_main(
+            {"clean.test.ts": CLEAN, "plain.test.ts": 'test("x", () => {});\n'}
+        )
+        self.assertEqual(code, 1)
+        self.assertEqual(stdout, "")
+        self.assertIn("tests/e2e/plain.test.ts", stderr)
+        self.assertIn("OUT_OF_MATRIX", stderr)
+
+    def test_a_suite_that_says_why_it_stays_out_is_allowed(self):
+        code, stdout, stderr = self.run_main(
+            {"clean.test.ts": CLEAN, "plain.test.ts": 'test("x", () => {});\n'},
+            {"plain.test.ts": "tests the host route (D-20)"},
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(stdout), ["clean.test.ts"])
+        self.assertEqual(stderr, "")
+
+    def test_a_listed_suite_that_opts_in_must_leave_the_list(self):
+        code, stdout, stderr = self.run_main(
+            {"clean.test.ts": CLEAN}, {"clean.test.ts": "tests the host route (D-20)"}
+        )
+        self.assertEqual(code, 1)
+        self.assertEqual(stdout, "")
+        self.assertIn("clean.test.ts", stderr)
+        self.assertIn("OUT_OF_MATRIX", stderr)
+
+    def test_a_listed_suite_that_is_gone_must_leave_the_list(self):
+        code, stdout, stderr = self.run_main(
+            {"clean.test.ts": CLEAN}, {"gone.test.ts": "tests the host route (D-20)"}
+        )
+        self.assertEqual(code, 1)
+        self.assertEqual(stdout, "")
+        self.assertIn("gone.test.ts", stderr)
 
 
 if __name__ == "__main__":
