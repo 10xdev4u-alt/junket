@@ -1925,18 +1925,12 @@ describe("Vision route fake Gateway", () => {
     TIMEOUT,
   );
 
-  // A configured connection cannot report the capture over
-  // `image_adapter_output_bytes`: the codec's content bound is set from the
-  // capture limit (`src/gateway/chat_completions.zig:212`, and the Messages
-  // path at `:219`), and crossing it fails the stream with `ContentTooLarge`
-  // (`src/gateway/chat_completions_protocol.zig:755`) instead of handing the
-  // reply back for the executor's own comparison
-  // (`src/core/agent/runtime/vision_executor.zig:353-370`). Any failed vision
-  // stream reads as `vision_unavailable` (`src/core/agent/runtime/
-  // image_provider.zig:110-112`), so the result loses its
-  // `output_limit_exceeded` diagnosis here. Issue #192 tracks the fix; the
-  // body stays for it.
-  test.skipIf(true)(
+  // The capture limit bounds the Vision call's own capture, not the
+  // transport (`src/core/agent/runtime/image_provider.zig:88-96`), so an
+  // over-limit reply reaches the executor's size comparison
+  // (`src/core/agent/runtime/vision_executor.zig:353-370`) and reads as
+  // `output_limit_exceeded` rather than as an outage (issue #192).
+  test(
     "junket ask applies image_adapter_output_bytes to Vision provider capture",
     async () => {
       const root = createIsolatedRoot();
