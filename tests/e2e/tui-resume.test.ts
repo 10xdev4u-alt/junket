@@ -9894,16 +9894,12 @@ test.skipIf(!tmuxAvailable())(
 /// (`src/core/recovery/recovery.zig` crash_loop_notice).
 const LOOP_NOTICE = "This turn crashed junket three times, so junket stopped it. Send a message to go on.";
 
-// Skipped everywhere (issue #188): the crash-loop guard misses a death that lands before a
-// resumed turn's first write. The pieces and the `turn_continued` marker are
-// meant to go out before the send (src/core/session/session_adapter.zig:3256-
-// 3258), but they land only with the first step's result, so kill 2 below,
-// with its request unanswered, leaves no marker. The guard then counts two of
-// the three crashes (src/core/session/session_adapter.zig:4290-4297,
-// src/core/recovery/recovery.zig:274-282) and resumes instead of stopping.
-// The body stays for the fix: restore `test.skipIf(!tmuxAvailable())` once a
-// crash with the request unanswered is counted.
-test.skipIf(true)(
+// The guard reads a resumed turn's deaths from its `turn_continued` marker. A
+// configured connection's send has no other write before it, so the turn's
+// pieces and its record go out first (src/core/agent/runtime/orchestrator.zig
+// `persistSendProgress`), and kill 2 below, with its request unanswered, still
+// counts (src/core/recovery/recovery.zig:274-282).
+test.skipIf(!tmuxAvailable())(
   "a turn that crashes junket three times stops with the reason and asks nothing",
   async () => {
     const fixture = resumeFixture("fx-auto-resume-loop-");
@@ -10517,14 +10513,11 @@ test.skipIf(!tmuxAvailable())(
       expect(pane).not.toContain(LOOP_NOTICE);
       await active.waitForComposer(TIMEOUT);
       expect(continuations).toBe(3);
-      // None of the three closes counted as a death: every continuation that
-      // wrote a marker says 0. The log keeps two markers, not three: a resumed
-      // turn's pieces and its marker are meant to go out before its send
-      // (src/core/session/session_adapter.zig:3256-3258), but they landed only
-      // with the first step's result, so the continuation closed with its
-      // request unanswered wrote none (observed in the log this test reads;
-      // issue #188 tracks the same gap for the crash-loop guard).
-      expect(continuedCrashes(fixture.home, id)).toEqual([0, 0]);
+      // None of the three closes counted as a death: every continuation says
+      // 0. Each one writes its marker before its send, with its pieces
+      // (src/core/agent/runtime/orchestrator.zig:5217 `persistSendProgress`),
+      // so all three are in the log.
+      expect(continuedCrashes(fixture.home, id)).toEqual([0, 0, 0]);
       expect(readFileSync(fourth.stderrPath, "utf8")).toBe("");
     } finally {
       await active?.kill();
