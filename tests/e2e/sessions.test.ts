@@ -8399,10 +8399,10 @@ test.skipIf(!tmuxAvailable())("an app whose disk fills keeps running, and the se
     const log = join(storeRoot(fixture.home), id, "log.jsonl");
 
     // No room at all: the prompt cannot be saved, so the turn fails with the
-    // size limit. A configured connection writes nothing before its send
-    // (`src/core/agent/runtime/orchestrator.zig:11373-11391`: only the gateway
-    // checkpoints first), so the model is asked once and its answer is
-    // dropped when saving fails. Nothing of the prompt reaches the log.
+    // size limit. A configured send writes the turn's pieces before its
+    // request (`src/core/agent/runtime/orchestrator.zig:11494`
+    // `persistSendProgress`), so the turn ends on that failed write and the
+    // model is never asked. Nothing of the prompt reaches the log.
     const asked = gateway.requests.length;
     const whole = readFileSync(log);
     let app2 = await launch(id, Math.floor(whole.length / SH_LIMIT_BLOCK));
@@ -8411,7 +8411,7 @@ test.skipIf(!tmuxAvailable())("an app whose disk fills keeps running, and the se
     await app2.waitForComposer(TIMEOUT);
     await quit();
     const refusedAt = gateway.requests.length;
-    expect(refusedAt).toBe(asked + 1);
+    expect(refusedAt).toBe(asked);
     expect(readFileSync(log)).toEqual(whole);
 
     // Room for the turn's start (about 1.6 KB) but not its 6 KB answer: the
