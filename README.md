@@ -66,7 +66,7 @@ What is not done, and where it is tracked:
 |---|---|---|
 | Metered provider | command auth can carry a rotating `base_url` with the token, but no real metered endpoint has exercised it | #2, #12, #4 |
 | Vercel surfaces | removed: no sign-in, team picker, usage dashboard, or remote runner; a saved session can still renew through its own issuer (D-25) | done (#3, #15, #57) |
-| End-to-end suite | the Bun and tmux suite runs in CI, one file in the matrix; the rest still configure the retired gateway provider | #83, #87 |
+| End-to-end suite | the Bun and tmux suite runs in CI, one matrix job per file; every top-level suite file is either in the matrix or named with the reason it cannot run on a configured connection | #83 |
 | GUI | deferred; the render surface is the seam | #5 |
 
 ## Privacy

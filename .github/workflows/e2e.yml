@@ -154,10 +154,10 @@ jobs:
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      # `files` already applied the one rule that matters: a file joins only
-      # after it has been green here. The rest of tests/e2e still fails on
-      # `main` because it names the gateway provider D-20 retired; #87 ports
-      # them one file per pull request.
+      # `files` already applied the one rule that matters: a suite is in the
+      # matrix or named in `OUT_OF_MATRIX` with a reason. The six suites no
+      # port can bring in test the host route D-20 keeps for embeddings, or a
+      # mode a configured connection refuses.
       matrix:
         file: ${{ fromJson(needs.files.outputs.files) }}
     steps:
