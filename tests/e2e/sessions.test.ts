@@ -3055,7 +3055,7 @@ async function waitForForkNotice(session: TmuxSession, source: string, prompt: s
   return session.waitForPane((pane) => {
     const lines = pane.split("\n");
     const label = lines.lastIndexOf(FORK_RESUME_LABEL);
-    return label >= 0 && lines[label + 1] === `fx --resume ${source}` && lines[label + 2] === "" && composerContains(pane, prompt);
+    return label >= 0 && lines[label + 1] === `junket --resume ${source}` && lines[label + 2] === "" && composerContains(pane, prompt);
   }, TIMEOUT);
 }
 
@@ -3069,7 +3069,7 @@ function expectForkNoticeAfterReplay(lines: string[], lastReplayed: string, titl
   expect(replayed).toBeGreaterThanOrEqual(0);
   expect(notice).toBeGreaterThan(replayed);
   expect(label).toBeGreaterThan(notice);
-  expect(lines[label + 1]).toBe(`fx --resume ${source}`);
+  expect(lines[label + 1]).toBe(`junket --resume ${source}`);
   // A blank row keeps the command off the input box below it.
   expect(lines[label + 2]).toBe("");
   expect(lines.some((line) => line.includes("original session junket --resume"))).toBe(false);
@@ -3286,7 +3286,7 @@ test.skipIf(!tmuxAvailable())(forkTest, async () => {
     // The next prompt follows the notice with one blank row between them.
     const continued = (await app.session.captureFullScrollback()).split("\n");
     const label = continued.lastIndexOf(FORK_RESUME_LABEL);
-    expect(continued.slice(label, label + 4)).toEqual([FORK_RESUME_LABEL, `fx --resume ${source}`, "", "┃ A new second prompt in the fork."]);
+    expect(continued.slice(label, label + 4)).toEqual([FORK_RESUME_LABEL, `junket --resume ${source}`, "", "┃ A new second prompt in the fork."]);
     await quitApp(app);
     expect(readFileSync(join(storeRoot(fixture.home), fork, "log.jsonl"), "utf8")).toContain("A new second prompt in the fork.");
     expect(readFileSync(sourcePath).equals(sourceAfterFork)).toBe(true);
@@ -3476,7 +3476,7 @@ test.skipIf(!tmuxAvailable())("/fork stops a subagent waiting on a long shell co
       await app.session.waitForPane((pane) => {
         const lines = pane.split("\n");
         const label = lines.lastIndexOf(FORK_RESUME_LABEL);
-        return label >= 0 && lines[label + 1] === `fx --resume ${source}` && composerContains(pane, "Fork shell prompt two.");
+        return label >= 0 && lines[label + 1] === `junket --resume ${source}` && composerContains(pane, "Fork shell prompt two.");
       }, 10_000);
     } catch (error) {
       console.log(`<timeout> the fork did not switch within 10 s while the subagent waited on its shell; screen:\n${await app.session.capturePane()}`);

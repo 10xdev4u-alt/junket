@@ -1,9 +1,9 @@
 ---------------------------- MODULE ShellSession ----------------------------
 (***************************************************************************)
-(* The session the interactive app has open, and what fx tells the user   *)
+(* The session the interactive app has open, and what fx tells the user    *)
 (* about it (D90): `/status` shows its id and whether it is saved, and     *)
-(* quitting prints `fx --resume <id>` for a saved session. Saved means its *)
-(* log is on disk, so a resume opens it.                                   *)
+(* quitting prints `junket --resume <id>` for a saved session. Saved means *)
+(* its log is on disk, so a resume opens it.                               *)
 (*                                                                         *)
 (* One profile outlives many processes. A launch opens a new session,      *)
 (* resumes a saved one, or finds no usable store and opens none. In a      *)
@@ -124,7 +124,7 @@ Launch(i) ==
   /\ last' = Obs("launch", i, 0, FALSE, None)
   /\ UNCHANGED <<turnOpen, onDisk, turns, discarded, ended>>
 
-(* `fx --resume <id>`, as the exit line or `/status` gives it.             *)
+(* `junket --resume <id>`, as the exit line or `/status` gives it.         *)
 LaunchResume(i) ==
   /\ ~running
   /\ i \in onDisk
@@ -278,7 +278,7 @@ TypeOK ==
 (* `/status` names the session that is open, or none.                      *)
 StatusNamesOpenSession == last.op = "status" => last.id = cur
 
-(* A session `/status` calls saved is on disk, so `fx --resume` opens it.  *)
+(* A `/status`-saved session is on disk, so `junket --resume` opens it.    *)
 StatusSavedIsOnDisk == last.op = "status" /\ last.saved => last.id \in onDisk
 
 (* A session `/status` calls unsaved is not on disk, so it is not called   *)

@@ -6,7 +6,7 @@
 (*                                                                         *)
 (* Resume.tla models the interactive app across its exits. This model      *)
 (* takes its launch rule as given and checks the headless hosts' ends. A   *)
-(* launch, `fx --resume` or an ACP prompt with `continueRecovery`,         *)
+(* launch, `junket --resume` or an ACP prompt with `continueRecovery`,     *)
 (* continues a turn the log left open. The turn's newest record decides    *)
 (* whether that end counts as a death: a record saved with its send counts *)
 (* (the crash guard asks the user after two), and one marked clean by a    *)
