@@ -5003,11 +5003,9 @@ describe.skipIf(SKIP)("tui: custom shortcuts", () => {
   const replySettled = (text: string) => (pane: string) =>
     pane.includes(text) && turnSettled(pane) && hasEmptyComposer(pane);
 
-  // A `select_model` preset names one built-in provider, and a configured
-  // connection is refused there (`src/core/shortcuts/shortcut_map.zig:285` and
-  // `:308`), so no preset can target the connection a suite runs on. The
-  // parsing and refusal are unit-tested beside that code.
-  test.skip(
+  // A `select_model` preset names the connection the suite runs on, so the
+  // setter can save it and the key applies it.
+  test(
     "custom shortcut saved by the config setter during a turn applies on the key press after that turn",
     async () => {
       const fixture = createModelsMenuFixture();

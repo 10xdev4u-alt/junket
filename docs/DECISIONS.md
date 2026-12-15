@@ -455,3 +455,27 @@ did, and the field means nothing to either provider.
 
 A user message with a tool call ID but without the permission-feedback marker is
 still rejected as broken history, in all three configured protocols.
+
+## D-27 — A personal shortcut preset names a connection
+
+A `select_model` shortcut names its target the way `settings.provider` names
+one: a built-in provider, or the id of a configured connection, such as
+`{"provider":"local","model":"my-model","effort":"high","fast_mode":false}`.
+The parser took only the built-in names (`src/core/shortcuts/shortcut_map.zig:277-320`),
+and D-20 leaves `gateway` unreachable for a user while `codex`, `grok`, and
+`google` each need their own sign-in, so on every route this fork offers a
+preset could never apply.
+
+*Why:* the apply step already had the comparison it needed.
+`provider_runtime.providerOf` returns the agent's provider
+(`src/core/app/provider_runtime.zig:153`), and `ProviderId.eql` compares two
+configured providers by name (`src/core/config/model_provider.zig:47-53`), so
+only the parse refused the name. A preset still switches no connection: it
+names the one the agent is on and refuses with `provider_mismatch` on another
+(`src/core/shortcuts/check.zig:25-32`). A name with no definition yet stays
+inert rather than an error, because a profile may name a connection a later
+edit adds, and the catalog check refuses a model that connection does not serve.
+
+The refusal also blocked the setter, so the same fix lets `junket config set
+shortcuts.<chord> '{"provider":"local",...}'` write a usable preset
+(`src/core/cli/cli_config.zig:320-346`).

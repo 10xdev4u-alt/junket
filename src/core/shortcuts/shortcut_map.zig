@@ -281,8 +281,10 @@ fn fillPreset(object: std.json.ObjectMap, problem: *Problem, out: ?*Preset) Pars
 
     const provider_value = object.get("provider") orelse return fail(problem, "provider", error.MissingField);
     if (provider_value != .string) return fail(problem, "provider", error.InvalidProvider);
+    // A connection is named the way `settings.provider` names one, so this parse
+    // does not need the connection to be defined yet: applying the preset
+    // compares the name with the agent's connection and refuses another.
     const provider = model_provider.parse(provider_value.string) orelse return fail(problem, "provider", error.InvalidProvider);
-    if (provider == .configured) return fail(problem, "provider", error.InvalidProvider);
 
     const model_value = object.get("model") orelse return fail(problem, "model", error.MissingField);
     if (model_value != .string) return fail(problem, "model", error.InvalidModel);
@@ -305,7 +307,6 @@ fn writePreset(
     fast_mode: bool,
     out: ?*Preset,
 ) ParseError!void {
-    if (provider == .configured) return error.InvalidProvider;
     durable_model.validate(model_text) catch return error.InvalidModel;
     if (!text_utils.isTerminalSafe(model_text)) return error.InvalidModel;
 
@@ -378,6 +379,18 @@ test "map reads both action kinds and finds each chord" {
     const alt_m = map.find(chordOf("alt+m")).?;
     try std.testing.expectEqualStrings("/model", alt_m.action.command.text());
     try std.testing.expect(map.find(chordOf("ctrl+2")) == null);
+}
+
+test "a preset names a configured connection the way a setting names one" {
+    const map = try parseMapText(
+        \\{"ctrl+3":{"provider":"local","model":"m","effort":"low","fast_mode":false}}
+    );
+    const preset = map.find(chordOf("ctrl+3")).?.action.select_model;
+    try std.testing.expect(preset.provider == .configured);
+    try std.testing.expectEqualStrings("local", preset.provider.label());
+    try std.testing.expectEqualStrings("m", preset.model());
+    try std.testing.expectEqualStrings("low", preset.effort.label());
+    try std.testing.expect(!preset.fast_mode);
 }
 
 test "a chord with a dot is a key, and the map keeps it" {
@@ -650,7 +663,9 @@ fn expectMapLaws(map: *const Map) !void {
                 try std.testing.expect(text_utils.isTerminalSafe(command.text()));
             },
             .select_model => |preset| {
-                try std.testing.expect(preset.provider != .configured);
+                // Whatever the map holds, the name it prints is one the provider
+                // parser accepts, so the map can be written back and read again.
+                try std.testing.expect(model_provider.parse(preset.provider.label()) != null);
                 try std.testing.expect(preset.model().len <= max_model_bytes);
                 try durable_model.validate(preset.model());
                 try std.testing.expect(text_utils.isTerminalSafe(preset.model()));

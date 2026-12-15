@@ -155,6 +155,24 @@ test "profile shortcuts load the valid map and report malformed content as inval
     try std.testing.expect(map.find(shortcut_rules.Chord.parse("ctrl+1").?) != null);
 }
 
+test "profile shortcuts load a preset that names a configured connection" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const home = try tempHome(&tmp);
+    defer std.testing.allocator.free(home);
+
+    var map: shortcut_rules.Map = .{};
+    try writeProfile(tmp.dir, "home/.junket/settings.json",
+        \\{"shortcuts":{"ctrl+2":{"provider":"local","model":"m","effort":"high","fast_mode":false}}}
+    );
+    const loaded = try readInto(std.testing.allocator, home, &map);
+    try std.testing.expectEqual(std.meta.Tag(Load).loaded, std.meta.activeTag(loaded));
+    const preset = map.find(shortcut_rules.Chord.parse("ctrl+2").?).?.action.select_model;
+    try std.testing.expectEqualStrings("local", preset.provider.label());
+    try std.testing.expectEqualStrings("m", preset.model());
+    try std.testing.expectEqualStrings("high", preset.effort.label());
+}
+
 test "profile stamp changes on atomic replace and on a resized edit" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
