@@ -284,16 +284,18 @@ describe("Ctrl+O full detail", () => {
       await Bun.sleep(3_000);
       session = await start(`${shellQuote(binary)} --resume ${onlySessionId(env.home)}`, env.workspace, env.env);
       const resumed = await fullDetail(session);
-      // The prompt keeps its time, its reply its details and the call its line.
-      // The result of a call the stopped request never answered in a finished
-      // step is not on disk, so the resumed turn marks it as partly run rather
-      // than claiming it ran (src/core/continuation/continuation.zig:73).
+      // The prompt keeps its time, its reply its details and the call its
+      // line. A completed step's result reaches the log before the next
+      // request (`src/core/agent/runtime/orchestrator.zig:5217
+      // persistSendProgress`), as the gateway route's checkpoint always did,
+      // so the resumed turn shows the call ran with its output.
       expectInOrder(resumed, [
         ["┃ Stop me midway"],
         ["Checking the folder."],
         [MODEL, "in 120", "out 18", genId(4)],
-        ["Failed printf 'alpha\\nbeta\\n'"],
-        ["junket stopped while this tool was running, so it may have partly run"],
+        ["Ran", "printf 'alpha\\nbeta\\n'"],
+        ["alpha"],
+        ["beta"],
         ["junket stopped before this turn finished"],
       ]);
       const [sent, shown] = [promptTimes(live)[0]!, promptTimes(resumed)[0]!];

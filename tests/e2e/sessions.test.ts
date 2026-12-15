@@ -981,20 +981,19 @@ test("junket ask saves to v2, resumes by id and by last, and never writes v1", a
     expect(first.output).toBe("V2_FIRST_ANSWER");
     const id: string = first.session_id;
     expect(id.length).toBeGreaterThan(0);
-    // The first turn saves the toolbox menu it sent (D103), checkpoints
-    // recovery before the model call, then saves the runtime context it
-    // captured (D94) and clears the checkpoint after the call completes,
-    // alongside the model call (D96). The context names the model in use, so
-    // it is captured at the turn's first step
-    // (src/core/agent/runtime/orchestrator.zig:10466), after that step's
-    // checkpoint (src/core/session/session_adapter.zig:3221).
+    // The first turn saves the toolbox menu it sent (D103), then writes the
+    // runtime context it captured at the first step (D94) together with the
+    // send's recovery record, and clears the record after the call completes,
+    // alongside the model call (D96). The record rides the turn's pieces in
+    // one write, pieces first, so it follows the context
+    // (src/core/agent/runtime/orchestrator.zig:5217 `persistSendProgress`).
     expect(shape(logLines(fixture.home, id))).toEqual([
       "session_created",
       "turn_started",
       "item:user",
       "item:toolbox_menu",
-      "item:recovery",
       "item:runtime_context",
+      "item:recovery",
       "item:model_call",
       "item:recovery",
       "item:assistant",
@@ -8400,10 +8399,10 @@ test.skipIf(!tmuxAvailable())("an app whose disk fills keeps running, and the se
     const log = join(storeRoot(fixture.home), id, "log.jsonl");
 
     // No room at all: the prompt cannot be saved, so the turn fails with the
-    // size limit. A configured connection writes nothing before its send
-    // (`src/core/agent/runtime/orchestrator.zig:11373-11391`: only the gateway
-    // checkpoints first), so the model is asked once and its answer is
-    // dropped when saving fails. Nothing of the prompt reaches the log.
+    // size limit. A configured send writes the turn's pieces before its
+    // request (`src/core/agent/runtime/orchestrator.zig:11494`
+    // `persistSendProgress`), so the turn ends on that failed write and the
+    // model is never asked. Nothing of the prompt reaches the log.
     const asked = gateway.requests.length;
     const whole = readFileSync(log);
     let app2 = await launch(id, Math.floor(whole.length / SH_LIMIT_BLOCK));
@@ -8412,7 +8411,7 @@ test.skipIf(!tmuxAvailable())("an app whose disk fills keeps running, and the se
     await app2.waitForComposer(TIMEOUT);
     await quit();
     const refusedAt = gateway.requests.length;
-    expect(refusedAt).toBe(asked + 1);
+    expect(refusedAt).toBe(asked);
     expect(readFileSync(log)).toEqual(whole);
 
     // Room for the turn's start (about 1.6 KB) but not its 6 KB answer: the

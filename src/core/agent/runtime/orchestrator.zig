@@ -5206,6 +5206,45 @@ fn persistPromptAtStart(
     debug_trace.logf("session", "event=prompt_at_start_unsaved err={s}", .{@errorName(saved)});
 }
 
+/// Writes the turn's pieces and the record of the send that follows, for a
+/// provider whose send has no other write before it. A fresh turn is already
+/// on disk, so only the record goes out. A resumed turn is not, and its first
+/// write goes here: the pieces carry the `turn_continued` marker, so a kill
+/// with the request unanswered leaves the marker, the prompt, and the record
+/// on disk and counts as a crash (`tests/tla/recovery/Resume.tla`
+/// CrashLoopStops, issue #188). A host that keeps the record but not the
+/// pieces writes the record alone.
+fn persistSendProgress(
+    deps: *const AgentRuntimeDeps,
+    finalization: *TurnFinalizationGuard,
+    job: QueuedPrompt,
+    current_turn_messages: []const ChatMessage,
+    request_recovery: *runtime_request_recovery.RequestRecovery,
+) !void {
+    if (deps.append_turn_piece == null) {
+        request_recovery.flushRecord();
+        return;
+    }
+    var scratch = std.heap.ArenaAllocator.init(std.heap.c_allocator);
+    defer mem_utils.deinit_arena(scratch);
+    const arena = scratch.allocator();
+    const execution = try runtime_execution_memory.buildExecutionMemory(arena, current_turn_messages);
+    const projected = try finalization.persistedExecution(arena, execution);
+    const record = request_recovery.sendRecord();
+    appendTurnPiece(deps, finalization, .{
+        .user = .{ .text = @constCast(job.prompt), .images = job.images, .work_id = job.work_id, .author = job.author, .input_id = job.input_id },
+        .execution = projected,
+        .saved_execution = finalization.savedExecution(execution),
+        .recovery_record = record,
+    }) catch |err| {
+        // The record went out with the pieces, and this write never landed, so
+        // it is owed again: a record write the sink refuses stays owed the
+        // same way (`src/core/agent/runtime/request_recovery.zig:828-835`).
+        if (std.meta.activeTag(record) == .save) request_recovery.undoSendRecord();
+        return err;
+    };
+}
+
 /// Hands the model's tool calls to `append_turn_piece` before any of them
 /// runs (D28). Execution memory holds only finished exchanges, so the calls
 /// travel apart, in the form a finished step saves them, with the text of
@@ -5747,6 +5786,100 @@ test "each write of a turn's pieces to a session log marks the turn saved" {
         try std.testing.expectError(error.SessionCommitFailed, appendRunningToolCalls(&deps, &finalization, fixture.job(), &messages, &running));
         try std.testing.expect(!finalization.turn_saved);
     }
+}
+
+test "a send on a provider with no write before it puts a resumed turn on disk" {
+    const support = @import("tests/support.zig");
+    const Sink = struct {
+        appends: usize = 0,
+        text: ?[]u8 = null,
+        record: types.RecoveryRecordWrite = .keep,
+
+        fn append(raw: *anyopaque, progress: runtime_deps.TurnProgress) !void {
+            const self: *@This() = @ptrCast(@alignCast(raw));
+            self.appends += 1;
+            self.record = progress.recovery_record;
+            if (self.text) |text| std.testing.allocator.free(text);
+            self.text = try std.testing.allocator.dupe(u8, progress.user.text);
+        }
+    };
+    var sink: Sink = .{};
+    defer if (sink.text) |text| std.testing.allocator.free(text);
+    var fake = support.FakeAgentRuntimeDeps.init(std.testing.allocator);
+    defer fake.deinit();
+    // The turn has not reached the log yet, as a resumed turn's has not.
+    fake.enable_recovery_record = true;
+    fake.recovery_turn_written = false;
+    var deps = fake.deps();
+    var fixture: support.PromptFixture = .{};
+    var finalization = TurnFinalizationGuard.init(&deps, 1, support.testLifecycleContext(
+        hooks.RuntimeView.empty(),
+        std.testing.allocator,
+        fixture.workspace_root,
+    ));
+    defer finalization.deinit();
+    var first: recovery_rules.State = .{};
+    const on_the_wire = recovery_rules.step(&first, .{ .start = .{} }, 1_000).save.?;
+    var request = runtime_request_recovery.RequestRecovery.init(&deps, &fixture.cancel_flag, .{});
+    defer request.deinit();
+    _ = try request.start(false, .{ .record = on_the_wire, .crashes = 1 });
+
+    // The record alone has no open turn to go in, so it waits for the pieces.
+    try persistSendProgress(&deps, &finalization, fixture.job(), &.{}, &request);
+    try std.testing.expectEqual(@as(usize, 0), fake.recovery_record_writes);
+
+    // A write the log refuses hands the record back: it never landed, so it is
+    // owed again rather than read as written.
+    const RefusedSink = struct {
+        fn append(_: *anyopaque, _: runtime_deps.TurnProgress) !void {
+            return error.SessionCommitFailed;
+        }
+    };
+    {
+        var refused = runtime_request_recovery.RequestRecovery.init(&deps, &fixture.cancel_flag, .{});
+        defer refused.deinit();
+        _ = try refused.start(false, .{ .record = on_the_wire, .crashes = 1 });
+        deps.append_turn_piece = RefusedSink.append;
+        try std.testing.expectError(error.SessionCommitFailed, persistSendProgress(&deps, &finalization, fixture.job(), &.{}, &refused));
+        try std.testing.expect(refused.sendRecord() == .save);
+    }
+
+    // With a session log, the send's first write carries the pieces and the
+    // record, so a kill with the request unanswered leaves them on disk.
+    const fake_ctx = deps.ctx;
+    deps.ctx = &sink;
+    deps.append_turn_piece = Sink.append;
+    // The request's exit pushes its status through `deps.ctx`, so the fake's
+    // context goes back before the deferred `request.deinit` runs.
+    defer deps.ctx = fake_ctx;
+    try persistSendProgress(&deps, &finalization, fixture.job(), &.{}, &request);
+    try std.testing.expectEqual(@as(usize, 1), sink.appends);
+    try std.testing.expectEqualStrings(fixture.job().prompt, sink.text.?);
+    // The saved record is the module's newest save, made when the request
+    // started the resumed turn: phase sending, one attempt on from the
+    // record it resumed (`src/core/recovery/recovery.zig:994-1013`).
+    switch (sink.record) {
+        .save => |saved| {
+            try std.testing.expectEqual(@as(u8, 1), saved.record[1]);
+            try std.testing.expectEqual(@as(u16, 2), std.mem.readInt(u16, saved.record[4..6], .little));
+            try std.testing.expectEqual(@as(u16, 1), std.mem.readInt(u16, on_the_wire[4..6], .little));
+        },
+        else => return error.TestUnexpectedResult,
+    }
+    // That write carried it, so the next send's carries none.
+    try persistSendProgress(&deps, &finalization, fixture.job(), &.{}, &request);
+    try std.testing.expectEqual(@as(usize, 2), sink.appends);
+    try std.testing.expect(sink.record == .keep);
+
+    // A turn whose pieces the log refuses fails the send instead of leaving
+    // the record behind.
+    const FailingSink = struct {
+        fn append(_: *anyopaque, _: runtime_deps.TurnProgress) !void {
+            return error.SessionCommitFailed;
+        }
+    };
+    deps.append_turn_piece = FailingSink.append;
+    try std.testing.expectError(error.SessionCommitFailed, persistSendProgress(&deps, &finalization, fixture.job(), &.{}, &request));
 }
 
 /// Shows a settled call in Ctrl+O as it happens and keeps it with the turn,
@@ -11388,8 +11521,16 @@ fn processQueuedPromptLoop(
                     request_recovery.sendRecord(),
                 );
             } else {
-                // No write goes before this send, so its record goes now.
-                request_recovery.flushRecord();
+                // No write goes before this send, so the turn's pieces and its
+                // record go now: a resumed turn's first write carries its
+                // marker (`persistSendProgress`).
+                try persistSendProgress(
+                    deps,
+                    finalization,
+                    job,
+                    within_turn_suffix.items,
+                    &request_recovery,
+                );
             }
             // The write just made keeps the try of a resend of junket's own, so
             // the failed call before it shows now and a death from here on
