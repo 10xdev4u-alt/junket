@@ -5823,8 +5823,12 @@ test "a send on a provider with no write before it puts a resumed turn on disk" 
 
     // With a session log, the send's first write carries the pieces and the
     // record, so a kill with the request unanswered leaves them on disk.
+    const fake_ctx = deps.ctx;
     deps.ctx = &sink;
     deps.append_turn_piece = Sink.append;
+    // The request's exit pushes its status through `deps.ctx`, so the fake's
+    // context goes back before the deferred `request.deinit` runs.
+    defer deps.ctx = fake_ctx;
     try persistSendProgress(&deps, &finalization, fixture.job(), &.{}, &request);
     try std.testing.expectEqual(@as(usize, 1), sink.appends);
     try std.testing.expectEqualStrings(fixture.job().prompt, sink.text.?);
