@@ -1,0 +1,588 @@
+// e2e-matrix
+// The ACP server's shape on a configured connection, without `acp.test.ts`'s
+// gateway fixtures: the provider and model catalog, a refused setting, session
+// load and resume, a supplied MCP tool, and the shell card a turn replays. Each
+// case here needs no host route, so it runs the connection a user configures
+// (D-20). The rest of that file still drives the retired route and moves over
+// in its own pull requests.
+import { expect, test } from "bun:test";
+import { execFileSync, spawn as nodeSpawn, type ChildProcess } from "node:child_process";
+import { closeSync, constants, openSync } from "node:fs";
+import { join } from "node:path";
+import { runFx } from "../evals/eval-helpers";
+import { AcpClient, runPrompt, waitForCondition } from "./fixtures/acp-client";
+import { createConfiguredProviderFixture, completion as configuredCompletion, neverAnswers, toolCompletion as configuredToolCompletion } from "./fixtures/chat-completions";
+import { MCP_TOOL_NAME, acpHttpServer } from "./fixtures/acp-mcp";
+import { MODERN_HTTP_TOOL_RESULT, startModernMcpHttpFixture } from "./fixtures/mcp-modern-http";
+
+const TIMEOUT = 30_000;
+
+
+test("ACP load and resume negotiate hooks and clear them when omitted", async () => {
+  const fixture = createConfiguredProviderFixture();
+  const client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+  try {
+    await client.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
+    const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }) as any;
+    expect(created.error).toBeUndefined();
+    const sessionId = created.result.sessionId;
+    for (const method of ["session/load", "session/resume"]) {
+      const enabled = await client.request(method, { sessionId, mcpServers: [], _meta: { fx: { hooks: { captureContent: true } } } }) as any;
+      expect(enabled.error).toBeUndefined();
+      expect(enabled.result._meta.fx.hooksVersion).toBe(1);
+      await runPrompt(client, "observe this prompt");
+      expect(client.hookEvents.some(event => event.type === "turn.end")).toBe(true);
+      const count = client.hookEvents.length;
+      const disabled = await client.request(method, { sessionId, mcpServers: [] }) as any;
+      expect(disabled.error).toBeUndefined();
+      expect(disabled.result._meta).toBeUndefined();
+      await runPrompt(client, "do not observe this prompt");
+      expect(client.hookEvents.length).toBe(count);
+    }
+    client.endStdin();
+    expect(await client.waitForExit()).toBe(0);
+    expect(client.stderr).toBe("");
+  } finally { await client.close(); fixture.close(); }
+}, 30000);
+
+test("configured provider ACP names a refused setting and what to do", async () => {
+  const fixture = createConfiguredProviderFixture();
+  (fixture.settings.providers.local.model_metadata as Record<string, any>)["local-model"].request = { messages: [] };
+  fixture.save();
+  const client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+  try {
+    const initialized = await client.request("initialize", { protocolVersion: 1, clientCapabilities: {} }) as any;
+    expect(initialized.error).toEqual({
+      code: -32600,
+      message: "~/.junket/settings.json: providers.local.model_metadata.local-model.request.messages: junket writes this field itself; remove it",
+    });
+    expect(fixture.requests).toHaveLength(0);
+  } finally { await client.close(); fixture.close(); }
+}, 30000);
+
+test("ACP session/new refuses an MCP server URL with a bracketed host that is no IPv6 literal and a port", async () => {
+  const fixture = createConfiguredProviderFixture();
+  const client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+  try {
+    await client.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
+    for (const url of ["https://[::1]evil.test/mcp", "https://[]/mcp", "https://[::1]:foo]/mcp"]) {
+      const refused = await client.request("session/new", {
+        cwd: fixture.workspace,
+        mcpServers: [{ type: "http", name: "remote", url, headers: [] }],
+      }) as any;
+      expect(refused.result).toBeUndefined();
+      expect(refused.error.message).toBe("MCP server url must be a valid HTTPS or explicit loopback HTTP endpoint");
+    }
+  } finally { await client.close(); fixture.close(); }
+}, 30000);
+
+test("configured provider ACP loads no session whose connection changed, and says what to do", async () => {
+  const fixture = createConfiguredProviderFixture();
+  try {
+    const first = await runFx(["ask", "--json", "first turn"], { cwd: fixture.workspace, env: fixture.env, timeoutMs: 15000 });
+    if (first.code !== 0) throw new Error(first.stdout + first.stderr);
+    const sessionId = JSON.parse(first.stdout).session_id;
+    fixture.settings.providers.local.protocol = "anthropic-messages";
+    fixture.save();
+    const client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    try {
+      await client.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
+      const loaded = await client.request("session/load", { sessionId, cwd: fixture.workspace, mcpServers: [] }) as any;
+      expect(loaded.error).toEqual({
+        code: -32600,
+        message: "This session's custom connection changed in ~/.junket/settings.json or its mod after the session was saved: its protocol, base_url, or auth. Change it back, or start a new session.",
+      });
+      expect(fixture.requests).toHaveLength(1);
+    } finally { await client.close(); }
+  } finally { fixture.close(); }
+}, 40000);
+
+// ACP keeps retrying a connection that stays silent, so the status update,
+// not a final failure, says which setting to raise.
+test("configured provider ACP names a missing first response and its setting in the retry status", async () => {
+  const fixture = createConfiguredProviderFixture(() => neverAnswers());
+  (fixture.settings.providers.local as Record<string, unknown>).timeouts = { first_response_ms: 500 };
+  fixture.save();
+  const client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+  try {
+    await client.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
+    const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }) as any;
+    if (created.error) throw new Error(JSON.stringify(created));
+    const promptId = 9101;
+    client.send({ jsonrpc: "2.0", id: promptId, method: "session/prompt", params: { prompt: [{ type: "text", text: "say hello" }] } });
+    let waiting: any = null;
+    while (waiting === null) {
+      const message = await client.readLine(20000) as any;
+      expect(message.id).not.toBe(promptId);
+      const recovery = message.params?.update?._meta?.fx?.modelResponseRecovery;
+      if (recovery?.state === "waiting") waiting = recovery;
+    }
+    expect(waiting.attempt).toBe(1);
+    expect(waiting.cause).toBe("dropped");
+    expect(waiting.message).toMatch(/^local did not send a first response within 500 ms; raise timeouts\.first_response_ms · retrying in \d+s \(try 2\)$/);
+    client.send({ jsonrpc: "2.0", method: "session/cancel", params: {} });
+    let ended: any = null;
+    while (ended === null) {
+      const message = await client.readLine(20000) as any;
+      if (message.id === promptId) ended = message;
+    }
+    expect(ended.result.stopReason).toBe("cancelled");
+    expect(client.stderr).toBe("");
+  } finally { await client.close(); fixture.close(); }
+}, 40000);
+
+
+test("configured provider ACP preserves reasoning between prompts", async () => {
+  const fixture = createConfiguredProviderFixture(async body => {
+    const response = configuredCompletion(body.model, "reasoned answer");
+    const reasoning = { choices: [{ index: 0, delta: { reasoning: "Consider the request." } }] };
+    return new Response(`data: ${JSON.stringify(reasoning)}\n\n` + await response.text(), { headers: response.headers });
+  });
+  const client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+  try {
+    await client.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
+    const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }) as any;
+    if (created.error) throw new Error(JSON.stringify(created));
+    const first = await client.request("session/prompt", { prompt: [{ type: "text", text: "First question" }] }) as any;
+    if (first.error) throw new Error(JSON.stringify(first));
+    expect(first.result.stopReason).toBe("end_turn");
+    const second = await client.request("session/prompt", { prompt: [{ type: "text", text: "Follow up" }] }) as any;
+    if (second.error) throw new Error(JSON.stringify(second));
+    expect(second.result.stopReason).toBe("end_turn");
+    expect(fixture.requests).toHaveLength(2);
+    const assistant = fixture.requests[1].body.messages.find((message: any) => message.role === "assistant");
+    expect(assistant.content).toBe("reasoned answer");
+    expect(assistant.reasoning).toBe("Consider the request.");
+    expect(assistant._tool_call_ids).toBeUndefined();
+    client.endStdin();
+    expect(await client.waitForExit()).toBe(0);
+  } finally { await client.close(); fixture.close(); }
+}, 30000);
+
+// A custom connection's reply named another model. The notice shows once per
+// session, and a session loaded in a new process does not show it again.
+test("configured provider ACP shows the served-model notice once per session, across session/load", async () => {
+  const fixture = createConfiguredProviderFixture(() => configuredCompletion("served-model-AAA", "local reply"));
+  const notice = JSON.stringify(`requested model "local-model", but the server answered with "served-model-AAA"`).slice(1, -1);
+  const noticeLines = (lines: string[]) => lines.filter(line => line.includes(notice)).length;
+  try {
+    let sessionId = "";
+    const live = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    try {
+      await live.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
+      const created = await live.request("session/new", { cwd: fixture.workspace, mcpServers: [] }) as any;
+      if (created.error) throw new Error(JSON.stringify(created));
+      sessionId = created.result.sessionId;
+      for (const text of ["first turn", "second turn"]) {
+        const prompted = await live.request("session/prompt", { prompt: [{ type: "text", text }] }) as any;
+        if (prompted.error) throw new Error(JSON.stringify(prompted));
+      }
+      expect(noticeLines(live.rawLines)).toBe(1);
+      live.endStdin();
+      expect(await live.waitForExit()).toBe(0);
+    } finally { await live.close(); }
+
+    const resumed = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    try {
+      await resumed.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
+      const loaded = await resumed.request("session/load", { sessionId, cwd: fixture.workspace, mcpServers: [] }) as any;
+      if (loaded.error) throw new Error(JSON.stringify(loaded));
+      const beforePrompt = resumed.rawLines.length;
+      const prompted = await resumed.request("session/prompt", { prompt: [{ type: "text", text: "third turn" }] }) as any;
+      if (prompted.error) throw new Error(JSON.stringify(prompted));
+      expect(prompted.result.stopReason).toBe("end_turn");
+      expect(noticeLines(resumed.rawLines.slice(beforePrompt))).toBe(0);
+      expect(fixture.requests).toHaveLength(3);
+      resumed.endStdin();
+      expect(await resumed.waitForExit()).toBe(0);
+      expect(resumed.stderr).toBe("");
+    } finally { await resumed.close(); }
+  } finally { fixture.close(); }
+}, 45000);
+
+test("ACP lists the providers in catalog order, Google first when enabled, then configured connections", async () => {
+  const fixture = createConfiguredProviderFixture();
+  // The Google provider ships dark; this profile turns it on (`src/core/config/experiments.zig`).
+  Object.assign(fixture.settings, { experimental: { google: true } });
+  fixture.save();
+  const client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+  try {
+    const initialized = await client.request("initialize", { protocolVersion: 1, clientCapabilities: {} }) as any;
+    expect(initialized.error).toBeUndefined();
+    const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }) as any;
+    if (created.error) throw new Error(JSON.stringify(created));
+    const provider = created.result.configOptions.find((option: any) => option.id === "provider");
+    // No gateway row: `entries` holds the providers a person can choose, and
+    // the gateway route is host-managed only (`src/core/auth/provider_catalog.zig:17-20`, D-20).
+    expect(provider.options).toEqual([
+      { value: "google", name: "Google" },
+      { value: "codex", name: "Codex subscription" },
+      { value: "grok", name: "Grok subscription" },
+      { value: "local", name: "local" },
+      { value: "remote", name: "remote" },
+    ]);
+    client.endStdin();
+    expect(await client.waitForExit()).toBe(0);
+    expect(client.stderr).toBe("");
+  } finally {
+    await client.close();
+    fixture.close();
+  }
+});
+
+test("with experimental.google off, ACP offers no Google and refuses it like an unknown provider", async () => {
+  const fixture = createConfiguredProviderFixture();
+  const client = await AcpClient.create({ cwd: fixture.workspace, env: { ...fixture.env, GEMINI_API_KEY: "gemini-key-that-does-nothing" } });
+  try {
+    const initialized = await client.request("initialize", { protocolVersion: 1, clientCapabilities: {} }) as any;
+    expect(initialized.error).toBeUndefined();
+    const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }) as any;
+    if (created.error) throw new Error(JSON.stringify(created));
+    const sessionId = created.result.sessionId;
+    const provider = created.result.configOptions.find((option: any) => option.id === "provider");
+    // Same catalog order, without Google: `entries` starts at Google and the
+    // gateway route is not a row a person can pick (`src/core/auth/provider_catalog.zig:17-20`, D-20).
+    expect(provider.options.map((option: any) => option.value)).toEqual(["codex", "grok", "local", "remote"]);
+
+    const google = await client.request("session/set_config_option", { sessionId, configId: "provider", value: "google" }) as any;
+    const unknown = await client.request("session/set_config_option", { sessionId, configId: "provider", value: "zzzprov" }) as any;
+    expect(google.error).toBeDefined();
+    expect(google.error).toEqual(unknown.error);
+    client.endStdin();
+    expect(await client.waitForExit()).toBe(0);
+    expect(client.stderr).toBe("");
+  } finally {
+    await client.close();
+    fixture.close();
+  }
+});
+
+test.each(["empty", "unrelated"])("configured provider ACP preserves explicit models with %s metadata", async metadata => {
+  const fixture = createConfiguredProviderFixture();
+  (fixture.settings.providers.local as any).model_metadata = {};
+  (fixture.settings.providers.remote as any).model_metadata = metadata === "empty" ? {} : { "other-model": { context_window: 32768, max_output_tokens: 2048 } };
+  fixture.save();
+  const client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+  try {
+    const initialized = await client.request("initialize", { protocolVersion: 1, clientCapabilities: {} }) as any;
+    expect(initialized.error).toBeUndefined();
+    const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }) as any;
+    if (created.error) throw new Error(JSON.stringify(created));
+    const provider = created.result.configOptions.find((option: any) => option.id === "provider");
+    expect(provider.currentValue).toBe("local");
+    expect(provider.options.map((option: any) => option.value)).toContain("remote");
+    const switched = await client.request("session/set_config_option", { configId: "provider", value: "remote" }) as any;
+    if (switched.error) throw new Error(JSON.stringify(switched));
+    expect(switched.result.configOptions.find((option: any) => option.id === "provider").currentValue).toBe("remote");
+    expect(switched.result.configOptions.find((option: any) => option.id === "model").currentValue).toBe("remote-model");
+    const selected = await client.request("session/set_config_option", { configId: "model", value: "unlisted-model" }) as any;
+    if (selected.error) throw new Error(JSON.stringify(selected));
+    const prompted = await client.request("session/prompt", { prompt: [{ type: "text", text: "hello" }] }) as any;
+    if (prompted.error) throw new Error(JSON.stringify(prompted));
+    expect(fixture.requests).toHaveLength(1);
+    expect(fixture.requests[0].body.model).toBe("unlisted-model");
+    const loaded = await client.request("session/load", { sessionId: created.result.sessionId, cwd: fixture.workspace, mcpServers: [] }) as any;
+    if (loaded.error) throw new Error(JSON.stringify(loaded));
+    const current = loaded.result.configOptions.find((option: any) => option.id === "provider").currentValue;
+    expect(current).toBe("remote");
+    const roundTrip = await client.request("session/set_config_option", { configId: "provider", value: current }) as any;
+    expect(roundTrip.error).toBeUndefined();
+    expect(fixture.requests).toHaveLength(1);
+  } finally { await client.close(); fixture.close(); }
+}, 45000);
+
+test.each(["local", "remote"])("configured provider ACP loading %s stages credentials before canceling the active prompt", async targetProvider => {
+  const target = createConfiguredProviderFixture();
+  const fixture = createConfiguredProviderFixture(body => {
+    if (body.messages.some((message: any) => message.role === "user" && message.content === "hold this")) {
+      return new Response(new ReadableStream({ start(controller) {
+        controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ id: "held", model: body.model, choices: [{ index: 0, delta: { content: "alpha pending" }, finish_reason: null }] })}\n\n`));
+      } }), { headers: { "content-type": "text/event-stream" } });
+    }
+    return configuredCompletion(body.model);
+  });
+  (fixture.settings.providers.local as any).auth = { type: "bearer", env: "JUNKET_TEST_LOCAL_TOKEN" };
+  fixture.settings.providers.remote.base_url = target.settings.providers.local.base_url;
+  fixture.save();
+  const env = { ...fixture.env, JUNKET_TEST_LOCAL_TOKEN: "alpha-token" };
+  let client: AcpClient | undefined;
+  try {
+    // A session keeps a --provider flag; JUNKET_PROVIDER applies to one run.
+    const saved = await runFx(["ask", "--json", "--provider", targetProvider, "saved target"], { cwd: fixture.workspace, env });
+    if (saved.code !== 0) throw new Error(saved.stdout + saved.stderr);
+    const targetId = JSON.parse(saved.stdout).session_id;
+    fixture.requests.length = 0;
+    target.requests.length = 0;
+    client = await AcpClient.create({ cwd: fixture.workspace, env });
+    await client.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
+    const active = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }) as any;
+    if (active.error) throw new Error(JSON.stringify(active));
+    client.send({ jsonrpc: "2.0", id: 900, method: "session/prompt", params: { prompt: [{ type: "text", text: "hold this" }] } });
+    await waitForCondition("active configured stream", () => client!.rawLines.some(line => line.includes("alpha pending")), 5000);
+    const definition = (fixture.settings.providers as any)[targetProvider];
+    const originalAuth = definition.auth;
+    definition.auth = { type: "bearer", env: "MISSING_PROVIDER_SLOT" };
+    fixture.save();
+    const rejected = await client.request("session/load", { sessionId: targetId, cwd: fixture.workspace, mcpServers: [] }, 901) as any;
+    expect(rejected.error).toBeDefined();
+    expect(client.rawLines.some(line => JSON.parse(line).id === 900)).toBe(false);
+    definition.auth = originalAuth;
+    fixture.save();
+    const loaded = await client.request("session/load", { sessionId: targetId, cwd: fixture.workspace, mcpServers: [] }, 902) as any;
+    if (loaded.error) throw new Error(JSON.stringify(loaded));
+    const messages = client.rawLines.map(line => JSON.parse(line));
+    const cancelledIndex = messages.findIndex(message => message.id === 900);
+    expect(cancelledIndex).toBeGreaterThanOrEqual(0);
+    expect(cancelledIndex).toBeLessThan(messages.findIndex(message => message.id === 902));
+    expect(messages[cancelledIndex].result.stopReason).toBe("cancelled");
+    const prompted = await client.request("session/prompt", { prompt: [{ type: "text", text: "after load" }] }) as any;
+    if (prompted.error) throw new Error(JSON.stringify(prompted));
+    expect(fixture.requests.every(request => request.authorization === `Bearer ${env.JUNKET_TEST_LOCAL_TOKEN}`)).toBe(true);
+    expect(target.requests.every(request => request.authorization === `Bearer ${env.JUNKET_TEST_PROVIDER_TOKEN}`)).toBe(true);
+    expect(targetProvider === "remote" ? target.requests.length : fixture.requests.length).toBe(targetProvider === "remote" ? 1 : 2);
+    expect(client.stderr).not.toContain("panic");
+    client.endStdin();
+    expect(await client.waitForExit()).toBe(0);
+  } finally { await client?.close(); fixture.close(); target.close(); }
+}, 45000);
+
+test("configured provider ACP prompts and switching preserve connection credentials", async () => {
+  const fixture = createConfiguredProviderFixture();
+  const client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+  try {
+    const initialized = await client.request("initialize", { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: "provider-test", version: "1" } }) as any;
+    expect(initialized.error).toBeUndefined();
+    const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }) as any;
+    if (created.error) throw new Error(JSON.stringify(created));
+    const first = await client.request("session/prompt", { prompt: [{ type: "text", text: "hello local" }] }) as any;
+    if (first.error) throw new Error(JSON.stringify(first));
+    expect(fixture.requests).toHaveLength(1);
+    expect(fixture.requests[0].authorization).toBeNull();
+    const switched = await client.request("session/set_config_option", { configId: "provider", value: "remote" }) as any;
+    if (switched.error) throw new Error(JSON.stringify(switched));
+    const second = await client.request("session/prompt", { prompt: [{ type: "text", text: "hello remote" }] }) as any;
+    if (second.error) throw new Error(JSON.stringify(second));
+    expect(fixture.requests).toHaveLength(2);
+    expect(fixture.requests[1].authorization).toBe("Bearer own-provider-token");
+    expect(fixture.requests[1].body.model).toBe("remote-model");
+    client.endStdin();
+    await client.waitForExit();
+  } finally {
+    await client.close();
+    fixture.close();
+  }
+}, 45000);
+
+test("configured provider ACP runs a direct call to a supplied MCP tool that is not loaded", async () => {
+  const httpFixture = startModernMcpHttpFixture("json");
+  const isReview = (body: any) => body.tools?.some((tool: any) => tool.function?.name === "permission_decision");
+  const fixture = createConfiguredProviderFixture(body => {
+    if (isReview(body)) return configuredToolCompletion(body.model, "permission_decision", { decision: "clear", rationale: "fixture review" });
+    if (body.messages.some((message: any) => message.role === "tool")) return configuredCompletion(body.model, "direct call complete");
+    return configuredToolCompletion(body.model, "toolbox", { run: MCP_TOOL_NAME, arguments: { text: "direct" } }, "direct_unloaded");
+  });
+  const client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+  try {
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", {
+      cwd: fixture.workspace,
+      mcpServers: [{ ...acpHttpServer(httpFixture, "acp"), _meta: { fx: { alwaysLoaded: false } } }],
+    }, 2) as any;
+    if (created.error) throw new Error(JSON.stringify(created));
+    await client.readLine();
+    await client.request("session/set_mode", { modeId: "auto" }, 3);
+    const prompt = await runPrompt(client, "Call the echo tool directly.", TIMEOUT);
+    expect(prompt.promptResult.result.stopReason).toBe("end_turn");
+    const agentRequests = fixture.requests.filter(request => !isReview(request.body));
+    expect(agentRequests).toHaveLength(2);
+    expect(agentRequests[0].body.tools.map((tool: any) => tool.function.name)).not.toContain(MCP_TOOL_NAME);
+    const result = agentRequests[1].body.messages.find((message: any) => message.role === "tool" && message.tool_call_id === "direct_unloaded");
+    expect(result.content).toContain(`${MODERN_HTTP_TOOL_RESULT}:direct`);
+    expect(httpFixture.requests.filter((entry) => entry.message.method === "tools/call")).toHaveLength(1);
+    expect(client.stderr).toBe("");
+  } finally {
+    await client.close();
+    fixture.close();
+    httpFixture.stop();
+  }
+}, 45000);
+
+// A provider search name is finished by its terminal lifecycle event, so it
+// must not get a second final update from the rejection hook.
+for (const [name, finalText] of [
+  ["missing_tool", "Unsupported tool: missing_tool"],
+  ["exa_search", "Web search failed"],
+]) {
+  test(`ACP finishes a call to the unknown tool ${name} as failed once`, async () => {
+    const fixture = createConfiguredProviderFixture(body => body.messages.some((message: any) => message.role === "tool")
+      ? configuredCompletion(body.model, "recovered")
+      : configuredToolCompletion(body.model, name, {}, "call_unknown_tool"));
+    const client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    try {
+      await client.request("initialize", { protocolVersion: 1 }, 1);
+      const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2) as any;
+      if (created.error) throw new Error(JSON.stringify(created));
+      const prompt = await runPrompt(client, "Call a tool.", TIMEOUT);
+      expect(prompt.promptResult.result.stopReason).toBe("end_turn");
+      const updates = prompt.messages
+        .filter((message: any) => message.method === "session/update" && message.params?.update?.toolCallId === "call_unknown_tool")
+        .map((message: any) => message.params.update);
+      expect(updates.map((update: any) => update.status)).toEqual(["pending", "failed"]);
+      expect(JSON.stringify(updates[1].content)).toContain(finalText);
+      expect(client.stderr).toBe("");
+    } finally {
+      await client.close();
+      fixture.close();
+    }
+  }, 45000);
+}
+
+test("ACP shell completed and replayed updates show the command output", async () => {
+  const fixture = createConfiguredProviderFixture(body => body.messages.some((message: any) => message.role === "tool")
+    ? configuredCompletion(body.model, "done")
+    : configuredToolCompletion(body.model, "shell", { request: { action: "run", command: "echo hello-$((6*7))" } }, "call_shell"));
+  const shellText = (lines: any[]) => lines
+    .filter((message: any) => message.method === "session/update" && message.params?.update?.toolCallId === "call_shell")
+    .map((message: any) => message.params.update)
+    .filter((update: any) => update.status === "completed")
+    .map((update: any) => update.content);
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2) as any;
+    if (created.error) throw new Error(JSON.stringify(created));
+    await client.request("session/set_mode", { modeId: "full-access" }, 3);
+    const prompt = await runPrompt(client, "Run the command.", TIMEOUT);
+    expect(prompt.promptResult.result.stopReason).toBe("end_turn");
+    const expected = [{ type: "content", content: { type: "text", text: "hello-42\n" } }];
+    expect(shellText(prompt.messages)).toEqual([expected]);
+    expect(client.stderr).toBe("");
+    client.endStdin();
+    expect(await client.waitForExit()).toBe(0);
+    await client.close();
+
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const loaded = await client.request("session/load", { sessionId: created.result.sessionId, cwd: fixture.workspace, mcpServers: [] }, 2) as any;
+    if (loaded.error) throw new Error(JSON.stringify(loaded));
+    expect(shellText(client.rawLines.map(line => JSON.parse(line)))).toEqual([expected]);
+    expect(client.stderr).toBe("");
+  } finally {
+    await client?.close();
+    fixture.close();
+  }
+}, 45000);
+
+test("an ACP chat's commands get the chat's id in JUNKET_SESSION_ID, no JUNKET_AGENT, and the outer chat in JUNKET_PARENT_SESSION_ID", async () => {
+  const fixture = createConfiguredProviderFixture(body => body.messages.some((message: any) => message.role === "tool")
+    ? configuredCompletion(body.model, "done")
+    : configuredToolCompletion(body.model, "shell", { request: {
+      action: "run",
+      command: "printf 'IDS=%s/%s/%s' \"${JUNKET_SESSION_ID-unset}\" \"${JUNKET_AGENT-unset}\" \"${JUNKET_PARENT_SESSION_ID-unset}\"",
+    } }, "call_ids"));
+  let client: AcpClient | undefined;
+  try {
+    // The outer junket's values: its chat reaches the command only as
+    // JUNKET_PARENT_SESSION_ID, and its subagent's names do not.
+    client = await AcpClient.create({
+      cwd: fixture.workspace,
+      env: { ...fixture.env, JUNKET_SESSION_ID: "outer-session", JUNKET_AGENT: "outer-agent", JUNKET_PARENT_SESSION_ID: "outer-parent" },
+    });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2) as any;
+    if (created.error) throw new Error(JSON.stringify(created));
+    await client.request("session/set_mode", { modeId: "full-access" }, 3);
+    const prompt = await runPrompt(client, "Report the ids.", TIMEOUT);
+    expect(prompt.promptResult.result.stopReason).toBe("end_turn");
+    const output = prompt.messages
+      .filter((message: any) => message.method === "session/update" && message.params?.update?.toolCallId === "call_ids")
+      .filter((message: any) => message.params.update.status === "completed")
+      .map((message: any) => JSON.stringify(message.params.update.content))
+      .join("\n");
+    expect(output).toContain(`IDS=${created.result.sessionId}/unset/outer-session`);
+    expect(output).not.toContain("outer-agent");
+    expect(output).not.toContain("outer-parent");
+    expect(client.stderr).toBe("");
+  } finally {
+    await client?.close();
+    fixture.close();
+  }
+}, 45000);
+
+test("ACP shell output after a yielded call keeps the run card completed", async () => {
+  // The command blocks on this FIFO until the test writes to it, so its output
+  // arrives after `run` has yielded and completed its card.
+  const fixture = createConfiguredProviderFixture(body => {
+    const results = body.messages.filter((message: any) => message.role === "tool");
+    if (results.length === 0) return configuredToolCompletion(body.model, "shell", { request: {
+      action: "run", yield_time_ms: 1, command: `read _ < "${gate}"; printf LATE_STDOUT`,
+    } }, "call_split");
+    if (results.length === 1) {
+      const session = JSON.stringify(results[0].content).match(/shell-\d+/)?.[0];
+      if (!session) throw new Error("expected a yielded shell session");
+      release();
+      return configuredToolCompletion(body.model, "shell", { request: {
+        action: "interact", session_id: session, yield_time_ms: 5000,
+      } }, "call_collect");
+    }
+    return configuredCompletion(body.model, "done");
+  });
+  const gate = join(fixture.workspace, "release.fifo");
+  let gateCreated = false;
+  let released = false;
+  let releaseProc: ChildProcess | undefined;
+  const release = () => {
+    if (released) return;
+    released = true;
+    releaseProc = nodeSpawn("/bin/sh", ["-c", "printf go > \"$1\"", "sh", gate], { stdio: "ignore" });
+  };
+  let client: AcpClient | undefined;
+  let testFailed = false;
+  try {
+    execFileSync("mkfifo", [gate]);
+    gateCreated = true;
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2) as any;
+    if (created.error) throw new Error(JSON.stringify(created));
+    await client.request("session/set_mode", { modeId: "full-access" }, 3);
+    const result = await runPrompt(client, "Run the split probe.", TIMEOUT);
+    expect(result.promptResult.result.stopReason).toBe("end_turn");
+    const updates = result.messages.map((message: any) => message.params?.update).filter(Boolean);
+    const split = updates.filter((update: any) => update.toolCallId === "call_split");
+    const completedAt = split.findIndex((update: any) => update.status === "completed");
+    expect(completedAt).toBeGreaterThan(-1);
+    expect(split.filter((update: any) => update.status !== undefined).map((update: any) => update.status))
+      .toEqual(["pending", "in_progress", "completed"]);
+    const late = split.slice(completedAt + 1);
+    expect(late.some((update: any) => JSON.stringify(update.content).includes("LATE_STDOUT"))).toBe(true);
+    expect(late.every((update: any) => update.status === undefined)).toBe(true);
+    const collected = updates.find((update: any) => update.toolCallId === "call_collect" && update.status === "completed");
+    expect(collected).toBeDefined();
+    expect(JSON.stringify(collected.content)).toContain("LATE_STDOUT");
+    expect(client.stderr).toBe("");
+  } catch (error) {
+    testFailed = true;
+    throw error;
+  } finally {
+    const wasReleased = released;
+    released = true;
+    try {
+      if (gateCreated && !wasReleased) {
+        try {
+          closeSync(openSync(gate, constants.O_WRONLY | constants.O_NONBLOCK));
+        } catch (error) {
+          const code = (error as NodeJS.ErrnoException).code;
+          if (code !== "ENXIO" && code !== "ENOENT" && !testFailed) throw error;
+        }
+      }
+      if (releaseProc && releaseProc.exitCode === null && releaseProc.signalCode === null) {
+        releaseProc.kill();
+      }
+    } finally {
+      await client?.close();
+      fixture.close();
+    }
+  }
+}, 45000);
