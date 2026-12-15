@@ -9674,15 +9674,16 @@ test.skipIf(!tmuxAvailable())(
       await active.waitForText(answer, TIMEOUT);
       await active.waitForComposer(TIMEOUT);
       const scrollback = await active.waitForStableScrollback((s) => s.includes(answer));
-      // The two finished calls group under the head row; the one junket
-      // stopped inside is its own failed row, saying it may have partly run
+      // All three calls finished; the third's result reached the log before
+      // the request that never answered
+      // (`src/core/agent/runtime/orchestrator.zig:5217 persistSendProgress`),
+      // so the resumed turn shows the one `echo` row with three calls. The
+      // turn itself still reads as stopped
       // (src/core/continuation/continuation.zig:73).
       const expectedRows = [
         "* session resumed: Plan the trip.",
         "┃ Plan the trip.",
-        "● Ran commands ✗",
-        "├ Ran echo · 2 calls",
-        "└ Failed echo step-3",
+        "● Ran echo · 3 calls ✓",
         "⚠ junket stopped before this turn finished",
         "* session: Resuming the interrupted request",
         answer,

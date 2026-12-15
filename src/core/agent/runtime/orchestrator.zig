@@ -5828,8 +5828,15 @@ test "a send on a provider with no write before it puts a resumed turn on disk" 
     try persistSendProgress(&deps, &finalization, fixture.job(), &.{}, &request);
     try std.testing.expectEqual(@as(usize, 1), sink.appends);
     try std.testing.expectEqualStrings(fixture.job().prompt, sink.text.?);
+    // The saved record is the module's newest save, made when the request
+    // started the resumed turn: phase sending, one attempt on from the
+    // record it resumed (`src/core/recovery/recovery.zig:994-1013`).
     switch (sink.record) {
-        .save => |saved| try std.testing.expectEqualSlices(u8, &on_the_wire, &saved.record),
+        .save => |saved| {
+            try std.testing.expectEqual(@as(u8, 1), saved.record[1]);
+            try std.testing.expectEqual(@as(u16, 2), std.mem.readInt(u16, saved.record[4..6], .little));
+            try std.testing.expectEqual(@as(u16, 1), std.mem.readInt(u16, on_the_wire[4..6], .little));
+        },
         else => return error.TestUnexpectedResult,
     }
     // That write carried it, so the next send's carries none.
