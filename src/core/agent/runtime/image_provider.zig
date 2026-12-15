@@ -88,7 +88,15 @@ pub fn inspect(
             .verified_images = images,
             .response_format = request.response_format,
             .trace_ctx = request.trace_ctx,
-            .content_capture_limit = request.capture_limit_bytes,
+            // The capture below bounds what this call keeps: it counts every
+            // streamed byte and retains `capture_limit_bytes` of them. Handing
+            // that bound to the transport as well makes it fatal on a
+            // configured connection (`src/gateway/chat_completions.zig:212`),
+            // which reads an over-limit reply as an outage instead of letting
+            // the executor compare the observed size itself
+            // (`vision_executor.zig:353-370`). The transport keeps its own
+            // bound, as it does on the host route
+            // (`src/gateway/host_stream_provider.zig:232-240`).
             .delivery = &delivery,
             .attempt_evidence = &attempt_evidence,
             .events = .{ .context = &capture, .emit_fn = onEvent },
