@@ -15,6 +15,12 @@ The workflow runs this script before the matrix job and feeds the output to
 `strategy.matrix.file`, so the names in the workflow and the files on disk
 cannot drift apart.
 
+A suite can also stay out for a reason no port can change: it tests the host
+route D-20 keeps for embeddings, or a mode a configured connection refuses.
+Those are named in `OUT_OF_MATRIX` with one line of why. Every file under
+`tests/e2e` is therefore either in the matrix or accounted for, so a new suite
+cannot quietly never run in CI.
+
 The script also guards the project settings file's name. Junket reads
 `.junket.json` (`src/core/config/config_runtime.zig:1064`), and a suite that
 still writes `.fx.json` puts a project setting into a file nothing reads, so
@@ -40,6 +46,18 @@ PROJECT_FILE = ".junket.json"
 # The name no build reads any more. A test that names it must mark why.
 LEGACY_FILE = ".fx.json"
 LEGACY_MARKER = re.compile(r"//\s*legacy-file:")
+
+# The suites that cannot join the matrix, with the reason in one line each.
+# Every file under tests/e2e is either marked `// e2e-matrix` or named here: a
+# new suite with neither would never run in CI, and nothing would say so.
+OUT_OF_MATRIX = {
+    "acp.test.ts": "not ported: its fixtures drive the retired gateway route (D-20)",
+    "auth-refresh.test.ts": "tests the saved fx_login refresh, which a connection has no issuer for (D-25)",
+    "gateway-stream-lifecycle.test.ts": "tests the host route's stream lifecycle, which no user reaches (D-20)",
+    "provider-compaction.test.ts": "tests provider compaction, a host-route reply block (D-20)",
+    "tui-tool-story.test.ts": "tests the host route's provider tool story (D-20)",
+    "ultrafast-fake-gateway.test.ts": "tests fast mode, which a configured connection refuses (D-20)",
+}
 
 
 def stale_legacy_names(text: str) -> list[int]:
@@ -72,6 +90,26 @@ def matrix_files() -> dict[Path, str]:
     return files
 
 
+def unaccounted_files(files: dict[Path, str]) -> list[str]:
+    """The suites that neither opt into the matrix nor say why they stay out."""
+    marked = {path.name for path in files}
+    return [
+        path.name
+        for path in sorted(FILES.glob("*.test.ts"))
+        if path.name not in marked and path.name not in OUT_OF_MATRIX
+    ]
+
+
+def stale_out_of_matrix(files: dict[Path, str]) -> list[str]:
+    """The OUT_OF_MATRIX entries that no longer describe a file left out."""
+    marked = {path.name for path in files}
+    return [
+        name
+        for name in sorted(OUT_OF_MATRIX)
+        if name in marked or not (FILES / name).is_file()
+    ]
+
+
 def main() -> int:
     files = matrix_files()
     if not files:
@@ -79,6 +117,26 @@ def main() -> int:
             "No file under tests/e2e opts into the matrix with '// e2e-matrix'.",
             file=sys.stderr,
         )
+        return 1
+    unaccounted = unaccounted_files(files)
+    if unaccounted:
+        print(
+            "These suites neither opt into the matrix with '// e2e-matrix' nor say "
+            "in OUT_OF_MATRIX why they cannot run on a configured connection:",
+            file=sys.stderr,
+        )
+        for name in unaccounted:
+            print(f"  tests/e2e/{name}", file=sys.stderr)
+        return 1
+    stale_accounts = stale_out_of_matrix(files)
+    if stale_accounts:
+        print(
+            "OUT_OF_MATRIX names suites that now opt into the matrix or no longer "
+            "exist. Take them off the list:",
+            file=sys.stderr,
+        )
+        for name in stale_accounts:
+            print(f"  {name}", file=sys.stderr)
         return 1
     stale = [
         f"tests/e2e/{path.name}:{number}"
