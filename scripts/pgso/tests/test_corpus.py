@@ -35,6 +35,7 @@ TRAINING_E2E_TESTS = (
     "web-fetch-fake-network.test.ts",
     "vision-route-fake-gateway.test.ts",
     "acp.test.ts",
+    "acp-configured.test.ts",
     "mcp-http.test.ts",
     "mcp-legacy-remote.test.ts",
     "mcp-stdio.test.ts",
@@ -437,7 +438,7 @@ class PgsoCorpusTests(unittest.TestCase):
             EXCLUDED_E2E_TESTS,
             tuple(test_file for test_file, _ in corpus.intentional_exclusions),
         )
-        self.assertEqual(35, len(corpus.scenarios))
+        self.assertEqual(36, len(corpus.scenarios))
         self.assertEqual(86, len(corpus.candidate_scenarios))
         self.assertEqual(
             {
