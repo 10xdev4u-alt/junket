@@ -158,6 +158,7 @@
     {"name": "verify-acp-client", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-client.test.ts"], "test_file": "acp-client.test.ts", "requires_tmux": false},
     {"name": "verify-acp-modes", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-modes.test.ts"], "test_file": "acp-modes.test.ts", "requires_tmux": false},
     {"name": "verify-acp-frames", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-frames.test.ts"], "test_file": "acp-frames.test.ts", "requires_tmux": false},
-    {"name": "verify-acp-libfx", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-libfx.test.ts"], "test_file": "acp-libfx.test.ts", "requires_tmux": false}
+    {"name": "verify-acp-libfx", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-libfx.test.ts"], "test_file": "acp-libfx.test.ts", "requires_tmux": false},
+    {"name": "verify-acp-session-list", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-session-list.test.ts"], "test_file": "acp-session-list.test.ts", "requires_tmux": false}
   ]
 }
