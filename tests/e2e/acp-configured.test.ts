@@ -953,3 +953,29 @@ test("ACP session-scoped requests reject a stale active-session target", async (
     expect(client.stderr).toBe("");
   } finally { await client?.close(); fixture.close(); }
 }, TIMEOUT);
+
+test("initialize advertises native image prompt support", async () => {
+  const fixture = createConfiguredProviderFixture();
+  let client: AcpClient | undefined;
+  try {
+    // The version a client reports back has to be the one the binary prints.
+    const version = await runFx(["--version"], { cwd: fixture.workspace, env: fixture.env, timeoutMs: TIMEOUT });
+    expect(version.code).toBe(0);
+    expect(version.stderr).toBe("");
+
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    const resp = await client.request("initialize", { protocolVersion: 1, clientCapabilities: {} }, 1) as any;
+    expect(resp.jsonrpc).toBe("2.0");
+    expect(resp.id).toBe(1);
+    expect(resp.result.protocolVersion).toBe(1);
+    expect(resp.result.agentInfo.name).toBe("junket");
+    expect(resp.result.agentInfo.version).toBe(version.stdout.trim());
+    expect(resp.result.agentCapabilities.loadSession).toBe(true);
+    expect(resp.result.agentCapabilities.promptCapabilities.image).toBe(true);
+    // HTTP only: junket doesn't speak HTTP+SSE or MCP over ACP.
+    expect(resp.result.agentCapabilities.mcpCapabilities).toEqual({ http: true, sse: false, acp: false });
+    expect(resp.result.agentCapabilities.sessionCapabilities.resume).toEqual({});
+    expect(resp.result.agentCapabilities.sessionCapabilities.close).toEqual({});
+    expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);

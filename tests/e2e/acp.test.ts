@@ -6246,54 +6246,6 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "initialize advertises native image prompt support",
-    async () => {
-      const root = createIsolatedRoot("fx-acp-initialize-");
-      try {
-        const version = await runFx(["--version"], {
-          cwd: root.workspace,
-          env: {
-            HOME: root.home,
-            VERCEL_OIDC_TOKEN: "",
-          },
-          timeoutMs: TIMEOUT,
-        });
-        expect(version.code).toBe(0);
-        expect(version.stderr).toBe("");
-
-        client = await AcpClient.create({
-          cwd: root.workspace,
-          env: {
-            HOME: root.home,
-            AI_GATEWAY_API_KEY: "e2e-placeholder",
-            VERCEL_OIDC_TOKEN: "",
-          },
-        });
-        const resp = await client.request(
-          "initialize",
-          { protocolVersion: 1, clientCapabilities: {} },
-          1,
-        ) as any;
-        expect(resp.jsonrpc).toBe("2.0");
-        expect(resp.id).toBe(1);
-        expect(resp.result.protocolVersion).toBe(1);
-        expect(resp.result.agentInfo.name).toBe("junket");
-        expect(resp.result.agentInfo.version).toBe(version.stdout.trim());
-        expect(resp.result.agentCapabilities.loadSession).toBe(true);
-        expect(resp.result.agentCapabilities.promptCapabilities.image).toBe(true);
-        // HTTP only: junket doesn't speak HTTP+SSE or MCP over ACP.
-        expect(resp.result.agentCapabilities.mcpCapabilities).toEqual({ http: true, sse: false, acp: false });
-        expect(resp.result.agentCapabilities.sessionCapabilities.resume).toEqual({});
-        expect(resp.result.agentCapabilities.sessionCapabilities.close).toEqual({});
-      } finally {
-        await client?.close();
-        rmSync(root.root, { recursive: true, force: true });
-      }
-    },
-    TIMEOUT,
-  );
-
-  test(
     "ACP session/new calls a supplied modern HTTP MCP server",
     async () => {
       const root = createIsolatedRoot("fx-acp-mcp-v2-");
