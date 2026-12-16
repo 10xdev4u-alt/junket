@@ -314,6 +314,7 @@ Deterministic runtime tests (CLI commands, ACP protocol, TUI via tmux). No API k
 cd tests/e2e && bun install && bun test              # run all e2e tests
 cd tests/e2e && bun test cli.test.ts                 # just CLI tests
 cd tests/e2e && bun test acp-configured.test.ts      # ACP on a configured connection (in CI)
+cd tests/e2e && bun test acp-client.test.ts          # the ACP test client's reader (in CI)
 cd tests/e2e && bun test acp.test.ts                 # the rest of the ACP suite (host route)
 cd tests/e2e && bun test tui-*.test.ts               # just TUI tests (requires tmux)
 ```
