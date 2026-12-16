@@ -97,5 +97,6 @@
   { "file": "acp-modes.test.ts", "weight": 3 },
   { "file": "acp-frames.test.ts", "weight": 2 },
   { "file": "acp-libfx.test.ts", "weight": 1 },
-  { "file": "acp-session-list.test.ts", "weight": 1 }
+  { "file": "acp-session-list.test.ts", "weight": 1 },
+  { "file": "acp-commands.test.ts", "weight": 1 }
 ]
