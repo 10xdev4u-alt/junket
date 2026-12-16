@@ -122,3 +122,12 @@ export function createConfiguredProviderFixture(respond?: (body: any) => Reply, 
     throw err;
   }
 }
+
+/// The text a chat-completions request carries as a tool call's result, the
+/// way the next turn reports what ran: a `tool` message whose `tool_call_id`
+/// matches the call.
+export function toolResultText(body: any, callId: string): string {
+  const message = (body.messages as any[]).find((entry) => entry.role === "tool" && entry.tool_call_id === callId);
+  if (!message) throw new Error(`Missing tool result for ${callId}`);
+  return typeof message.content === "string" ? message.content : JSON.stringify(message.content);
+}
