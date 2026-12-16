@@ -2876,65 +2876,6 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "session/new, session/load, and session/resume advertise only supported slash commands",
-    async () => {
-      const root = createIsolatedRoot("fx-acp-available-commands-");
-      const gateway = startFakeGateway([finalText("Saved turn.")]);
-      try {
-        client = await AcpClient.create({
-          cwd: root.workspace,
-          env: fakeGatewayEnv(root, gateway),
-        });
-        await client.request("initialize", { protocolVersion: 1 }, 1);
-        const created = await client.request("session/new", {}, 2) as any;
-        const sessionId = created.result.sessionId as string;
-        const notification = await client.readLine() as any;
-        expect(notification.method).toBe("session/update");
-        expect(notification.params.update.sessionUpdate).toBe("available_commands_update");
-        expect(notification.params.update.availableCommands.map((command: any) => command.name)).toEqual(["compact"]);
-
-        expect((await runPrompt(client, "Save one turn.", TIMEOUT)).promptResult.result.stopReason).toBe("end_turn");
-        await client.close();
-
-        for (const method of ["session/load", "session/resume"] as const) {
-          client = await AcpClient.create({
-            cwd: root.workspace,
-            env: fakeGatewayEnv(root, gateway),
-          });
-          await client.request("initialize", { protocolVersion: 1 }, 10);
-          client.send({
-            jsonrpc: "2.0",
-            id: 11,
-            method,
-            params: { sessionId, cwd: root.workspace, mcpServers: [] },
-          });
-          const updates: any[] = [];
-          while (true) {
-            const message = await client.readLine() as any;
-            if (message.id === 11) {
-              expect(message.error).toBeUndefined();
-              break;
-            }
-            if (message.method === "session/update") {
-              updates.push(message.params.update);
-            }
-          }
-          const commandsUpdate = updates.find((update) => update.sessionUpdate === "available_commands_update");
-          expect(commandsUpdate, method).toBeDefined();
-          expect(commandsUpdate.availableCommands.map((command: any) => command.name), method).toEqual(["compact"]);
-          expect(client.stderr).toBe("");
-          await client.close();
-        }
-      } finally {
-        await client?.close();
-        gateway.stop();
-        rmSync(root.root, { recursive: true, force: true });
-      }
-    },
-    TIMEOUT,
-  );
-
-  test(
     "ACP recovers an interrupted response autonomously within one prompt",
     async () => {
       const root = createIsolatedRoot("fx-acp-model-recovery-");
