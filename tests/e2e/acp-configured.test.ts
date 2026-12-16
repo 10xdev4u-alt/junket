@@ -1,13 +1,16 @@
 // e2e-matrix
 // The ACP server's shape on a configured connection, without `acp.test.ts`'s
-// gateway fixtures: the provider and model catalog, a refused setting, session
-// load and resume, a supplied MCP tool, and the shell card a turn replays. Each
-// case here needs no host route, so it runs the connection a user configures
-// (D-20). The rest of that file still drives the retired route and moves over
-// in its own pull requests.
+// gateway fixtures: the provider and model catalog, the protocol surface a
+// session exposes (`session/new`, `list`, `load`, `set_mode`, a prompt, a
+// cancel), a refused setting, session load and resume, a supplied MCP tool, and
+// the shell card a turn replays. The protocol cases used to sit behind
+// `skipIf(!HAS_API_KEY)`, so only a developer's key ran them; each needs no host
+// route, so here they run the connection a user configures (D-20). The rest of
+// that file still drives the retired route and moves over in its own pull
+// requests.
 import { expect, test } from "bun:test";
 import { execFileSync, spawn as nodeSpawn, type ChildProcess } from "node:child_process";
-import { closeSync, constants, openSync } from "node:fs";
+import { closeSync, constants, existsSync, openSync } from "node:fs";
 import { join } from "node:path";
 import { runFx } from "../evals/eval-helpers";
 import { AcpClient, runPrompt, waitForCondition } from "./fixtures/acp-client";
@@ -646,3 +649,212 @@ test("ACP shell output after a yielded call keeps the run card completed", async
     }
   }
 }, 45000);
+
+// The protocol surface the suite used to reach only with a developer's key
+// (`acp: model-backed protocol`, skipped without one). A configured connection
+// answers every case here, so they run in the matrix (D-20).
+
+test("ACP answers a method before initialize with -32600", async () => {
+  const fixture = createConfiguredProviderFixture();
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    const resp = await client.request("session/new", { mcpServers: [] }, 1) as any;
+    expect(resp.error).toBeDefined();
+    expect(resp.error.code).toBe(-32600);
+    expect(resp.error.message).toContain("Not initialized");
+  } finally { await client?.close(); fixture.close(); }
+}, 30000);
+
+test("ACP answers invalid JSON with the parse error -32700", async () => {
+  const fixture = createConfiguredProviderFixture();
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    (client as any).proc.stdin!.write("this is not json\n");
+    const resp = await client.readLine() as any;
+    expect(resp.error).toBeDefined();
+    expect(resp.error.code).toBe(-32700);
+  } finally { await client?.close(); fixture.close(); }
+}, 30000);
+
+test("ACP session/new returns a session id, the mode menu, and no effort selector", async () => {
+  const fixture = createConfiguredProviderFixture();
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const resp = await client.request("session/new", { mcpServers: [] }, 2) as any;
+    expect(resp.result).toBeDefined();
+    expect(typeof resp.result.sessionId).toBe("string");
+    expect(resp.result.sessionId.length).toBeGreaterThan(0);
+    expect(Array.isArray(resp.result.configOptions)).toBe(true);
+    const modelOpt = resp.result.configOptions.find((option: any) => option.id === "model");
+    expect(modelOpt).toBeDefined();
+    expect(modelOpt.type).toBe("select");
+    const modeOpt = resp.result.configOptions.find((option: any) => option.id === "mode");
+    expect(modeOpt).toBeDefined();
+    expect(Array.isArray(modeOpt.options)).toBe(true);
+    expect(modeOpt.options.map((option: any) => option.value)).toEqual(["auto", "ask", "full-access"]);
+    const notification = await client.readLine() as any;
+    expect(notification.method).toBe("session/update");
+    // `model_metadata` for the fixture's model declares no effort levels, so
+    // the selector is omitted and setting effort is rejected.
+    expect(resp.result.configOptions.find((option: any) => option.id === "effort")).toBeUndefined();
+    const rejected = await client.request(
+      "session/set_config_option",
+      { sessionId: resp.result.sessionId, configId: "effort", value: "high" },
+      3,
+    ) as any;
+    expect(rejected.error).toBeDefined();
+    expect(rejected.error.message).toContain("unavailable");
+  } finally { await client?.close(); fixture.close(); }
+}, 30000);
+
+test("ACP session/list returns a sessions array", async () => {
+  const fixture = createConfiguredProviderFixture();
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const resp = await client.request("session/list", {}, 2) as any;
+    expect(resp.result).toBeDefined();
+    expect(Array.isArray(resp.result.sessions)).toBe(true);
+  } finally { await client?.close(); fixture.close(); }
+}, 30000);
+
+test("ACP session/set_mode updates the mode", async () => {
+  const fixture = createConfiguredProviderFixture();
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    await client.request("session/new", { mcpServers: [] }, 2);
+    await client.readLine(); // the session/update that follows the new session
+    const resp = await client.request("session/set_mode", { modeId: "auto" }, 3) as any;
+    expect(resp.result).toBeDefined();
+  } finally { await client?.close(); fixture.close(); }
+}, 30000);
+
+test("ACP session/load returns configOptions for a known session", async () => {
+  const fixture = createConfiguredProviderFixture();
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const newResp = await client.request("session/new", { mcpServers: [] }, 2) as any;
+    await client.readLine(); // the session/update that follows the new session
+    const loadResp = await client.request(
+      "session/load",
+      { sessionId: newResp.result.sessionId, mcpServers: [] },
+      3,
+    ) as any;
+    expect(loadResp.result).toBeDefined();
+    expect(Array.isArray(loadResp.result.configOptions)).toBe(true);
+    expect(loadResp.result.modes).toBeDefined();
+    // The profile sets `permission_mode: "ask"`, and the load reports it back.
+    expect(loadResp.result.modes.currentModeId).toBe("ask");
+  } finally { await client?.close(); fixture.close(); }
+}, 30000);
+
+test("ACP full access runs a tool call without asking or reviewing", async () => {
+  const fixture = createConfiguredProviderFixture(body => body.messages.some((message: any) => message.role === "tool")
+    ? configuredCompletion(body.model, "full access done")
+    : configuredToolCompletion(body.model, "shell", { request: { action: "run", command: "printf ran > full-access-ran.txt" } }, "full_access_command"));
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    await client.request("session/new", { mcpServers: [] }, 2);
+    await client.readLine();
+    await client.request("session/set_mode", { modeId: "full-access" }, 3);
+    const { promptResult, messages } = await runPrompt(client, "Write the marker.", TIMEOUT);
+    expect(promptResult.result.stopReason).toBe("end_turn");
+    expect(existsSync(join(fixture.workspace, "full-access-ran.txt"))).toBe(true);
+    expect(messages.some((message: any) => message.method === "session/request_permission")).toBe(false);
+    // A review rides as a `permission_decision` call; full access sends none.
+    const reviewed = fixture.requests.filter(request => request.body.tools?.some((tool: any) => tool.function?.name === "permission_decision"));
+    expect(reviewed).toHaveLength(0);
+  } finally { await client?.close(); fixture.close(); }
+}, 45000);
+
+test("ACP session/set_config_option selects a listed model and returns the options", async () => {
+  const fixture = createConfiguredProviderFixture();
+  let client: AcpClient | undefined;
+  try {
+    // A second model on the same connection, so the selector offers a choice.
+    (fixture.settings.providers.local.model_metadata as Record<string, any>)["second-model"] = { context_window: 65536, max_output_tokens: 4096, supports_tool_use: true };
+    fixture.save();
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    await client.request("session/new", { mcpServers: [] }, 2);
+    await client.readLine(); // the session/update that follows the new session
+    const resp = await client.request("session/set_config_option", {
+      configId: "model",
+      value: "second-model",
+    }, 3) as any;
+    expect(resp.result).toBeDefined();
+    expect(resp.result.configOptions).toBeDefined();
+    expect(Array.isArray(resp.result.configOptions)).toBe(true);
+    const modelOpt = resp.result.configOptions.find((option: any) => option.id === "model");
+    expect(modelOpt).toBeDefined();
+    expect(modelOpt.currentValue).toBe("second-model");
+  } finally { await client?.close(); fixture.close(); }
+}, 30000);
+
+test("ACP session/prompt returns a response with a stopReason", async () => {
+  const fixture = createConfiguredProviderFixture();
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    await client.request("session/new", { mcpServers: [] }, 2);
+    await client.readLine(); // the session/update that follows the new session
+    const { promptResult } = await runPrompt(client, "Say exactly: pong");
+    expect(promptResult.result.stopReason).toBe("end_turn");
+  } finally { await client?.close(); fixture.close(); }
+}, 30000);
+
+test("ACP session/cancel does not crash the server", async () => {
+  const fixture = createConfiguredProviderFixture();
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    await client.request("session/new", { mcpServers: [] }, 2);
+    await client.readLine(); // the session/update that follows the new session
+    client.send({ jsonrpc: "2.0", method: "session/cancel", params: {} });
+    await Bun.sleep(300);
+    const listResp = await client.request("session/list", {}, 3) as any;
+    expect(listResp.result).toBeDefined();
+    expect(Array.isArray(listResp.result.sessions)).toBe(true);
+  } finally { await client?.close(); fixture.close(); }
+}, 30000);
+
+test("ACP session/new lists every model the connection offers", async () => {
+  const fixture = createConfiguredProviderFixture();
+  let client: AcpClient | undefined;
+  try {
+    (fixture.settings.providers.local.model_metadata as Record<string, any>)["openai/gpt-4o"] = { context_window: 128000, max_output_tokens: 16384, supports_tool_use: true };
+    fixture.save();
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const resp = await client.request("session/new", { mcpServers: [] }, 2) as any;
+    const modelOpt = resp.result.configOptions.find((option: any) => option.id === "model");
+    expect(modelOpt).toBeDefined();
+    expect(modelOpt.options.length).toBeGreaterThan(1);
+  } finally { await client?.close(); fixture.close(); }
+}, 30000);
+
+test("ACP writes no stderr output during normal operation", async () => {
+  const fixture = createConfiguredProviderFixture();
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    await client.request("session/new", { mcpServers: [] }, 2);
+    await client.readLine(); // the session/update that follows the new session
+    await client.request("session/list", {}, 3);
+    expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); }
+}, 30000);
