@@ -93,5 +93,6 @@
   { "file": "web-search-permission-progress.test.ts", "weight": 1 },
   { "file": "yolo-permission-mode.test.ts", "weight": 20 },
   { "file": "acp-configured.test.ts", "weight": 8 },
-  { "file": "acp-client.test.ts", "weight": 1 }
+  { "file": "acp-client.test.ts", "weight": 1 },
+  { "file": "acp-modes.test.ts", "weight": 3 }
 ]
