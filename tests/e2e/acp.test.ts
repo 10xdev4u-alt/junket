@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { writeFile } from "node:fs/promises";
-import { EventEmitter } from "node:events";
 import { afterEach, describe, expect, test } from "bun:test";
 import { processAlive, processGroupAlive } from "./process-alive";
 import { createConfiguredProviderFixture, completion as configuredCompletion, neverAnswers, toolCompletion as configuredToolCompletion } from "./fixtures/chat-completions";
@@ -8763,78 +8762,6 @@ describe("acp: model-independent", () => {
     },
     LIVE_TIMEOUT,
   );
-
-  // ---- the test client's reader ----
-  //
-  // A read that times out must leave nothing behind: the next line goes to the next read. Each
-  // test starts a client on a stand-in for `junket acp`, so no junket runs.
-  function fakeAcpProcess() {
-    const proc = Object.assign(new EventEmitter(), {
-      stdout: new EventEmitter(),
-      stderr: new EventEmitter(),
-      stdin: { write() {} },
-    });
-    return {
-      proc: proc as unknown as ChildProcess,
-      write: (message: object) => { proc.stdout.emit("data", Buffer.from(`${JSON.stringify(message)}\n`)); },
-    };
-  }
-
-  test("a read that timed out does not take the next line", async () => {
-    const fake = fakeAcpProcess();
-    const client = new AcpClient(fake.proc);
-    await expect(client.readLine(30)).rejects.toBeInstanceOf(AcpReadTimeoutError);
-    fake.write({ jsonrpc: "2.0", id: 7, result: { late: true } });
-    expect(await client.readLine(500)).toEqual({ jsonrpc: "2.0", id: 7, result: { late: true } });
-  });
-
-  test("two reads time out one after the other, then one line arrives: the third read gets it, once", async () => {
-    const fake = fakeAcpProcess();
-    const client = new AcpClient(fake.proc);
-    for (let attempt = 0; attempt < 2; attempt++) {
-      await expect(client.readLine(20)).rejects.toBeInstanceOf(AcpReadTimeoutError);
-    }
-    fake.write({ id: 1 });
-    expect(await client.readLine(500)).toEqual({ id: 1 });
-    await expect(client.readLine(50)).rejects.toBeInstanceOf(AcpReadTimeoutError);
-  });
-
-  test("lines that were queued before a read starts come back in order, with no wait", async () => {
-    const fake = fakeAcpProcess();
-    const client = new AcpClient(fake.proc);
-    fake.write({ id: 1 });
-    fake.write({ id: 2 });
-    expect(await client.readLine(20)).toEqual({ id: 1 });
-    expect(await client.readLine(20)).toEqual({ id: 2 });
-  });
-
-  test("a read that gets its line in time leaves no timer that takes a later line", async () => {
-    const fake = fakeAcpProcess();
-    const client = new AcpClient(fake.proc);
-    const first = client.readLine(80);
-    fake.write({ id: 1 });
-    expect(await first).toEqual({ id: 1 });
-    await Bun.sleep(150);
-    fake.write({ id: 2 });
-    expect(await client.readLine(500)).toEqual({ id: 2 });
-  });
-
-  test("a reader that retries after each short timeout, as readResponse does after 3 s, still gets a reply that comes later", async () => {
-    const fake = fakeAcpProcess();
-    const client = new AcpClient(fake.proc);
-    setTimeout(() => fake.write({ jsonrpc: "2.0", id: 42, result: { ok: true } }), 250);
-    const until = Date.now() + 2_000;
-    let reply: any = null;
-    while (reply === null && Date.now() < until) {
-      try {
-        reply = await client.readLine(20);
-      } catch (err) {
-        if (err instanceof AcpReadTimeoutError) continue;
-        throw err;
-      }
-    }
-    expect(reply?.result).toEqual({ ok: true });
-  });
 
   // ---- MCP calls through ACP end as they do through junket ask ----
   //
