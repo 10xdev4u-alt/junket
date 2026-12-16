@@ -5792,51 +5792,6 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "ACP added-root reads skip external deferral and added project instructions",
-    async () => {
-      const root = createIsolatedRoot("fx-acp-added-root-");
-      const sentinel = "ACP_ADDED_ROOT_AGENTS_SENTINEL";
-      const target = join(root.external, "fixture.txt");
-      writeFileSync(join(root.external, "AGENTS.md"), sentinel + "\n");
-      writeFileSync(target, "ACP_ADDED_ROOT_CONTENT\n");
-      const gateway = startFakeGateway([
-        fakeGatewayToolCall("acp_added_read_1", "read_file", {
-          path: target,
-          line_count: 10,
-        }),
-        finalText("ACP added root complete"),
-      ]);
-      try {
-        client = await AcpClient.create({
-          cwd: root.workspace,
-          args: ["--add-dir", root.external, "acp"],
-          env: {
-            ...fakeGatewayEnv(root, gateway),
-          },
-        });
-        await startAutoSession(client);
-        const result = await runPrompt(client, "Read the requested fixture.", TIMEOUT);
-
-        expect(result.promptResult.result.stopReason).toBe("end_turn");
-        expect(gateway.requests).toHaveLength(2);
-        for (const request of gateway.requests) {
-          expect(request.body).not.toContain(sentinel);
-          expect(request.body).not.toContain("target outside workspace");
-          expect(request.body).not.toContain("context_deferred");
-        }
-        expect(acpToolResultText(gateway.requests[1]!.body, "acp_added_read_1"))
-          .toContain("ACP_ADDED_ROOT_CONTENT");
-        expect(client.stderr).toBe("");
-      } finally {
-        await client?.close();
-        gateway.stop();
-        rmSync(root.root, { recursive: true, force: true });
-      }
-    },
-    TIMEOUT,
-  );
-
-  test(
     "context limit warnings use ACP session updates and dedupe for the live session",
     async () => {
       const root = createIsolatedRoot("fx-acp-context-limits-");

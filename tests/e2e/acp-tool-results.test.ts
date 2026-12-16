@@ -6,7 +6,7 @@
 // from there. The first case is the FIFO `read_file` refusal: junket must say
 // why it did not block, and it must say it to the model.
 import { expect, test } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AcpClient, runPrompt } from "./fixtures/acp-client";
 import { completion, createConfiguredProviderFixture, toolCompletion, toolResultText } from "./fixtures/chat-completions";
@@ -126,4 +126,38 @@ test("ACP reports a shell snapshot fallback once on the triggering shell call", 
     expect(second).not.toContain(notice);
     expect(client.stderr).toBe("");
   } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
+
+test("ACP added-root reads skip external deferral and added project instructions", async () => {
+  const sentinel = "ACP_ADDED_ROOT_AGENTS_SENTINEL";
+  // A root the session was told about, outside the workspace it starts in.
+  const external = mkdtempSync(join("/tmp", "junket-added-root-"));
+  const target = join(external, "fixture.txt");
+  writeFileSync(join(external, "AGENTS.md"), sentinel + "\n");
+  writeFileSync(target, "ACP_ADDED_ROOT_CONTENT\n");
+  const fixture = createConfiguredProviderFixture(body =>
+    (body.messages as any[]).some((message) => message.role === "tool")
+      ? completion(body.model, "ACP added root complete")
+      : toolCompletion(body.model, "read_file", { path: target, line_count: 10 }, "acp_added_read_1"));
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, args: ["--add-dir", external, "acp"], env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2);
+    await client.readLine(); // the session/update that follows the new session
+    const result = await runPrompt(client, "Read the requested fixture.", TIMEOUT);
+
+    expect(result.promptResult.result.stopReason).toBe("end_turn");
+    expect(fixture.requests).toHaveLength(2);
+    // An added root is allowed, so no request defers the read or explains a
+    // refusal, and the instructions beside the file never enter the prompt.
+    for (const request of fixture.requests) {
+      const body = JSON.stringify(request.body);
+      expect(body).not.toContain(sentinel);
+      expect(body).not.toContain("target outside workspace");
+      expect(body).not.toContain("context_deferred");
+    }
+    expect(toolResultText(fixture.requests[1]!.body, "acp_added_read_1")).toContain("ACP_ADDED_ROOT_CONTENT");
+    expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); rmSync(external, { recursive: true, force: true }); }
 }, TIMEOUT);
