@@ -729,10 +729,19 @@ test("ACP session/set_mode updates the mode", async () => {
   try {
     client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
     await client.request("initialize", { protocolVersion: 1 }, 1);
-    await client.request("session/new", { mcpServers: [] }, 2);
+    const created = await client.request("session/new", { mcpServers: [] }, 2) as any;
     await client.readLine(); // the session/update that follows the new session
-    const resp = await client.request("session/set_mode", { modeId: "auto" }, 3) as any;
-    expect(resp.result).toBeDefined();
+    const sessionId = created.result.sessionId;
+    const before = await client.request("session/load", { sessionId, mcpServers: [] }, 3) as any;
+    expect(before.result.modes.currentModeId).toBe("ask");
+    // A successful `set_mode` answers `null`, so a load of the active session
+    // is the proof the mode changed.
+    const changed = await client.request("session/set_mode", { modeId: "auto" }, 4) as any;
+    expect(changed.error).toBeUndefined();
+    expect(changed.result).toBeNull();
+    const after = await client.request("session/load", { sessionId, mcpServers: [] }, 5) as any;
+    expect(after.error).toBeUndefined();
+    expect(after.result.modes.currentModeId).toBe("auto");
   } finally { await client?.close(); fixture.close(); }
 }, 30000);
 
@@ -787,8 +796,12 @@ test("ACP session/set_config_option selects a listed model and returns the optio
     fixture.save();
     client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
     await client.request("initialize", { protocolVersion: 1 }, 1);
-    await client.request("session/new", { mcpServers: [] }, 2);
+    const created = await client.request("session/new", { mcpServers: [] }, 2) as any;
     await client.readLine(); // the session/update that follows the new session
+    const offered = created.result.configOptions.find((option: any) => option.id === "model").options.map((option: any) => option.value);
+    // The selection means nothing unless the menu really lists the model.
+    expect(offered).toContain("second-model");
+    expect(offered).toContain("local-model");
     const resp = await client.request("session/set_config_option", {
       configId: "model",
       value: "second-model",
@@ -842,7 +855,8 @@ test("ACP session/new lists every model the connection offers", async () => {
     const resp = await client.request("session/new", { mcpServers: [] }, 2) as any;
     const modelOpt = resp.result.configOptions.find((option: any) => option.id === "model");
     expect(modelOpt).toBeDefined();
-    expect(modelOpt.options.length).toBeGreaterThan(1);
+    // Both metadata entries are offered, not just some other pair.
+    expect(modelOpt.options.map((option: any) => option.value).sort()).toEqual(["local-model", "openai/gpt-4o"]);
   } finally { await client?.close(); fixture.close(); }
 }, 30000);
 
@@ -855,6 +869,10 @@ test("ACP writes no stderr output during normal operation", async () => {
     await client.request("session/new", { mcpServers: [] }, 2);
     await client.readLine(); // the session/update that follows the new session
     await client.request("session/list", {}, 3);
+    // The handler that collects stderr runs on its own stream, so the list
+    // reply alone cannot prove nothing was written: close the child first.
+    client.endStdin();
+    expect(await client.waitForExit()).toBe(0);
     expect(client.stderr).toBe("");
   } finally { await client?.close(); fixture.close(); }
 }, 30000);
