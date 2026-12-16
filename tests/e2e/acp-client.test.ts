@@ -77,3 +77,26 @@ test("a reader that retries after each short timeout, as readResponse does after
   }
   expect(reply?.result).toEqual({ ok: true });
 });
+
+// The wait a caller does when one read deadline passes but the reply is still
+// coming: the same reader, one slice later.
+async function readResponse(client: Pick<AcpClient, "readLine">, id: number, timeoutMs = 5_000): Promise<any> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const message = await client.readLine(Math.min(3_000, Math.max(100, deadline - Date.now()))) as any;
+      if (message.id === id) return message;
+    } catch (err) {
+      if (err instanceof AcpReadTimeoutError) continue;
+      throw err;
+    }
+  }
+  throw new Error(`timed out waiting for ACP response id=${id}`);
+}
+
+test("response waits continue across an internal read slice timeout", async () => {
+  let reads = 0;
+  const reader = { async readLine(): Promise<object> { reads += 1; if (reads === 1) throw new AcpReadTimeoutError(); return { id: 7, result: {} }; } };
+  expect(await readResponse(reader, 7, 1_000)).toEqual({ id: 7, result: {} });
+  expect(reads).toBe(2);
+});

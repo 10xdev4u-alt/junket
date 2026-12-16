@@ -1295,20 +1295,6 @@ async function runMcpToolPrompt(
 
 
 describe("acp: model-independent", () => {
-  test("response waits continue across an internal read slice timeout", async () => {
-    let reads = 0;
-    const reader = {
-      async readLine(): Promise<object> {
-        reads += 1;
-        if (reads === 1) throw new AcpReadTimeoutError();
-        return { id: 7, result: {} };
-      },
-    };
-
-    expect(await readResponse(reader, 7, 1_000)).toEqual({ id: 7, result: {} });
-    expect(reads).toBe(2);
-  });
-
   let client: AcpClient;
 
   afterEach(async () => {
