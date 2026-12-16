@@ -316,6 +316,7 @@ cd tests/e2e && bun test cli.test.ts                 # just CLI tests
 cd tests/e2e && bun test acp-configured.test.ts      # ACP on a configured connection (in CI)
 cd tests/e2e && bun test acp-client.test.ts          # the ACP test client's reader (in CI)
 cd tests/e2e && bun test acp-modes.test.ts           # the ACP permission-mode surface (in CI)
+cd tests/e2e && bun test acp-frames.test.ts          # the ACP frame boundary (in CI)
 cd tests/e2e && bun test acp.test.ts                 # the rest of the ACP suite (host route)
 cd tests/e2e && bun test tui-*.test.ts               # just TUI tests (requires tmux)
 ```
