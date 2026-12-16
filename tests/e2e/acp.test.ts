@@ -5792,62 +5792,6 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "ACP reports a shell snapshot fallback once on the triggering shell call",
-    async () => {
-      const root = createShortIsolatedRoot("fx-acp-snapshot-");
-      // A 9 MB alias exceeds the 8 MiB capture limit, while full startup still
-      // works. Both login shells read these files.
-      const startup =
-        "alias fxbig=\"$(head -c 9000000 /dev/zero | tr '\\0' x)\"\n" +
-        "alias fxsmall='printf ACP_FULL_STARTUP_ALIAS'\n";
-      writeFileSync(join(root.home, ".zshrc"), startup);
-      writeFileSync(join(root.home, ".bash_profile"), startup);
-      const run = (id: string) => fakeGatewayToolCall(id, "shell", {
-        request: { action: "run", cwd: root.workspace, command: "fxsmall", yield_time_ms: 30_000 },
-      });
-      const gateway = startFakeGateway([
-        run("acp_snapshot_1"),
-        run("acp_snapshot_2"),
-        finalText("ACP snapshot fallback complete"),
-      ]);
-      const notice = "shell snapshot unavailable (the captured state exceeded 8 MiB)";
-      try {
-        client = await AcpClient.create({
-          cwd: root.workspace,
-          env: fakeGatewayEnv(root, gateway),
-        });
-        client.setPermissionOption("allow_once");
-        await startAutoSession(client);
-        const result = await runPrompt(client, "Run the alias twice.", TIMEOUT);
-
-        expect(result.promptResult.result.stopReason).toBe("end_turn");
-        const updates = result.messages
-          .filter((message: any) => message.method === "session/update")
-          .map((message: any) => message.params.update);
-        const noticeUpdates = updates.filter((update: any) => JSON.stringify(update).includes(notice));
-        expect(noticeUpdates).toHaveLength(1);
-        expect(noticeUpdates[0].sessionUpdate).toBe("tool_call_update");
-        expect(noticeUpdates[0].toolCallId).toBe("acp_snapshot_1");
-        expect(
-          updates.some((update: any) =>
-            update.sessionUpdate === "agent_message_chunk" && JSON.stringify(update).includes(notice)
-          ),
-        ).toBe(false);
-        expect(acpToolResultText(gateway.requests[1]!.body, "acp_snapshot_1")).toContain(notice);
-        const second = acpToolResultText(gateway.requests[2]!.body, "acp_snapshot_2");
-        expect(second).toContain("ACP_FULL_STARTUP_ALIAS");
-        expect(second).not.toContain(notice);
-        expect(client.stderr).toBe("");
-      } finally {
-        await client?.close();
-        gateway.stop();
-        rmSync(root.root, { recursive: true, force: true });
-      }
-    },
-    TIMEOUT,
-  );
-
-  test(
     "ACP added-root reads skip external deferral and added project instructions",
     async () => {
       const root = createIsolatedRoot("fx-acp-added-root-");

@@ -6,6 +6,7 @@
 // from there. The first case is the FIFO `read_file` refusal: junket must say
 // why it did not block, and it must say it to the model.
 import { expect, test } from "bun:test";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AcpClient, runPrompt } from "./fixtures/acp-client";
 import { completion, createConfiguredProviderFixture, toolCompletion, toolResultText } from "./fixtures/chat-completions";
@@ -76,6 +77,53 @@ test("ACP shell TTY results leave out charset designations", async () => {
     expect(reported).toContain('"backend":"tty"');
     expect(reported).toContain("TTY_AC TTY_lqqk_END");
     expect(reported).not.toContain("TTY_ABC");
+    expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
+
+test("ACP reports a shell snapshot fallback once on the triggering shell call", async () => {
+  // A 9 MB alias exceeds the 8 MiB capture limit, while full startup still
+  // works. Both login shells read these files.
+  const startup =
+    "alias fxbig=\"$(head -c 9000000 /dev/zero | tr '\\0' x)\"\n" +
+    "alias fxsmall='printf ACP_FULL_STARTUP_ALIAS'\n";
+  const target: { workspace?: string } = {};
+  const run = (id: string) => toolCompletion("local-model", "shell", {
+    request: { action: "run", cwd: target.workspace, command: "fxsmall", yield_time_ms: 30_000 },
+  }, id);
+  const fixture = createConfiguredProviderFixture(body => {
+    const results = (body.messages as any[]).filter((message) => message.role === "tool").length;
+    return results === 0 ? run("acp_snapshot_1")
+      : results === 1 ? run("acp_snapshot_2")
+      : completion(body.model, "ACP snapshot fallback complete");
+  });
+  target.workspace = fixture.workspace;
+  writeFileSync(join(fixture.home, ".zshrc"), startup);
+  writeFileSync(join(fixture.home, ".bash_profile"), startup);
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    client.setPermissionOption("allow_once");
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2);
+    await client.readLine(); // the session/update that follows the new session
+    const result = await runPrompt(client, "Run the alias twice.", TIMEOUT);
+
+    expect(result.promptResult.result.stopReason).toBe("end_turn");
+    const notice = "shell snapshot unavailable (the captured state exceeded 8 MiB)";
+    const updates = result.messages
+      .filter((message: any) => message.method === "session/update")
+      .map((message: any) => message.params.update);
+    const noticeUpdates = updates.filter((update: any) => JSON.stringify(update).includes(notice));
+    expect(noticeUpdates).toHaveLength(1);
+    expect(noticeUpdates[0].sessionUpdate).toBe("tool_call_update");
+    expect(noticeUpdates[0].toolCallId).toBe("acp_snapshot_1");
+    // A notice about the shell belongs to the tool call, not the answer text.
+    expect(updates.some((update: any) => update.sessionUpdate === "agent_message_chunk" && JSON.stringify(update).includes(notice))).toBe(false);
+    expect(toolResultText(fixture.requests[1]!.body, "acp_snapshot_1")).toContain(notice);
+    const second = toolResultText(fixture.requests[2]!.body, "acp_snapshot_2");
+    expect(second).toContain("ACP_FULL_STARTUP_ALIAS");
+    expect(second).not.toContain(notice);
     expect(client.stderr).toBe("");
   } finally { await client?.close(); fixture.close(); }
 }, TIMEOUT);
