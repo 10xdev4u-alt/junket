@@ -51,7 +51,7 @@ LEGACY_MARKER = re.compile(r"//\s*legacy-file:")
 # Every file under tests/e2e is either marked `// e2e-matrix` or named here: a
 # new suite with neither would never run in CI, and nothing would say so.
 OUT_OF_MATRIX = {
-    "acp.test.ts": "not ported: its fixtures drive the retired gateway route (D-20)",
+    "acp.test.ts": "not ported yet: its remaining cases drive the retired gateway route (D-20), and the configured families move to acp-configured.test.ts",
     "auth-refresh.test.ts": "tests the saved fx_login refresh, which a connection has no issuer for (D-25)",
     "gateway-stream-lifecycle.test.ts": "tests the host route's stream lifecycle, which no user reaches (D-20)",
     "provider-compaction.test.ts": "tests provider compaction, a host-route reply block (D-20)",

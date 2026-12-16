@@ -80,9 +80,13 @@ export function createConfiguredProviderFixture(respond?: (body: any) => Reply, 
     };
     const save = () => writeFileSync(settingsPath, JSON.stringify(settings), { mode: 0o600 });
     save();
+    // A configured connection needs no inherited credential. The launch helpers
+    // keep a developer's gateway names (`keepCredentials`), so this profile
+    // unsets every one it does not replace: otherwise a developer's VERCEL_TOKEN
+    // would reach a fake provider's child (`CREDENTIAL_ENV_KEYS`, eval-helpers).
     const env = {
       HOME: home, JUNKET_PROVIDER: undefined, JUNKET_MODEL: undefined, JUNKET_AUTH_MODE: undefined,
-      AI_GATEWAY_API_KEY: "unrelated-gateway-token", VERCEL_OIDC_TOKEN: undefined,
+      AI_GATEWAY_API_KEY: "unrelated-gateway-token", VERCEL_OIDC_TOKEN: undefined, VERCEL_TOKEN: undefined,
       JUNKET_GATEWAY_CHAT_URL: `http://127.0.0.1:${activeServer.port}/unexpected-gateway`,
       JUNKET_GATEWAY_BASE_URL: `http://127.0.0.1:${activeServer.port}/unexpected-gateway`,
       JUNKET_TEST_PROVIDER_TOKEN: "own-provider-token", JUNKET_SOUND: "0", NO_COLOR: "1",

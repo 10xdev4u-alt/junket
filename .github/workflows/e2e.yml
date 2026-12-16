@@ -155,9 +155,10 @@ jobs:
     strategy:
       fail-fast: false
       # `files` already applied the one rule that matters: a suite is in the
-      # matrix or named in `OUT_OF_MATRIX` with a reason. The six suites no
-      # port can bring in test the host route D-20 keeps for embeddings, or a
-      # mode a configured connection refuses.
+      # matrix or named in `OUT_OF_MATRIX` with a reason. Five of those six
+      # test the host route D-20 keeps for embeddings, or a mode a configured
+      # connection refuses; `acp.test.ts` is the one still being ported, and
+      # its configured cases run in `acp-configured.test.ts`.
       matrix:
         file: ${{ fromJson(needs.files.outputs.files) }}
     steps:

@@ -86,8 +86,9 @@ target.
 The end-to-end suite is separate. `E2E` (`.github/workflows/e2e.yml`) builds one
 `ReleaseSafe` binary and runs `tests/e2e/ci-run-files.sh` over a matrix of files.
 The matrix holds every top-level `tests/e2e` file that opts in with `// e2e-matrix`; the six suites
-that cannot run on a configured connection are named in `OUT_OF_MATRIX` in
-`scripts/e2e_matrix.py` with the reason.
+outside it are named in `OUT_OF_MATRIX` in `scripts/e2e_matrix.py` with the
+reason, which is either a route a user no longer reaches or a port still in
+progress.
 
 ## 0.1.0, this machine (`da00659`)
 
