@@ -107,6 +107,7 @@ VERIFICATION_E2E_TESTS = (
     "google-provider.test.ts",
     "google-sign-in.test.ts",
     "acp-client.test.ts",
+    "acp-modes.test.ts",
 )
 
 EXCLUDED_E2E_TESTS = (
@@ -440,7 +441,7 @@ class PgsoCorpusTests(unittest.TestCase):
             tuple(test_file for test_file, _ in corpus.intentional_exclusions),
         )
         self.assertEqual(36, len(corpus.scenarios))
-        self.assertEqual(87, len(corpus.candidate_scenarios))
+        self.assertEqual(88, len(corpus.candidate_scenarios))
         self.assertEqual(
             {
                 "direct-help": 100,

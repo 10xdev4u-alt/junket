@@ -155,6 +155,7 @@
     {"name": "verify-mcp-shared", "argv": ["bun", "test", "--max-concurrency", "1", "./mcp-shared.test.ts"], "test_file": "mcp-shared.test.ts", "requires_tmux": false},
     {"name": "verify-google-provider", "argv": ["bun", "test", "--max-concurrency", "1", "./google-provider.test.ts"], "test_file": "google-provider.test.ts", "requires_tmux": false},
     {"name": "verify-google-sign-in", "argv": ["bun", "test", "--max-concurrency", "1", "./google-sign-in.test.ts"], "test_file": "google-sign-in.test.ts"},
-    {"name": "verify-acp-client", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-client.test.ts"], "test_file": "acp-client.test.ts", "requires_tmux": false}
+    {"name": "verify-acp-client", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-client.test.ts"], "test_file": "acp-client.test.ts", "requires_tmux": false},
+    {"name": "verify-acp-modes", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-modes.test.ts"], "test_file": "acp-modes.test.ts", "requires_tmux": false}
   ]
 }
