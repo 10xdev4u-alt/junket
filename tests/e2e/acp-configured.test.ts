@@ -2,12 +2,12 @@
 // The ACP server's shape on a configured connection, without `acp.test.ts`'s
 // gateway fixtures: the provider and model catalog, the protocol surface a
 // session exposes (`session/new`, `list`, `load`, `set_mode`, a prompt, a
-// cancel), a refused setting, session load and resume, a supplied MCP tool, and
-// the shell card a turn replays. The protocol cases used to sit behind
-// `skipIf(!HAS_API_KEY)`, so only a developer's key ran them; each needs no host
-// route, so here they run the connection a user configures (D-20). The rest of
-// that file still drives the retired route and moves over in its own pull
-// requests.
+// cancel), the JSON-RPC guards a client meets before it has a session, a refused
+// setting, session load and resume, a supplied MCP tool, and the shell card a
+// turn replays. The protocol cases used to sit behind `skipIf(!HAS_API_KEY)`, so
+// only a developer's key ran them; each needs no host route, so here they run
+// the connection a user configures (D-20). The rest of that file still drives
+// the retired route and moves over in its own pull requests.
 import { expect, test } from "bun:test";
 import { execFileSync, spawn as nodeSpawn, type ChildProcess } from "node:child_process";
 import { closeSync, constants, existsSync, openSync } from "node:fs";
@@ -876,3 +876,80 @@ test("ACP writes no stderr output during normal operation", async () => {
     expect(client.stderr).toBe("");
   } finally { await client?.close(); fixture.close(); }
 }, 30000);
+
+// The JSON-RPC guards a client sees before it has a working session. None of
+// them reached the matrix: they sat in `acp: model-independent`, which drives
+// the host route, and none of these three needs a route at all.
+
+test("ACP answers an invalid initialize request with invalid_params and stays usable", async () => {
+  const fixture = createConfiguredProviderFixture();
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    for (const [id, params] of [
+      [1, {}],
+      [2, { protocolVersion: "one" }],
+      [3, { protocolVersion: 70_000 }],
+    ] as const) {
+      const response = await client.request("initialize", params as object, id) as any;
+      expect(response).toMatchObject({
+        jsonrpc: "2.0",
+        id,
+        error: { code: -32602, message: "Invalid initialize params" },
+      });
+    }
+    // A refused initialize must not poison the connection: the next one works.
+    const valid = await client.request("initialize", { protocolVersion: 2, clientCapabilities: {} }, 4) as any;
+    expect(valid.result.protocolVersion).toBe(1);
+    expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
+
+test("ACP answers a prompt before any session with the canonical no-session error", async () => {
+  const fixture = createConfiguredProviderFixture();
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    expect((await client.request("initialize", { protocolVersion: 1 }, 1) as any).result).toBeDefined();
+    const response = await client.request(
+      "session/prompt",
+      { sessionId: "missing-session", prompt: [{ type: "text", text: "hello" }] },
+      2,
+    ) as any;
+    expect(response).toMatchObject({
+      jsonrpc: "2.0",
+      id: 2,
+      error: { code: -32602, message: "No active session" },
+    });
+    expect(fixture.requests).toHaveLength(0);
+    expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
+
+test("ACP session-scoped requests reject a stale active-session target", async () => {
+  const fixture = createConfiguredProviderFixture();
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const first = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2) as any;
+    await client.readLine(); // the session/update that follows the new session
+    const second = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 3) as any;
+    await client.readLine();
+    const staleSessionId = first.result.sessionId as string;
+    expect(staleSessionId).not.toBe(second.result.sessionId);
+
+    for (const [id, method, params] of [
+      [4, "session/set_mode", { sessionId: staleSessionId, modeId: "auto" }],
+      [5, "session/set_config_option", { sessionId: staleSessionId, configId: "mode", value: "auto" }],
+      [6, "session/cancel", { sessionId: staleSessionId }],
+      [7, "session/prompt", { sessionId: staleSessionId, prompt: [{ type: "text", text: "Do not execute this stale prompt." }] }],
+    ] as const) {
+      const response = await client.request(method, params, id) as any;
+      expect(response.error).toMatchObject({ code: -32602, message: "Session is not active" });
+    }
+    // The stale target never reached the provider, so no turn ran.
+    expect(fixture.requests).toHaveLength(0);
+    expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
