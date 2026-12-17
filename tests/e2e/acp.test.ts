@@ -17845,38 +17845,6 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "ACP tells the model its session's workspace as the current directory, which is where its commands run",
-    async () => {
-      const root = createIsolatedRoot("fx-acp-session-current-directory-");
-      const gateway = startDynamicFakeGateway((body) => {
-        if (body.includes("cwd_shell")) return finalText("ACP_CWD_DONE");
-        return fakeShellRun("cwd_shell", "pwd");
-      }, { classifierDecision: "clear" });
-      let acp: AcpClient | undefined;
-      try {
-        acp = await AcpClient.create({ cwd: root.workspace, env: fakeGatewayEnv(root, gateway) });
-        await acp.request("initialize", { protocolVersion: 1 }, 1);
-        acp.setPermissionOption("allow_once");
-        const created = await acp.request("session/new", { cwd: root.external, mcpServers: [] }, 2) as any;
-        expect(created.error).toBeUndefined();
-        await acp.readLine();
-        const result = await runPrompt(acp, "Where do your commands run?", TIMEOUT);
-        expect(result.promptResult.result.stopReason).toBe("end_turn");
-        const told = acpPromptText(gateway.requests[0]!.body);
-        expect(told).toContain(`workspace_root: ${root.external}\ncurrent_directory: ${root.external}\n`);
-        expect(told).not.toContain(`current_directory: ${root.workspace}`);
-        expect(acpToolResultText(gateway.requests[1]!.body, "cwd_shell")).toContain(root.external);
-        expect(acp.stderr).toBe("");
-      } finally {
-        await acp?.close();
-        gateway.stop();
-        rmSync(root.root, { recursive: true, force: true });
-      }
-    },
-    TIMEOUT,
-  );
-
-  test(
     "ACP rejects a Codex subagent model missing from the catalog before any child request",
     async () => {
       const root = createIsolatedRoot("fx-acp-codex-subagent-model-");

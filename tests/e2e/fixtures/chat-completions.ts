@@ -160,6 +160,17 @@ export function promptExtends(previous: any, next: any): boolean {
   return before.every((message, index) => JSON.stringify(after[index]) === JSON.stringify(message));
 }
 
+/// The text a chat-completions request carries across its messages, in order:
+/// string content as-is, and the text parts of a content array. A system
+/// message carries the runtime context a gateway request keeps in `prompt`.
+export function promptText(body: any): string {
+  return (body.messages as any[])
+    .map(message => typeof message.content === "string"
+      ? message.content
+      : (message.content as any[]).filter(part => part?.type === "text").map(part => part.text).join(""))
+    .join("\n");
+}
+
 /// The text a chat-completions request carries as a tool call's result, the
 /// way the next turn reports what ran: a `tool` message whose `tool_call_id`
 /// matches the call.
