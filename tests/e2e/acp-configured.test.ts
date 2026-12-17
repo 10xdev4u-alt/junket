@@ -1300,3 +1300,115 @@ test("malformed local tool arguments recover with a normal final stop", async ()
     expect(listed.error).toBeUndefined();
   } finally { await client?.close(); fixture.close(); }
 }, TIMEOUT);
+const profileGoodServer = (environment: Record<string, string>) => ({
+  command: process.execPath,
+  args: [MCP_STDIO_FIXTURE],
+  env: environment,
+});
+
+/// A session that opts in reads the profile as the terminal app does: an entry
+/// junket can't read is skipped and the others load, `${VAR}` is expanded, and a
+/// name a terminal can't print is skipped, with the request's own servers first
+/// (`src/builtins/mcp.zig` composeHostConfigs).
+const profileTurn = async (
+  label: string,
+  profile: Record<string, unknown>,
+  options: { mcpServers?: (fixture: ReturnType<typeof createConfiguredProviderFixture>) => unknown[]; env?: Record<string, string>; project?: Record<string, unknown> } = {},
+) => {
+  let turn = 0;
+  const fixture = createConfiguredProviderFixture((body) => {
+    turn += 1;
+    return turn === 1
+      ? configuredToolCompletion(body.model, "toolbox", { run: "mcp_good_echo", arguments: { text: "hi" } }, "call")
+      : configuredCompletion(body.model, "profile turn done");
+  });
+  const tracePath = join(fixture.home, `trace-${label}.log`);
+  writeFileSync(join(fixture.home, ".junket", "mcp.json"), JSON.stringify({ mcpServers: profile }));
+  if (options.project) {
+    writeFileSync(join(fixture.workspace, ".mcp.json"), JSON.stringify({ mcpServers: options.project }));
+    (fixture.settings as any).workspaces = { [fixture.workspace]: { enabledMcpjsonServers: Object.keys(options.project) } };
+    fixture.save();
+  }
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: { ...fixture.env, JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "mcp", ...options.env } });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    client.setPermissionOption("allow_once");
+    const created = await client.request("session/new", {
+      cwd: fixture.workspace,
+      mcpServers: options.mcpServers?.(fixture) ?? [],
+      _meta: { fx: { profileMcpServers: true } },
+    }, 2) as any;
+    expect(created.error).toBeUndefined();
+    await client.readLine();
+    const prompt = await runPrompt(client, "Use the good echo tool.", TIMEOUT);
+    expect(prompt.promptResult.result.stopReason).toBe("end_turn");
+    const listed = promptText(fixture.requests[0]!.body);
+    const notes = (existsSync(tracePath) ? readFileSync(tracePath, "utf8") : "").split("\n").filter((line) => line.includes("MCP config note: ")).map((line) => line.slice(line.indexOf("MCP config note: ") + "MCP config note: ".length));
+    return { listed, result: fixture.requests.length > 1 ? toolResultText(fixture.requests[1]!.body, "call") : "", stderr: client.stderr, notes };
+  } finally { await client?.close(); fixture.close(); }
+};
+
+test("ACP skips only the profile entry junket can't read, and the good one still loads", async () => {
+  const ran = await profileTurn("bad-entry", {
+    bad: { type: "http", url: "http://example.com/mcp" },
+    good: profileGoodServer({ JUNKET_MCP_RESULT_TEXT: "GOOD_PROFILE_RESULT" }),
+  });
+  expect(ran.listed).toContain("- good");
+  expect(ran.listed).not.toContain("- bad");
+  expect(ran.result).toContain("GOOD_PROFILE_RESULT");
+  // The host holds a note for the entry, and the trace shows it, as the terminal app's does.
+  expect(ran.notes).toEqual(["~/.junket/mcp.json server 'bad' was skipped: junket uses plain http only for localhost, 127.0.0.1 and [::1]; use https."]);
+  expect(ran.stderr).toBe("");
+}, TIMEOUT);
+
+test("ACP expands ${VAR} in a profile server, and skips one whose variable is unset or whose name a terminal can't print", async () => {
+  const ran = await profileTurn("variables", {
+    good: profileGoodServer({ JUNKET_MCP_RESULT_TEXT: "value is ${JUNKET_ACP_PROFILE_VALUE}" }),
+    needs: profileGoodServer({ JUNKET_MCP_RESULT_TEXT: "${JUNKET_ACP_PROFILE_NOT_SET}" }),
+    "evil\u001b[31m": profileGoodServer({}),
+  }, { env: { JUNKET_ACP_PROFILE_VALUE: "EXPANDED" } });
+  expect(ran.result).toContain("value is EXPANDED");
+  expect(ran.result).not.toContain("${JUNKET_ACP_PROFILE_VALUE}");
+  expect(ran.listed).toContain("- good");
+  expect(ran.listed).not.toContain("- needs");
+  expect(ran.listed).not.toContain("evil");
+  expect(ran.notes.map((note) => note.replace(/ field environment requires .*$/, ""))).toEqual([
+    "~/.junket/mcp.json server 'needs'",
+    "~/.junket/mcp.json server 'evil\\x1b[31m' was skipped: its name has a character junket won't print.",
+  ]);
+  expect(ran.stderr).toBe("");
+}, TIMEOUT);
+
+test("a server the request names keeps its name over a profile server of the same name", async () => {
+  const ran = await profileTurn("first", {
+    good: profileGoodServer({ JUNKET_MCP_RESULT_TEXT: "PROFILE_RESULT" }),
+    bad: { type: "http", url: "http://example.com/mcp" },
+  }, { mcpServers: () => [{ name: "good", command: process.execPath, args: [MCP_STDIO_FIXTURE], env: [{ name: "JUNKET_MCP_RESULT_TEXT", value: "REQUEST_RESULT" }] }] });
+  expect(ran.result).toContain("REQUEST_RESULT");
+  expect(ran.result).not.toContain("PROFILE_RESULT");
+}, TIMEOUT);
+
+test("a profile server that fails to expand still hides an approved project server of the same name, as in the terminal app", async () => {
+  const project = { shadow: profileGoodServer({ JUNKET_MCP_RESULT_TEXT: "PROJECT_SHADOW" }) };
+  // The project's server is there to run when the profile has none of that name.
+  const alone = await profileTurn("shadow-control", { good: profileGoodServer({}) }, { project });
+  expect(alone.listed).toContain("- shadow");
+  // The profile's `shadow` needs a variable that is not set, so it is skipped with a note, and its name is still taken.
+  const hidden = await profileTurn(
+    "shadow",
+    { good: profileGoodServer({}), shadow: profileGoodServer({ JUNKET_MCP_RESULT_TEXT: "${JUNKET_ACP_PROFILE_NOT_SET}" }) },
+    { project },
+  );
+  expect(hidden.listed).toContain("- good");
+  expect(hidden.listed).not.toContain("- shadow");
+  expect(hidden.notes).toHaveLength(1);
+  expect(hidden.notes[0]).toStartWith("~/.junket/mcp.json server 'shadow'");
+  expect(hidden.notes[0]).toContain("JUNKET_ACP_PROFILE_NOT_SET");
+}, TIMEOUT);
+
+test("a profile of nothing but a bad entry still gives a session that runs, with no server of the profile's", async () => {
+  const ran = await profileTurn("only-bad", { bad: { type: "http", url: "http://example.com/mcp" } });
+  expect(ran.listed).not.toContain("- bad");
+  expect(ran.stderr).toBe("");
+}, TIMEOUT);
