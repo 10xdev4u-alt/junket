@@ -14,7 +14,7 @@ import { closeSync, constants, existsSync, openSync } from "node:fs";
 import { join } from "node:path";
 import { runFx } from "../evals/eval-helpers";
 import { AcpClient, runPrompt, waitForCondition } from "./fixtures/acp-client";
-import { createConfiguredProviderFixture, completion as configuredCompletion, neverAnswers, toolCompletion as configuredToolCompletion } from "./fixtures/chat-completions";
+import { createConfiguredProviderFixture, completion as configuredCompletion, neverAnswers, streamedText, toolCompletion as configuredToolCompletion } from "./fixtures/chat-completions";
 import { MCP_TOOL_NAME, acpHttpServer } from "./fixtures/acp-mcp";
 import { MODERN_HTTP_TOOL_RESULT, startModernMcpHttpFixture } from "./fixtures/mcp-modern-http";
 
@@ -976,6 +976,37 @@ test("initialize advertises native image prompt support", async () => {
     expect(resp.result.agentCapabilities.mcpCapabilities).toEqual({ http: true, sse: false, acp: false });
     expect(resp.result.agentCapabilities.sessionCapabilities.resume).toEqual({});
     expect(resp.result.agentCapabilities.sessionCapabilities.close).toEqual({});
+    expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
+
+test("ACP forwards exact Markdown source without rendered duplicates", async () => {
+  const markdown = [
+    "# Heading\n\n- **bold** item\n\n",
+    "| A | B |\n| - | - |\n| 1 | 2 |\n\n",
+    "```zig\nconst x = 1;\n```\n",
+  ];
+  const fixture = createConfiguredProviderFixture(body => streamedText(body.model, markdown));
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2);
+    await client.readLine(); // the session/update that follows the new session
+    const result = await runPrompt(client, "Return the Markdown fixture.", TIMEOUT);
+
+    expect(result.promptResult.result.stopReason).toBe("end_turn");
+    const agentChunks = result.messages.filter((message: any) =>
+      message.method === "session/update" && message.params?.update?.sessionUpdate === "agent_message_chunk");
+    const responseText = agentChunks.map((message: any) => message.params.update.content.text).join("");
+    // The source, byte for byte: nothing re-rendered, nothing escaped.
+    expect(responseText).toBe(markdown.join(""));
+    expect(responseText).not.toContain("\u001b");
+    // Each delta is its own update, under one message id.
+    expect(agentChunks.length).toBeGreaterThan(1);
+    expect(typeof agentChunks[0]?.params.update.messageId).toBe("string");
+    expect(agentChunks[0]?.params.update.messageId.length).toBeGreaterThan(0);
+    expect(new Set(agentChunks.map((message: any) => message.params.update.messageId)).size).toBe(1);
     expect(client.stderr).toBe("");
   } finally { await client?.close(); fixture.close(); }
 }, TIMEOUT);

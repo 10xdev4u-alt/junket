@@ -15,6 +15,17 @@ export function completion(model: string, text = "local reply", inputTokens = 12
   return new Response(chunks.map(value => `data: ${JSON.stringify(value)}\n\n`).join("") + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
 }
 
+/// A reply whose text arrives in the given parts, one chunk each, so a client
+/// sees the same text delivered across several deltas as a provider streams it.
+export function streamedText(model: string, parts: string[], inputTokens = 3) {
+  const chunks = [
+    ...parts.map((part) => ({ id: "chat-stream", model, choices: [{ index: 0, delta: { content: part }, finish_reason: null }] })),
+    { id: "chat-stream", model, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] },
+    { id: "chat-stream", model, choices: [], usage: { prompt_tokens: inputTokens, completion_tokens: parts.length, total_tokens: inputTokens + parts.length } },
+  ];
+  return new Response(chunks.map(value => `data: ${JSON.stringify(value)}\n\n`).join("") + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
+}
+
 export function toolCompletion(model: string, name: string, args: unknown, callId = "call-local") {
   const chunks = [
     { id: "chat-tool", model, choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: callId, type: "function", function: { name, arguments: JSON.stringify(args) } }] }, finish_reason: null }] },

@@ -3162,64 +3162,6 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "ACP forwards exact Markdown source without rendered duplicates",
-    async () => {
-      const root = createIsolatedRoot("fx-acp-markdown-source-");
-      const markdown = [
-        "# Heading\n\n- **bold** item\n\n",
-        "| A | B |\n| - | - |\n| 1 | 2 |\n\n",
-        "```zig\nconst x = 1;\n```\n",
-      ];
-      const gateway = startFakeGateway([
-        fakeGatewaySse([
-          ...markdown.map((delta) => ({
-            type: "text-delta",
-            id: "answer_1",
-            delta,
-          })),
-          {
-            type: "finish",
-            finishReason: { unified: "stop", raw: "stop" },
-            usage: {
-              inputTokens: { total: 3 },
-              outputTokens: { total: 5 },
-            },
-          },
-        ]),
-      ]);
-      try {
-        client = await AcpClient.create({
-          cwd: root.workspace,
-          env: fakeGatewayEnv(root, gateway),
-        });
-        await startAutoSession(client);
-
-        const result = await runPrompt(client, "Return the Markdown fixture.", TIMEOUT);
-        expect(result.promptResult.result.stopReason).toBe("end_turn");
-        const agentChunks = result.messages.filter((message) =>
-            message.method === "session/update" &&
-            message.params?.update?.sessionUpdate === "agent_message_chunk"
-          );
-        const responseText = agentChunks
-          .map((message) => message.params.update.content.text)
-          .join("");
-        expect(responseText).toBe(markdown.join(""));
-        expect(responseText).not.toContain("\u001b");
-        expect(agentChunks.length).toBeGreaterThan(1);
-        expect(typeof agentChunks[0]?.params.update.messageId).toBe("string");
-        expect(agentChunks[0]?.params.update.messageId.length).toBeGreaterThan(0);
-        expect(new Set(agentChunks.map((message) => message.params.update.messageId)).size).toBe(1);
-        expect(client.stderr).toBe("");
-      } finally {
-        await client?.close();
-        gateway.stop();
-        rmSync(root.root, { recursive: true, force: true });
-      }
-    },
-    TIMEOUT,
-  );
-
-  test(
     "ACP publishes session title and authoritative context usage",
     async () => {
       const root = createIsolatedRoot("fx-acp-session-metadata-");
