@@ -13949,67 +13949,6 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "malformed local tool arguments recover with a normal final stop",
-    async () => {
-      const root = createIsolatedRoot("fx-acp-malformed-arguments-");
-      const tracePath = join(root.root, "trace.log");
-      const malformedArguments = '{"depth":1,"depth":2}';
-      const malformedCallId = "acp_malformed_1";
-      const gateway = startFakeGateway([
-        fakeGatewaySerializedToolCall(
-          malformedCallId,
-          "ask_user_question",
-          malformedArguments,
-          "ACP needs one detail.",
-        ),
-        finalText("ACP recovered normally."),
-      ]);
-      try {
-        client = await AcpClient.create({
-          cwd: root.workspace,
-          env: {
-            ...fakeGatewayEnv(root, gateway),
-            JUNKET_TRACE_LOG: tracePath,
-            JUNKET_TRACE_SCOPES: "agent,gateway",
-          },
-        });
-        await startAutoSession(client);
-        const result = await runPrompt(
-          client,
-          "Run the malformed ACP fixture.",
-          TIMEOUT,
-        );
-
-        expect(result.promptResult.error).toBeUndefined();
-        expect(result.promptResult.result.stopReason).toBe("end_turn");
-        expect(JSON.stringify(result.messages)).toContain("ACP needs one detail.");
-        expect(JSON.stringify(result.messages)).toContain("ACP recovered normally.");
-        expect(JSON.stringify(result.messages)).not.toContain("internal_error");
-        expect(
-          result.messages.some(
-            (message: any) => message.method === "session/request_permission",
-          ),
-        ).toBe(false);
-        expect(gateway.requests).toHaveLength(2);
-        expect(gateway.requests[1].body).toContain(`"toolCallId":"${malformedCallId}"`);
-        expect(gateway.requests[1].body).toContain('"input":{}');
-        expect(gateway.requests[1].body).toContain("tool_execution_failed");
-        expect(gateway.requests[1].body).not.toContain(malformedArguments);
-        expect(readFileSync(tracePath, "utf8")).not.toContain(malformedArguments);
-        expect(client.stderr).toBe("");
-
-        const listed = await client.request("session/list", {}, 99) as any;
-        expect(listed.error).toBeUndefined();
-      } finally {
-        await client?.close();
-        gateway.stop();
-        rmSync(root.root, { recursive: true, force: true });
-      }
-    },
-    TIMEOUT,
-  );
-
-  test(
     "a model tool call whose arguments nest past the stringify limit fails as invalid JSON does",
     async () => {
       const root = createIsolatedRoot("fx-acp-deep-arguments-");

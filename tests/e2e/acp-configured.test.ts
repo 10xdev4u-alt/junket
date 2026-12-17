@@ -10,7 +10,7 @@
 // the retired route and moves over in its own pull requests.
 import { expect, test } from "bun:test";
 import { execFileSync, spawn as nodeSpawn, type ChildProcess } from "node:child_process";
-import { closeSync, constants, existsSync, mkdirSync, openSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, constants, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { runFx } from "../evals/eval-helpers";
@@ -1250,5 +1250,53 @@ test("session/prompt refreshes project context before each turn", async () => {
     expect(firstBody.indexOf(firstMarker)).toBeLessThan(firstBody.indexOf(transientMarker));
     expect(secondBody.indexOf(secondMarker)).toBeLessThan(secondBody.indexOf(transientMarker));
     expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
+
+test("malformed local tool arguments recover with a normal final stop", async () => {
+  const malformedArguments = '{"depth":1,"depth":2}';
+  const malformedCallId = "acp_malformed_1";
+  let turn = 0;
+  // The first reply carries arguments that are not one JSON object; the second
+  // turn answers normally once the tool failure is in the conversation.
+  const fixture = createConfiguredProviderFixture((body) => {
+    turn += 1;
+    if (turn > 1) return configuredCompletion(body.model, "ACP recovered normally.");
+    const chunks = [
+      { id: "chat-tool", model: body.model, choices: [{ index: 0, delta: { content: "ACP needs one detail.", tool_calls: [{ index: 0, id: malformedCallId, type: "function", function: { name: "ask_user_question", arguments: malformedArguments } }] }, finish_reason: null }] },
+      { id: "chat-tool", model: body.model, choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] },
+    ];
+    return new Response(chunks.map(value => `data: ${JSON.stringify(value)}\n\n`).join("") + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
+  });
+  const tracePath = join(fixture.home, "trace.log");
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: { ...fixture.env, JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "agent,gateway" } });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2) as any;
+    expect(created.error).toBeUndefined();
+    await client.readLine(); // the session/update that follows the new session
+    await client.request("session/set_mode", { modeId: "auto" }, 3);
+    const result = await runPrompt(client, "Run the malformed ACP fixture.", TIMEOUT);
+
+    expect(result.promptResult.error).toBeUndefined();
+    expect(result.promptResult.result.stopReason).toBe("end_turn");
+    expect(JSON.stringify(result.messages)).toContain("ACP needs one detail.");
+    expect(JSON.stringify(result.messages)).toContain("ACP recovered normally.");
+    expect(JSON.stringify(result.messages)).not.toContain("internal_error");
+    expect(result.messages.some((message: any) => message.method === "session/request_permission")).toBe(false);
+    expect(fixture.requests).toHaveLength(2);
+    const followUp = JSON.stringify(fixture.requests[1]!.body);
+    expect(followUp).toContain(malformedCallId);
+    expect(followUp).toContain("tool_execution_failed");
+    expect(followUp).not.toContain(malformedArguments);
+    // The call reaches the client with no input it could not parse.
+    const [call] = result.messages.filter((message: any) => message.params?.update?.sessionUpdate === "tool_call");
+    expect(call.params.update.rawInput).toEqual({});
+    expect(readFileSync(tracePath, "utf8")).not.toContain(malformedArguments);
+    expect(client.stderr).toBe("");
+
+    const listed = await client.request("session/list", {}, 99) as any;
+    expect(listed.error).toBeUndefined();
   } finally { await client?.close(); fixture.close(); }
 }, TIMEOUT);
