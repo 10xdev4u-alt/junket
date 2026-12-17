@@ -9,7 +9,7 @@
 // was never created, and D-20 gives a connection only through
 // `~/.junket/settings.json`, so its premise cannot hold here.
 import { expect, test } from "bun:test";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AcpClient, runPrompt } from "./fixtures/acp-client";
 import { completion, createConfiguredProviderFixture } from "./fixtures/chat-completions";
@@ -167,6 +167,68 @@ test("session/list omits legacy sessions without a workspace", async () => {
     expect(listed.result?.sessions).toEqual([
       expect.objectContaining({ sessionId: "workspace-session", cwd: fixture.workspace }),
     ]);
+    expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
+
+test("session load addresses a special-token ID literally", async () => {
+  const fixture = createConfiguredProviderFixture();
+  const workspaceRoot = realpathSync(fixture.workspace);
+  // The id is the literal string "last", not the shortcut it stands for.
+  writeAcpSession(fixture.home, workspaceRoot, "last", 2);
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: workspaceRoot, env: fixture.env });
+    const initialized = await client.request("initialize", { protocolVersion: 1 }, 1) as any;
+    expect(initialized.result).toBeDefined();
+    const loaded = await client.request("session/load", { sessionId: "last", mcpServers: [] }, 2) as any;
+    expect(loaded.error).toBeUndefined();
+    expect(Array.isArray(loaded.result?.configOptions)).toBe(true);
+    const listed = await client.request("session/list", {}, 3) as any;
+    expect(listed.result?.sessions).toEqual(expect.arrayContaining([expect.objectContaining({ sessionId: "last" })]));
+  } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
+
+test("session load omits synthetic execution for summary-only turns", async () => {
+  const answer = "ACP summary-only load complete.";
+  const promptText = "Return the prepared summary-only answer.";
+  const fixture = createConfiguredProviderFixture(body => completion(body.model, answer));
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { mcpServers: [] }, 2) as any;
+    await client.readLine(); // the session/update that follows the new session
+    const sessionId = created.result.sessionId;
+    await client.request("session/set_mode", { modeId: "auto" }, 3);
+    const prompt = await runPrompt(client, promptText, TIMEOUT);
+    expect(prompt.promptResult.result.stopReason).toBe("end_turn");
+    await client.close();
+
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 4);
+    client.send({ jsonrpc: "2.0", id: 5, method: "session/load", params: { sessionId, mcpServers: [] } });
+
+    const loadMessages: any[] = [];
+    let loadResponse: any = null;
+    while (loadResponse === null) {
+      const message = await client.readLine() as any;
+      if (message.id === 5) loadResponse = message;
+      else loadMessages.push(message);
+    }
+
+    expect(loadResponse.error).toBeUndefined();
+    const updates = (kind: string) => loadMessages
+      .filter((message) => message.method === "session/update" && message.params?.update?.sessionUpdate === kind)
+      .map((message) => message.params.update);
+    // Exactly the two messages that were there: no synthetic execution step.
+    expect(updates("user_message_chunk").map((update: any) => update.content.text)).toEqual([promptText]);
+    expect(updates("agent_message_chunk").map((update: any) => update.content.text)).toEqual([answer]);
+    const replayMessageIds = [...updates("user_message_chunk"), ...updates("agent_message_chunk")].map((update: any) => update.messageId);
+    expect(replayMessageIds).toHaveLength(2);
+    expect(replayMessageIds.every((id) => typeof id === "string" && id.length > 0)).toBe(true);
+    expect(new Set(replayMessageIds).size).toBe(2);
+    expect(JSON.stringify(loadMessages)).not.toContain("Previous tool execution:");
     expect(client.stderr).toBe("");
   } finally { await client?.close(); fixture.close(); }
 }, TIMEOUT);
