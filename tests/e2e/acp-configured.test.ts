@@ -24,7 +24,9 @@ const TIMEOUT = 30_000;
 
 // The prompt's response is written before the worker is reaped, and the test
 // decides when the reap runs: junket marks `terminalReady`, then waits for the
-// release file, and a client that answers a request in between must be served.
+// release file. A request that arrives in that hold is queued, and dispatch
+// reaps the worker before it serves the request (src/acp/server.zig), so these
+// cases prove the request survives the reap hold rather than an earlier reply.
 function createPromptTerminalBoundary(root: string) {
   const terminalReady = join(root, "prompt-terminal.ready");
   const reapReady = join(root, "prompt-reap.ready");
@@ -1121,7 +1123,7 @@ test("ACP tells the model its session's workspace as the current directory, whic
   } finally { await client?.close(); fixture.close(); }
 }, TIMEOUT);
 
-test("terminal prompt response admits immediate session/list before worker exit", async () => {
+test("session/list sent during the prompt reply's reap hold is answered", async () => {
   const fixture = createConfiguredProviderFixture(body => configuredCompletion(body.model, "first prompt complete"));
   const boundary = createPromptTerminalBoundary(fixture.home);
   let client: AcpClient | undefined;
@@ -1147,7 +1149,7 @@ test("terminal prompt response admits immediate session/list before worker exit"
   } finally { releasePromptBoundary(boundary); await client?.close(); fixture.close(); }
 }, TIMEOUT);
 
-test("terminal prompt response admits an immediate second session/prompt", async () => {
+test("a second session/prompt sent during the reap hold is answered", async () => {
   const fixture = createConfiguredProviderFixture(body => configuredCompletion(body.model, "second prompt complete"));
   const boundary = createPromptTerminalBoundary(fixture.home);
   let client: AcpClient | undefined;
@@ -1169,12 +1171,14 @@ test("terminal prompt response admits an immediate second session/prompt", async
     const second = await readResponse(client, 91);
     expect(second.error).toBeUndefined();
     expect(second.result.stopReason).toBe("end_turn");
+    // Both turns asked the provider, and the second asked with its own text.
     expect(fixture.requests).toHaveLength(2);
+    expect(promptText(fixture.requests[1]!.body)).toContain("Complete the second prompt.");
     expect(client.stderr).toBe("");
   } finally { releasePromptBoundary(boundary); await client?.close(); fixture.close(); }
 }, TIMEOUT);
 
-test("expected prompt validation error preserves -32602 and admits next prompt", async () => {
+test("an empty prompt's -32602 leaves the reap hold able to answer the next prompt", async () => {
   const fixture = createConfiguredProviderFixture(body => configuredCompletion(body.model, "valid prompt complete"));
   const boundary = createPromptTerminalBoundary(fixture.home);
   let client: AcpClient | undefined;
