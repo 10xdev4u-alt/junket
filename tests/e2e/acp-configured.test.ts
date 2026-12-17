@@ -10,11 +10,12 @@
 // the retired route and moves over in its own pull requests.
 import { expect, test } from "bun:test";
 import { execFileSync, spawn as nodeSpawn, type ChildProcess } from "node:child_process";
-import { closeSync, constants, existsSync, openSync } from "node:fs";
+import { closeSync, constants, existsSync, openSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { runFx } from "../evals/eval-helpers";
-import { AcpClient, runPrompt, waitForCondition } from "./fixtures/acp-client";
-import { createConfiguredProviderFixture, completion as configuredCompletion, neverAnswers, streamedText, toolCompletion as configuredToolCompletion } from "./fixtures/chat-completions";
+import { AcpClient, runPrompt, runPromptBlocks, waitForCondition } from "./fixtures/acp-client";
+import { createConfiguredProviderFixture, completion as configuredCompletion, conversationText, instructionsText, neverAnswers, promptExtends, streamedText, toolCompletion as configuredToolCompletion } from "./fixtures/chat-completions";
 import { MCP_TOOL_NAME, acpHttpServer } from "./fixtures/acp-mcp";
 import { MODERN_HTTP_TOOL_RESULT, startModernMcpHttpFixture } from "./fixtures/mcp-modern-http";
 
@@ -1007,6 +1008,37 @@ test("ACP forwards exact Markdown source without rendered duplicates", async () 
     expect(typeof agentChunks[0]?.params.update.messageId).toBe("string");
     expect(agentChunks[0]?.params.update.messageId.length).toBeGreaterThan(0);
     expect(new Set(agentChunks.map((message: any) => message.params.update.messageId)).size).toBe(1);
+    expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
+
+const occurrenceCount = (text: string, needle: string) => text.split(needle).length - 1;
+
+test("a file attached from the workspace root brings no note and leaves the instructions alone", async () => {
+  const fixture = createConfiguredProviderFixture(body => configuredCompletion(body.model, "reply"));
+  writeFileSync(join(fixture.workspace, "AGENTS.md"), "ACP_ATTACH_TOP_RULE\n");
+  writeFileSync(join(fixture.workspace, "readme.md"), "readme\n");
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2) as any;
+    expect(created.error).toBeUndefined();
+    await client.readLine(); // the session/update that follows the new session
+    await client.request("session/set_mode", { modeId: "auto" }, 3);
+    await runPrompt(client, "Hello.", TIMEOUT);
+    await runPromptBlocks(client, [
+      { type: "text", text: "Read this." },
+      { type: "resource", resource: { uri: pathToFileURL(join(fixture.workspace, "readme.md")).href, text: "ROOT_BODY" } },
+    ], TIMEOUT);
+    const first = fixture.requests[0]!.body;
+    const second = fixture.requests[1]!.body;
+    // The workspace's own rules were already in the instructions: no second copy.
+    expect(instructionsText(second)).toBe(instructionsText(first));
+    expect(promptExtends(first, second)).toBe(true);
+    expect(occurrenceCount(JSON.stringify(second), "ACP_ATTACH_TOP_RULE")).toBe(1);
+    // An attachment from the root is not a folder whose rules need scoping.
+    expect(conversationText(second)).not.toContain("<scoped-rules");
     expect(client.stderr).toBe("");
   } finally { await client?.close(); fixture.close(); }
 }, TIMEOUT);

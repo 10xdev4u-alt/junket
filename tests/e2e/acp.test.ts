@@ -15607,38 +15607,6 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "a file attached from the workspace root brings no note and leaves the instructions alone",
-    async () => {
-      const root = createIsolatedRoot("fx-acp-attached-root-");
-      writeFileSync(join(root.workspace, "AGENTS.md"), "ACP_ATTACH_TOP_RULE\n");
-      writeFileSync(join(root.workspace, "readme.md"), "readme\n");
-      const gateway = startFakeGateway([finalText("ACP_ROOT_ONE"), finalText("ACP_ROOT_TWO")]);
-      let client: AcpClient | undefined;
-      try {
-        client = await AcpClient.create({ cwd: root.workspace, env: fakeGatewayEnv(root, gateway) });
-        await startAutoSession(client);
-        await runPrompt(client, "Hello.", TIMEOUT);
-        await runPromptBlocks(client, [
-          { type: "text", text: "Read this." },
-          { type: "resource", resource: { uri: pathToFileURL(join(root.workspace, "readme.md")).href, text: "ROOT_BODY" } },
-        ], TIMEOUT);
-        const first = gateway.requests[0]!.body;
-        const second = gateway.requests[1]!.body;
-        expect(acpInstructions(second)).toBe(acpInstructions(first));
-        expectPromptExtends(first, second);
-        expect(occurrenceCount(second, "ACP_ATTACH_TOP_RULE")).toBe(1);
-        expect(acpConversation(second)).not.toContain("<scoped-rules");
-        expect(client.stderr).toBe("");
-      } finally {
-        await client?.close();
-        gateway.stop();
-        rmSync(root.root, { recursive: true, force: true });
-      }
-    },
-    TIMEOUT,
-  );
-
-  test(
     "attached folder rules that changed between turns are sent again once, as replacing the earlier copy",
     async () => {
       const root = createIsolatedRoot("fx-acp-attached-changed-");
