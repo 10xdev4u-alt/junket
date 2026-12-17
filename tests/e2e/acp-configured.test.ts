@@ -1811,3 +1811,179 @@ test("ACP stops a yielded command's output when its turn ends, without a crash",
     expect(client.stderr).toBe("");
   } finally { await client.close(); fixture.close(); }
 }, TIMEOUT);
+
+test("ACP config options advertise and apply reasoning effort", async () => {
+  const fixture = createConfiguredProviderFixture(body => configuredCompletion(body.model, "EFFORT_APPLIED"));
+  // The configured provider reads each level as the request fields it adds
+  // (`src/core/config/configured_provider.zig:750`).
+  (fixture.settings as any).providers.local.model_metadata["local-model"].reasoning_efforts = {
+    low: { reasoning_effort: "low" },
+    high: { reasoning_effort: "high" },
+  };
+  fixture.save();
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { mcpServers: [] }, 2) as any;
+    await client.readLine(); // consume session/update notification
+    await client.request("session/set_mode", { modeId: "auto" }, 3);
+    const sessionId = created.result.sessionId as string;
+
+    const advertised = created.result.configOptions.find((option: any) => option.id === "effort");
+    expect(advertised).toBeDefined();
+    expect(advertised.category).toBe("thought_level");
+    expect(advertised.type).toBe("select");
+    expect(advertised.currentValue).toBe("auto");
+    expect(advertised.options.map((option: any) => option.value)).toEqual(["auto", "low", "high"]);
+
+    const rejected = await client.request(
+      "session/set_config_option",
+      { sessionId, configId: "effort", value: "ultra" },
+      4,
+    ) as any;
+    expect(rejected.error).toBeDefined();
+    expect(rejected.error.message).toContain("not available");
+
+    const applied = await client.request(
+      "session/set_config_option",
+      { sessionId, configId: "effort", value: "high" },
+      5,
+    ) as any;
+    expect(applied.error).toBeUndefined();
+    expect(applied.result.configOptions.find((option: any) => option.id === "effort").currentValue).toBe("high");
+
+    const prompt = await runPrompt(client, "Say EFFORT_APPLIED.", TIMEOUT);
+    expect(prompt.promptResult.result.stopReason).toBe("end_turn");
+    const sent = fixture.requests.filter((request: any) =>
+      (request.body?.tools?.length ?? 0) > 0
+      && JSON.stringify(request.body.messages).includes("Say EFFORT_APPLIED."));
+    expect(sent.at(-1)!.body.reasoning_effort).toBe("high");
+
+    await client.close();
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 6);
+    const loaded = await client.request("session/load", { sessionId, cwd: fixture.workspace, mcpServers: [] }, 7) as any;
+    expect(loaded.error).toBeUndefined();
+    expect(loaded.result.configOptions.find((option: any) => option.id === "effort").currentValue).toBe("high");
+    expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
+
+test("ACP publishes session title and authoritative context usage", async () => {
+  const title = "Publish ACP session metadata";
+  // A stream that carries no usage, so the turn has nothing to publish.
+  const withoutUsage = (body: any, text: string) => new Response(
+    `data: ${JSON.stringify({ id: "chat-nousage", model: body.model, choices: [{ index: 0, delta: { content: text }, finish_reason: null }] })}\n\n`
+    + `data: ${JSON.stringify({ id: "chat-nousage", model: body.model, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}\n\n`
+    + "data: [DONE]\n\n",
+    { headers: { "content-type": "text/event-stream" } },
+  );
+  let turn = 0;
+  const fixture = createConfiguredProviderFixture(body => {
+    if (body.messages.length === 1) {
+      // The title request carries the prompt excerpt; answering with it keeps
+      // the published title the first prompt, as the gateway reply did.
+      const excerpt = String(body.messages[0]!.content ?? "").trim();
+      return configuredCompletion(body.model, excerpt || "Untitled");
+    }
+    turn += 1;
+    if (turn === 1) return configuredCompletion(body.model, "Metadata published.", 5, undefined, 3);
+    return withoutUsage(body, "Usage omitted.");
+  });
+  (fixture.settings as any).providers.local.model_metadata["local-model"].context_window = 128_000;
+  fixture.save();
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { mcpServers: [] }, 2) as any;
+    await client.readLine();
+    await client.request("session/set_mode", { modeId: "auto" }, 3);
+    const sessionId = created.result.sessionId as string;
+
+    const result = await runPrompt(client, title, TIMEOUT);
+    expect(result.promptResult.result.stopReason).toBe("end_turn");
+    const usage = result.messages.find((message) =>
+      message.method === "session/update" &&
+      message.params?.update?.sessionUpdate === "usage_update"
+    );
+    expect(usage?.params).toMatchObject({
+      sessionId,
+      update: { sessionUpdate: "usage_update", used: 8, size: 128_000 },
+    });
+    expect(usage?.params.update.cost).toBeUndefined();
+
+    const info = result.messages.find((message) =>
+      message.method === "session/update" &&
+      message.params?.update?.sessionUpdate === "session_info_update" &&
+      message.params?.update?.title === title
+    );
+    expect(info?.params.sessionId).toBe(sessionId);
+    expect(Number.isNaN(Date.parse(info?.params.update.updatedAt))).toBe(false);
+
+    const unmeasured = await runPrompt(client, "Return a response without provider usage metadata.", TIMEOUT);
+    expect(unmeasured.promptResult.result.stopReason).toBe("end_turn");
+    expect(unmeasured.messages.some((message) => message.params?.update?.sessionUpdate === "usage_update")).toBe(false);
+
+    await client.close();
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 90);
+    client.send({ jsonrpc: "2.0", id: 91, method: "session/load", params: { sessionId, cwd: fixture.workspace, mcpServers: [] } });
+    const replay: any[] = [];
+    while (true) {
+      const message = await client.readLine() as any;
+      if (message.id === 91) break;
+      replay.push(message);
+    }
+    expect(replay).toContainEqual(expect.objectContaining({
+      method: "session/update",
+      params: expect.objectContaining({
+        sessionId,
+        update: expect.objectContaining({ sessionUpdate: "session_info_update", title }),
+      }),
+    }));
+    expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
+
+test("ACP compacts automatically at the configured percent", async () => {
+  // Replies without provider usage, so junket sizes the conversation by its
+  // own estimate.
+  const withoutUsage = (body: any, text: string) => new Response(
+    `data: ${JSON.stringify({ id: "chat-nousage", model: body.model, choices: [{ index: 0, delta: { content: text }, finish_reason: null }] })}\n\n`
+    + `data: ${JSON.stringify({ id: "chat-nousage", model: body.model, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}\n\n`
+    + "data: [DONE]\n\n",
+    { headers: { "content-type": "text/event-stream" } },
+  );
+  // About 30,000 estimated tokens: past 20 percent of the model's input,
+  // well short of the default 80 percent.
+  const large = "ACP_LARGE_REPLY\n" + "historical reference line, not new completed work.\n".repeat(2_400);
+  for (const percent of [undefined, "20"]) {
+    const fixture = createConfiguredProviderFixture(body => {
+      if (body.messages.length === 1) return configuredCompletion(body.model, "Session title");
+      const answered = body.messages.some((message: any) => message.role === "assistant");
+      return withoutUsage(body, answered ? "ACP_AFTER_REPLY" : large);
+    });
+    (fixture.settings as any).providers.local.model_metadata["local-model"].context_window = 128_000;
+    fixture.save();
+    let client: AcpClient | undefined;
+    try {
+      client = await AcpClient.create({
+        cwd: fixture.workspace,
+        env: { ...fixture.env, ...(percent ? { JUNKET_AUTO_COMPACT_PERCENT: percent } : {}) },
+      });
+      await client.request("initialize", { protocolVersion: 1 }, 1);
+      const created = await client.request("session/new", { mcpServers: [] }, 2) as any;
+      await client.readLine();
+      await client.request("session/set_mode", { modeId: "auto" }, 3);
+      expect((await runPrompt(client, "Write the large reply.", TIMEOUT)).promptResult.result.stopReason).toBe("end_turn");
+      expect((await runPrompt(client, "Continue.", TIMEOUT)).promptResult.result.stopReason).toBe("end_turn");
+      // A plain turn has nothing to note, so compacting it needs no model call.
+      const turns = fixture.requests.filter((request: any) => (request.body?.tools?.length ?? 0) > 0);
+      expect(turns).toHaveLength(2);
+      expect(JSON.stringify(turns[1]!.body).includes("compacted_conversation"), `percent ${percent ?? "default"}`).toBe(percent !== undefined);
+      expect(client.stderr).toBe("");
+    } finally { await client?.close(); fixture.close(); }
+  }
+}, TIMEOUT * 2);
