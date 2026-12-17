@@ -2106,3 +2106,98 @@ test("ACP session/new cwd selects the session workspace", async () => {
     expect(client.stderr).toBe("");
   } finally { await client?.close(); fixture.close(); }
 }, TIMEOUT);
+
+test("a ConfigChange hook refuses a mode change over ACP", async () => {
+  const fixture = createConfiguredProviderFixture();
+  Object.assign(fixture.settings, { experimental: { hooks: true } });
+  fixture.save();
+  mkdirSync(join(fixture.workspace, ".junket"), { recursive: true });
+  writeFileSync(
+    join(fixture.workspace, ".junket", "hooks.json"),
+    JSON.stringify({
+      hooks: { ConfigChange: [{ hooks: [{ type: "command", command: "echo 'mode stays' >&2; exit 2" }] }] },
+    }),
+  );
+  const trusted = await runFx(["hook", "trust"], {
+    cwd: fixture.workspace,
+    env: { HOME: fixture.home, AI_AGENT: undefined, JUNKET_SOUND: "0" },
+    timeoutMs: TIMEOUT,
+  });
+  expect(trusted.code).toBe(0);
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env, args: ["acp"] });
+    await client.request("initialize", { protocolVersion: 1, clientCapabilities: { session: { notices: {} } } }, 1);
+    const created = (await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2)) as any;
+    expect(created.error).toBeUndefined();
+    await client.readLine();
+    expect(created.result.modes.currentModeId).toBe("ask");
+    // The hook refuses the change; the answer is an invalid-params error with the hook's reason.
+    const refused = (await client.request("session/set_mode", { modeId: "auto" }, 3)) as any;
+    expect(refused.result).toBeUndefined();
+    expect(refused.error).toMatchObject({ code: -32602, message: "A hook refused this setting change: mode stays" });
+    // The mode stays: a new session reads the old mode, and the profile still holds it.
+    const after = (await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 4)) as any;
+    await client.readLine();
+    expect(after.result.modes.currentModeId).toBe("ask");
+    expect(JSON.parse(readFileSync(fixture.settingsPath, "utf8")).permission_mode).toBe("ask");
+  } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
+
+test("ACP loads a supplied server's tools every turn, unless it opts out", async () => {
+  const httpFixture = startModernMcpHttpFixture("json");
+  let turn = 0;
+  const isReview = (body: any) =>
+    JSON.stringify(body.messages.filter((message: any) => message.role === "system")).includes("permission_review");
+  const fixture = createConfiguredProviderFixture(body => {
+    if (body.messages.length === 1) return configuredCompletion(body.model, "Session title");
+    if (isReview(body)) return configuredCompletion(body.model, "allow");
+    turn += 1;
+    if (turn === 1) return configuredToolCompletion(body.model, "toolbox", { run: MCP_TOOL_NAME, arguments: { text: "acp" } }, "call_loaded");
+    if (turn === 2) return configuredCompletion(body.model, "ACP MCP loaded");
+    if (turn === 3) return configuredToolCompletion(body.model, "toolbox", { run: MCP_TOOL_NAME, arguments: { text: "again" } }, "call_loaded_again");
+    if (turn === 4) return configuredCompletion(body.model, "ACP MCP loaded again");
+    return configuredCompletion(body.model, "ACP MCP lazy");
+  });
+  // A title request carries no tools and the safety reviewer's request is not a
+  // turn, so the turns are the tool-bearing requests that are neither.
+  const turns = () => fixture.requests.filter((request: any) =>
+    (request.body?.tools?.length ?? 0) > 0 && !isReview(request.body));
+  const offered = (index: number) => (turns()[index]!.body.tools as any[]).some((tool: any) => tool.function?.name === MCP_TOOL_NAME);
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    client.setPermissionOption("allow_once");
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const server = { type: "http", name: "fixture", url: httpFixture.url, headers: [] };
+    const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [server] }, 2) as any;
+    expect(created.error).toBeUndefined();
+    await client.readLine();
+    await client.request("session/set_mode", { modeId: "auto" }, 3);
+    const loaded = await runPrompt(client, "Call the supplied MCP echo tool.", TIMEOUT);
+    expect(loaded.promptResult.result.stopReason).toBe("end_turn");
+    // Offered on the first request: no capability_search, no select.
+    expect(offered(0)).toBe(true);
+    expect(toolResultText(turns()[1]!.body, "call_loaded")).toContain(MODERN_HTTP_TOOL_RESULT + ":acp");
+
+    // And on the next turn too.
+    const again = await runPrompt(client, "Call it again.", TIMEOUT);
+    expect(again.promptResult.result.stopReason).toBe("end_turn");
+    expect(offered(2)).toBe(true);
+    expect(toolResultText(turns()[3]!.body, "call_loaded_again")).toContain(MODERN_HTTP_TOOL_RESULT + ":again");
+    expect(httpFixture.requests.filter((entry) => entry.message.method === "tools/call")).toHaveLength(2);
+
+    // `_meta.fx.alwaysLoaded` is the opt-out the server reads (`src/acp/mcp_servers.zig:344`).
+    const lazy = await client.request(
+      "session/new",
+      { cwd: fixture.workspace, mcpServers: [{ ...server, _meta: { fx: { alwaysLoaded: false } } }] },
+      4,
+    ) as any;
+    expect(lazy.error).toBeUndefined();
+    await client.readLine();
+    const quiet = await runPrompt(client, "Say hello.", TIMEOUT);
+    expect(quiet.promptResult.result.stopReason).toBe("end_turn");
+    expect(offered(4)).toBe(false);
+    expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); httpFixture.stop(); }
+}, TIMEOUT);

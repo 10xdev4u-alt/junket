@@ -6275,49 +6275,6 @@ describe("acp: model-independent", () => {
     LIVE_TIMEOUT,
   );
 
-  test(
-    "a ConfigChange hook refuses a mode change over ACP",
-    async () => {
-      const root = createIsolatedRoot("fx-acp-hook-config-");
-      const settingsPath = join(root.home, ".junket", "settings.json");
-      writeFileSync(settingsPath, JSON.stringify({ experimental: { hooks: true }, permission_mode: "ask" }));
-      mkdirSync(join(root.workspace, ".junket"), { recursive: true });
-      writeFileSync(
-        join(root.workspace, ".junket", "hooks.json"),
-        JSON.stringify({
-          hooks: { ConfigChange: [{ hooks: [{ type: "command", command: "echo 'mode stays' >&2; exit 2" }] }] },
-        }),
-      );
-      await trustProjectHooks(root);
-      const gateway = startFakeGateway([finalText("unused")]);
-      try {
-        client = await AcpClient.create({
-          cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway), JUNKET_SOUND: "0" },
-          args: ["acp"],
-        });
-        await client.request("initialize", { protocolVersion: 1, clientCapabilities: { session: { notices: {} } } }, 1);
-        const created = (await client.request("session/new", { cwd: root.workspace, mcpServers: [] }, 2)) as any;
-        expect(created.error).toBeUndefined();
-        await client.readLine();
-        expect(created.result.modes.currentModeId).toBe("ask");
-        // The hook refuses the change; the answer is an invalid-params error with the hook's reason.
-        const refused = (await client.request("session/set_mode", { modeId: "auto" }, 3)) as any;
-        expect(refused.result).toBeUndefined();
-        expect(refused.error).toMatchObject({ code: -32602, message: "A hook refused this setting change: mode stays" });
-        // The mode stays: a new session reads the old mode, and the profile still holds it.
-        const after = (await client.request("session/new", { cwd: root.workspace, mcpServers: [] }, 4)) as any;
-        await client.readLine();
-        expect(after.result.modes.currentModeId).toBe("ask");
-        expect(JSON.parse(readFileSync(settingsPath, "utf8")).permission_mode).toBe("ask");
-      } finally {
-        await client?.close();
-        gateway.stop();
-        rmSync(root.root, { recursive: true, force: true });
-      }
-    },
-    LIVE_TIMEOUT,
-  );
 
   // A fake model that offers Fast (a toggle), Ultrafast (an OpenAI service tier), and two effort levels, so a change reaches its hooks.
   function changeModels() {
@@ -7300,69 +7257,6 @@ describe("acp: model-independent", () => {
     LIVE_TIMEOUT,
   );
 
-  test(
-    "ACP loads a supplied server's tools every turn, unless it opts out",
-    async () => {
-      const root = createIsolatedRoot("fx-acp-mcp-v2-loaded-");
-      const httpFixture = startModernMcpHttpFixture("json");
-      const gateway = startFakeGateway([
-        fakeGatewayToolCall("call_loaded", "toolbox", { run: MCP_TOOL_NAME, arguments: { text: "acp" } }),
-        finalText("ACP MCP loaded"),
-        fakeGatewayToolCall("call_loaded_again", "toolbox", { run: MCP_TOOL_NAME, arguments: { text: "again" } }),
-        finalText("ACP MCP loaded again"),
-        finalText("ACP MCP lazy"),
-      ]);
-      const offered = (index: number) =>
-        acpGatewayRequest(gateway.requests[index]!.body).tools.some((tool) => tool.name === MCP_TOOL_NAME);
-      try {
-        client = await AcpClient.create({
-          cwd: root.workspace,
-          env: { ...fakeGatewayEnv(root, gateway) },
-        });
-        await client.request("initialize", { protocolVersion: 1 }, 1);
-        const server = { type: "http", name: "fixture", url: httpFixture.url, headers: [] };
-        const created = await client.request("session/new", { cwd: root.workspace, mcpServers: [server] }, 2) as any;
-        expect(created.error).toBeUndefined();
-        await client.readLine();
-        await client.request("session/set_mode", { modeId: "auto" }, 3);
-        let start = gateway.requests.length;
-        const loaded = await runPrompt(client, "Call the supplied MCP echo tool.", TIMEOUT);
-        expect(loaded.promptResult.result.stopReason).toBe("end_turn");
-        // Offered on the first request: no capability_search, no select.
-        expect(gateway.requests).toHaveLength(start + 2);
-        expect(offered(start)).toBe(true);
-        expect(acpToolResultText(gateway.requests[start + 1]!.body, "call_loaded")).toContain(MODERN_HTTP_TOOL_RESULT + ":acp");
-
-        // And on the next turn too.
-        start = gateway.requests.length;
-        const again = await runPrompt(client, "Call it again.", TIMEOUT);
-        expect(again.promptResult.result.stopReason).toBe("end_turn");
-        expect(gateway.requests).toHaveLength(start + 2);
-        expect(offered(start)).toBe(true);
-        expect(acpToolResultText(gateway.requests[start + 1]!.body, "call_loaded_again")).toContain(MODERN_HTTP_TOOL_RESULT + ":again");
-        expect(httpFixture.requests.filter((entry) => entry.message.method === "tools/call")).toHaveLength(2);
-
-        const lazy = await client.request(
-          "session/new",
-          { cwd: root.workspace, mcpServers: [{ ...server, _meta: { junket: { alwaysLoaded: false } } }] },
-          4,
-        ) as any;
-        expect(lazy.error).toBeUndefined();
-        await client.readLine();
-        start = gateway.requests.length;
-        const quiet = await runPrompt(client, "Say hello.", TIMEOUT);
-        expect(quiet.promptResult.result.stopReason).toBe("end_turn");
-        expect(offered(start)).toBe(false);
-        expect(client.stderr).toBe("");
-      } finally {
-        await client?.close();
-        gateway.stop();
-        httpFixture.stop();
-        rmSync(root.root, { recursive: true, force: true });
-      }
-    },
-    LIVE_TIMEOUT,
-  );
 
   test(
     "ACP answers session/load at once while the old session's stdio server stops",
