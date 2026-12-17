@@ -1412,3 +1412,53 @@ test("a profile of nothing but a bad entry still gives a session that runs, with
   expect(ran.listed).not.toContain("- bad");
   expect(ran.stderr).toBe("");
 }, TIMEOUT);
+test("ACP runs approved project MCP servers in the session workspace", async () => {
+  let turn = 0;
+  const fixture = createConfiguredProviderFixture((body) => {
+    turn += 1;
+    if (turn === 1) return configuredToolCompletion(body.model, "toolbox", { open: "mcp_project_echo" }, "select_project");
+    if (turn === 2) return configuredToolCompletion(body.model, "toolbox", { run: "mcp_project_echo", arguments: { text: "acp" } }, "call_project");
+    return configuredCompletion(body.model, "project MCP complete");
+  });
+  const external = join(fixture.home, "external");
+  mkdirSync(external);
+  (fixture.settings as any).workspaces = { [external]: { enabledMcpjsonServers: ["project"] } };
+  fixture.save();
+  writeFileSync(
+    join(external, ".mcp.json"),
+    JSON.stringify({
+      mcpServers: {
+        project: {
+          command: process.execPath,
+          args: [MCP_STDIO_FIXTURE],
+          env: { JUNKET_MCP_PID_PATH: "project-server.pid" },
+        },
+      },
+    }),
+  );
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    client.setPermissionOption("allow_once");
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { cwd: external, mcpServers: [] }, 2) as any;
+    expect(created.error).toBeUndefined();
+    await client.readLine();
+    await client.request("session/set_mode", { modeId: "auto" }, 3);
+    const prompt = await runPrompt(client, "Call the supplied MCP echo tool.", TIMEOUT);
+    expect(prompt.promptResult.result.stopReason).toBe("end_turn");
+    // The configured route also asks for a session title, so the turns are the
+    // requests whose history holds an assistant message: open, then call.
+    const turns = fixture.requests.filter((request: any) => request.body?.messages?.some((message: any) => message.role === "assistant"));
+    expect(turns).toHaveLength(2);
+    const last = fixture.requests.at(-1)!;
+    const ids = (last.body.messages as any[]).flatMap((message: any) => (message.tool_calls ?? []).map((call: any) => call.id));
+    expect(ids).toEqual(["select_project", "call_project"]);
+    expect(toolResultText(last.body, "call_project")).toContain("MODERN_MCP_TOOL_RESULT");
+    // The server writes its pid file to its working directory, which is
+    // the session's workspace, not junket's.
+    expect(existsSync(join(external, "project-server.pid"))).toBe(true);
+    expect(existsSync(join(fixture.workspace, "project-server.pid"))).toBe(false);
+    expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);

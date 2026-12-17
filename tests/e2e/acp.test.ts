@@ -8454,58 +8454,6 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "ACP runs approved project MCP servers in the session workspace",
-    async () => {
-      const root = createIsolatedRoot("fx-acp-session-cwd-mcp-");
-      writeFileSync(
-        join(root.home, ".junket", "settings.json"),
-        JSON.stringify({
-          workspaces: { [root.external]: { enabledMcpjsonServers: ["project"] } },
-        }),
-      );
-      writeFileSync(
-        join(root.external, ".mcp.json"),
-        JSON.stringify({
-          mcpServers: {
-            project: {
-              command: process.execPath,
-              args: [MCP_STDIO_FIXTURE],
-              env: { JUNKET_MCP_PID_PATH: "project-server.pid" },
-            },
-          },
-        }),
-      );
-      const gateway = startFakeGateway([
-        fakeGatewayToolCall("select_project", "toolbox", { open: "mcp_project_echo" }),
-        fakeGatewayToolCall("call_project", "toolbox", { run: "mcp_project_echo", arguments: { text: "acp" } }),
-        finalText("project MCP complete"),
-      ]);
-      try {
-        client = await AcpClient.create({
-          cwd: root.workspace,
-          env: fakeGatewayEnv(root, gateway),
-        });
-        await client.request("initialize", { protocolVersion: 1 }, 1);
-        const created = await client.request("session/new", { cwd: root.external, mcpServers: [] }, 2) as any;
-        expect(created.error).toBeUndefined();
-        await client.readLine();
-        await client.request("session/set_mode", { modeId: "auto" }, 3);
-        await runMcpToolPrompt(client, gateway, "call_project", "MODERN_MCP_TOOL_RESULT");
-        // The server writes its pid file to its working directory, which is
-        // the session's workspace, not junket's.
-        expect(existsSync(join(root.external, "project-server.pid"))).toBe(true);
-        expect(existsSync(join(root.workspace, "project-server.pid"))).toBe(false);
-        expect(client.stderr).toBe("");
-      } finally {
-        await client?.close();
-        gateway.stop();
-        rmSync(root.root, { recursive: true, force: true });
-      }
-    },
-    TIMEOUT,
-  );
-
-  test(
     `ACP session/load replays MCP tool calls with their server and title, and absorbed steering`,
     async () => {
       const root = createIsolatedRoot("fx-acp-load-mcp-");
