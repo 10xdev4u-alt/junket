@@ -14,13 +14,65 @@ import { closeSync, constants, existsSync, mkdirSync, openSync, writeFileSync } 
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { runFx } from "../evals/eval-helpers";
-import { AcpClient, runPrompt, runPromptBlocks, waitForCondition } from "./fixtures/acp-client";
+import { AcpClient, AcpReadTimeoutError, runPrompt, runPromptBlocks, waitForCondition } from "./fixtures/acp-client";
 import { createConfiguredProviderFixture, completion as configuredCompletion, conversationText, instructionsText, neverAnswers, promptExtends, promptText, streamedText, toolCompletion as configuredToolCompletion, toolResultText } from "./fixtures/chat-completions";
 import { MCP_TOOL_NAME, acpHttpServer } from "./fixtures/acp-mcp";
 import { MODERN_HTTP_TOOL_RESULT, startModernMcpHttpFixture } from "./fixtures/mcp-modern-http";
 
 const TIMEOUT = 30_000;
 
+
+// The prompt's response is written before the worker is reaped, and the test
+// decides when the reap runs: junket marks `terminalReady`, then waits for the
+// release file, and a client that answers a request in between must be served.
+function createPromptTerminalBoundary(root: string) {
+  const terminalReady = join(root, "prompt-terminal.ready");
+  const reapReady = join(root, "prompt-reap.ready");
+  const release = join(root, "prompt-release");
+  return {
+    terminalReady,
+    reapReady,
+    release,
+    env: {
+      JUNKET_TEST_ACP_PROMPT_TERMINAL_READY: terminalReady,
+      JUNKET_TEST_ACP_PROMPT_REAP_READY: reapReady,
+      JUNKET_TEST_ACP_PROMPT_RELEASE: release,
+    },
+  };
+}
+
+async function waitForPath(path: string, timeoutMs = 3_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (existsSync(path)) return;
+    await Bun.sleep(20);
+  }
+  throw new Error(`timed out waiting for ${path}`);
+}
+
+function releasePromptBoundary(boundary: ReturnType<typeof createPromptTerminalBoundary>) {
+  if (!existsSync(boundary.release)) writeFileSync(boundary.release, "release");
+}
+
+async function readResponse(
+  client: Pick<AcpClient, "readLine">,
+  id: number,
+  timeoutMs = TIMEOUT,
+): Promise<any> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const message = await client.readLine(
+        Math.min(3_000, Math.max(100, deadline - Date.now())),
+      ) as any;
+      if (message.id === id) return message;
+    } catch (err) {
+      if (err instanceof AcpReadTimeoutError) continue;
+      throw err;
+    }
+  }
+  throw new Error(`timed out waiting for ACP response id=${id}`);
+}
 
 test("ACP load and resume negotiate hooks and clear them when omitted", async () => {
   const fixture = createConfiguredProviderFixture();
@@ -1067,4 +1119,86 @@ test("ACP tells the model its session's workspace as the current directory, whic
     expect(toolResultText(fixture.requests[1]!.body, "cwd_shell")).toContain(external);
     expect(client.stderr).toBe("");
   } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
+
+test("terminal prompt response admits immediate session/list before worker exit", async () => {
+  const fixture = createConfiguredProviderFixture(body => configuredCompletion(body.model, "first prompt complete"));
+  const boundary = createPromptTerminalBoundary(fixture.home);
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: { ...fixture.env, ...boundary.env } });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2) as any;
+    expect(created.error).toBeUndefined();
+    await client.readLine(); // the session/update that follows the new session
+    await client.request("session/set_mode", { modeId: "auto" }, 3);
+    const first = await runPrompt(client, "Complete the first prompt.", TIMEOUT);
+    expect(first.promptResult.result.stopReason).toBe("end_turn");
+    await waitForPath(boundary.terminalReady);
+
+    client.send({ jsonrpc: "2.0", id: 90, method: "session/list", params: {} });
+    await waitForPath(boundary.reapReady);
+    releasePromptBoundary(boundary);
+
+    const listed = await readResponse(client, 90);
+    expect(listed.error).toBeUndefined();
+    expect(Array.isArray(listed.result.sessions)).toBe(true);
+    expect(client.stderr).toBe("");
+  } finally { releasePromptBoundary(boundary); await client?.close(); fixture.close(); }
+}, TIMEOUT);
+
+test("terminal prompt response admits an immediate second session/prompt", async () => {
+  const fixture = createConfiguredProviderFixture(body => configuredCompletion(body.model, "second prompt complete"));
+  const boundary = createPromptTerminalBoundary(fixture.home);
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: { ...fixture.env, ...boundary.env } });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2) as any;
+    expect(created.error).toBeUndefined();
+    await client.readLine(); // the session/update that follows the new session
+    await client.request("session/set_mode", { modeId: "auto" }, 3);
+    const first = await runPrompt(client, "Complete the first prompt.", TIMEOUT);
+    expect(first.promptResult.result.stopReason).toBe("end_turn");
+    await waitForPath(boundary.terminalReady);
+
+    client.send({ jsonrpc: "2.0", id: 91, method: "session/prompt", params: { prompt: [{ type: "text", text: "Complete the second prompt." }] } });
+    await waitForPath(boundary.reapReady);
+    releasePromptBoundary(boundary);
+
+    const second = await readResponse(client, 91);
+    expect(second.error).toBeUndefined();
+    expect(second.result.stopReason).toBe("end_turn");
+    expect(fixture.requests).toHaveLength(2);
+    expect(client.stderr).toBe("");
+  } finally { releasePromptBoundary(boundary); await client?.close(); fixture.close(); }
+}, TIMEOUT);
+
+test("expected prompt validation error preserves -32602 and admits next prompt", async () => {
+  const fixture = createConfiguredProviderFixture(body => configuredCompletion(body.model, "valid prompt complete"));
+  const boundary = createPromptTerminalBoundary(fixture.home);
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: { ...fixture.env, ...boundary.env } });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2) as any;
+    expect(created.error).toBeUndefined();
+    await client.readLine(); // the session/update that follows the new session
+    await client.request("session/set_mode", { modeId: "auto" }, 3);
+    client.send({ jsonrpc: "2.0", id: 92, method: "session/prompt", params: { prompt: [{ type: "text", text: "" }] } });
+
+    const invalid = await readResponse(client, 92);
+    // The guard's own answer, not a generic failure, and the session survives it.
+    expect(invalid.error).toEqual({ code: -32602, message: "Empty prompt" });
+    await waitForPath(boundary.terminalReady);
+
+    client.send({ jsonrpc: "2.0", id: 93, method: "session/prompt", params: { prompt: [{ type: "text", text: "Complete the valid prompt." }] } });
+    await waitForPath(boundary.reapReady);
+    releasePromptBoundary(boundary);
+
+    const valid = await readResponse(client, 93);
+    expect(valid.error).toBeUndefined();
+    expect(valid.result.stopReason).toBe("end_turn");
+    expect(client.stderr).toBe("");
+  } finally { releasePromptBoundary(boundary); await client?.close(); fixture.close(); }
 }, TIMEOUT);
