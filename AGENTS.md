@@ -319,6 +319,7 @@ cd tests/e2e && bun test acp-modes.test.ts           # the ACP permission-mode s
 cd tests/e2e && bun test acp-frames.test.ts          # the ACP frame boundary (in CI)
 cd tests/e2e && bun test acp-libfx.test.ts            # the private libfx boundary (in CI)
 cd tests/e2e && bun test acp-session-list.test.ts      # the session/list surface (in CI)
+cd tests/e2e && bun test acp-session-store.test.ts     # the session store's edges (in CI)
 cd tests/e2e && bun test acp-commands.test.ts         # the advertised slash commands (in CI)
 cd tests/e2e && bun test acp-tool-results.test.ts      # a tool result in the next request (in CI)
 cd tests/e2e && bun test acp-session-title.test.ts     # the generated session title (in CI)
