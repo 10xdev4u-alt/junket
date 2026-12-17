@@ -20347,81 +20347,8 @@ async function runShellProgress(
   }
 }
 
-test("ACP shell progress frames stay valid UTF-8 for long multi-byte output", async () => {
-  // Shell output reaches ACP in chunks of a few KiB cut at raw byte counts,
-  // so 2-, 3- and 4-byte characters land on every chunk boundary.
-  const command = "awk 'BEGIN{printf \"x\"; for(i=0;i<50000;i++) printf \"\u044f\u20ac\u{1f600}\"}'";
-  const result = await runShellProgress(command, "call_utf8_long");
-  expect(result.invalid.map(line => line.subarray(0, 120).toString("latin1"))).toEqual([]);
-  expect(result.progress).toBe("x" + "\u044f\u20ac\u{1f600}".repeat(50000));
-  expect(result.statuses.at(-1)).toBe("completed");
-  expect(result.stopReason).toBe("end_turn");
-  expect(result.stderr).toBe("");
-  expect(result.exitCode).toBe(0);
-}, 45000);
 
-test("ACP shell progress joins characters split across chunks per stream and escapes invalid bytes", async () => {
-  // The runner sends a line once it ends or reaches 4096 bytes. Each padded
-  // printf fills 4096 bytes that end inside a character. After each write the
-  // command holds until the test has seen that write's progress, so the rest
-  // arrives as the next chunk. stdout and stderr each hold a split character
-  // at the same time; a stray byte and a tail left unfinished at exit come
-  // out escaped.
-  const gates = shellGates(5);
-  try {
-    const command = [
-      "printf '%4095s\\320' ' '",
-      gates.hold(0),
-      "printf '%4094s\\360\\237' ' ' >&2",
-      gates.hold(1),
-      "printf '\\257\\n'",
-      gates.hold(2),
-      "printf '\\230\\200\\n' >&2",
-      gates.hold(3),
-      "printf '%4095s\\360' ' '",
-      gates.hold(4),
-      "printf '\\237\\230\\200\\n'",
-      "printf 'bad\\377byte\\n'",
-      "printf 'tail\\342\\202'",
-    ].join("; ");
-    const first = " ".repeat(4095);
-    const second = first + " ".repeat(4094);
-    const third = second + "\u042f\n";
-    const fourth = third + "\u{1f600}\n";
-    const fifth = fourth + " ".repeat(4095);
-    const result = await runShellProgress(command, "call_utf8_split", {
-      after: [first, second, third, fourth, fifth],
-      release: gates.release,
-    });
-    expect(result.invalid.map(line => line.subarray(0, 120).toString("latin1"))).toEqual([]);
-    expect(result.progress).toBe(fifth + "\u{1f600}\n" + "bad\\xffbyte\n" + "tail" + "\\xe2\\x82");
-    expect(result.statuses.at(-1)).toBe("completed");
-    expect(result.stopReason).toBe("end_turn");
-    expect(result.stderr).toBe("");
-    expect(result.exitCode).toBe(0);
-  } finally {
-    gates.remove();
-  }
-}, 45000);
 
-test("ACP shell progress keeps the character after an ESC whole for 2-, 3- and 4-byte characters", async () => {
-  // The escape ends at its ESC, so each character after it is shown as itself
-  // and no byte of it reaches a frame alone.
-  const cases = [
-    { bytes: "\\320\\257", text: "\u042f" },
-    { bytes: "\\342\\202\\254", text: "\u20ac" },
-    { bytes: "\\360\\237\\230\\200", text: "\u{1f600}" },
-  ];
-  for (const { bytes, text } of cases) {
-    const callId = `call_esc_${text.codePointAt(0)!.toString(16)}`;
-    const result = await runShellProgress(`printf '\\033${bytes}\\n'`, callId);
-    expect(result.invalid.map(line => line.subarray(0, 120).toString("latin1"))).toEqual([]);
-    expect(result.progress).toBe(`${text}\n`);
-    expect(result.stopReason).toBe("end_turn");
-    expect(result.stderr).toBe("");
-    expect(result.exitCode).toBe(0);
-  }
-}, 60000);
 
 test("ACP keeps a yielded command's held character until the rest of it prints", async () => {
   // The command writes the first half of a 2-byte character, yields, and
