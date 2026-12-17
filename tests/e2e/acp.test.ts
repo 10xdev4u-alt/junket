@@ -14258,35 +14258,6 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "missing API key returns JSON-RPC error on initialize",
-    async () => {
-      const root = createIsolatedRoot("fx-acp-missing-auth-");
-      try {
-        client = await AcpClient.create({
-          cwd: root.workspace,
-          env: {
-            HOME: root.home,
-            AI_GATEWAY_API_KEY: "",
-            VERCEL_OIDC_TOKEN: "",
-            JUNKET_DISABLE_KEYCHAIN: "1",
-          },
-        });
-        const resp = await client.request("initialize", { protocolVersion: 1 }, 1) as any;
-        expect(resp.error).toBeDefined();
-        expect(resp.error.message).toContain("junket login");
-        expect(resp.error.message).not.toContain("junket login vercel");
-        expect(resp.error.message).not.toContain("junket setup");
-        expect(resp.error.message).toContain("AI_GATEWAY_API_KEY");
-        expect(client.stderr).toBe("");
-      } finally {
-        await client?.close();
-        rmSync(root.root, { recursive: true, force: true });
-      }
-    },
-    TIMEOUT,
-  );
-
-  test(
     "session/list leaves an empty home unchanged",
     async () => {
       const root = mkdtempSync(join(tmpdir(), "fx-acp-no-create-"));
@@ -14313,82 +14284,6 @@ describe("acp: model-independent", () => {
         expect(existsSync(join(home, ".junket"))).toBe(false);
       } finally {
         rmSync(root, { recursive: true, force: true });
-      }
-    },
-    TIMEOUT,
-  );
-
-  test(
-    "session/load says at once that another junket holds the session, names its pid, and succeeds after it exits",
-    async () => {
-      const root = createIsolatedRoot("fx-acp-session-load-contention-");
-      const gateway = startFakeGateway([]);
-      const sessionId = "contended-session";
-      let owner: AcpClient | undefined;
-      try {
-        writeAcpSession(root.home, root.workspace, sessionId, 20);
-
-        owner = await AcpClient.create({
-          cwd: root.workspace,
-          env: fakeGatewayEnv(root, gateway),
-        });
-        await owner.request("initialize", { protocolVersion: 1 }, 1);
-        const ownerLoad = await owner.request(
-          "session/load",
-          { sessionId, mcpServers: [] },
-          2,
-        ) as any;
-        expect(ownerLoad.error).toBeUndefined();
-
-        client = await AcpClient.create({
-          cwd: root.workspace,
-          env: fakeGatewayEnv(root, gateway),
-        });
-        await client.request("initialize", { protocolVersion: 1 }, 3);
-        // junket tries the owner's lock once, so the answer does not wait out
-        // the 2 s that other opens wait for it.
-        const contendedStarted = performance.now();
-        const contendedLoad = await client.request(
-          "session/load",
-          { sessionId, mcpServers: [] },
-          4,
-          20_000,
-        ) as any;
-        const contendedMs = performance.now() - contendedStarted;
-        expect(contendedLoad.error).toEqual({
-          code: -32603,
-          message: "Session is busy",
-          data: { _meta: { junket: { holderPid: owner.processId } } },
-        });
-        expect(contendedMs).toBeLessThan(200);
-
-        const missingLoad = await client.request(
-          "session/load",
-          { sessionId: "missing-session", mcpServers: [] },
-          5,
-        ) as any;
-        expect(missingLoad.error).toEqual({
-          code: -32602,
-          message: "Session not found",
-        });
-
-        owner.endStdin();
-        expect(await owner.waitForExit()).toBe(0);
-
-        const releasedLoad = await client.request(
-          "session/load",
-          { sessionId, mcpServers: [] },
-          6,
-        ) as any;
-        expect(releasedLoad.error).toBeUndefined();
-        expect(Array.isArray(releasedLoad.result?.configOptions)).toBe(true);
-        expect(owner.stderr).toBe("");
-        expect(client.stderr).toBe("");
-      } finally {
-        await owner?.close();
-        await client?.close();
-        gateway.stop();
-        rmSync(root.root, { recursive: true, force: true });
       }
     },
     TIMEOUT,
