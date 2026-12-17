@@ -134,6 +134,32 @@ export function createConfiguredProviderFixture(respond?: (body: any) => Reply, 
   }
 }
 
+/// The instructions of a request: the system messages before its conversation
+/// starts. A provider's prompt cache stops at the first byte that differs, so
+/// these must stay as they were for as long as the session lives.
+export function instructionsText(body: any): string {
+  const messages = body.messages as any[];
+  const first = messages.findIndex(message => message.role !== "system");
+  return JSON.stringify(messages.slice(0, first < 0 ? messages.length : first));
+}
+
+/// The conversation of a request: every message after its instructions.
+export function conversationText(body: any): string {
+  const messages = body.messages as any[];
+  const first = messages.findIndex(message => message.role !== "system");
+  return JSON.stringify(first < 0 ? [] : messages.slice(first));
+}
+
+/// A provider's prompt cache covers a request only up to the first message that
+/// differs from the request before it, so the next request must open with every
+/// message the last one carried, byte for byte.
+export function promptExtends(previous: any, next: any): boolean {
+  const before = previous.messages as any[];
+  const after = next.messages as any[];
+  if (after.length < before.length) return false;
+  return before.every((message, index) => JSON.stringify(after[index]) === JSON.stringify(message));
+}
+
 /// The text a chat-completions request carries as a tool call's result, the
 /// way the next turn reports what ran: a `tool` message whose `tool_call_id`
 /// matches the call.
