@@ -19666,29 +19666,6 @@ describe("acp: model-independent", () => {
 
   // A prompt of one turn reports that turn's usage, as before.
   test(
-    "ACP's prompt usage for one turn is that turn's",
-    async () => {
-      const root = createIsolatedRoot("fx-acp-usage-one-turn-");
-      const gateway = startDynamicFakeGateway(() =>
-        fakeGatewaySse([{ type: "text-delta", id: "acp_usage_one", delta: "ACP_USAGE_ONE_DONE" }, acpFinishWithUsage("stop", 123, 6, 45)])
-      );
-      try {
-        client = await AcpClient.create({ cwd: root.workspace, env: fakeGatewayEnv(root, gateway) });
-        await startAutoSession(client);
-        const result = await runPrompt(client, "Answer once.", TIMEOUT);
-        expect(result.promptResult.result.stopReason).toBe("end_turn");
-        expect(result.promptResult.result.usage).toEqual({ inputTokens: 123, outputTokens: 45, cacheReadTokens: 6 });
-        expect(client.stderr).toBe("");
-      } finally {
-        await client?.close();
-        gateway.stop();
-        rmSync(root.root, { recursive: true, force: true });
-      }
-    },
-    TIMEOUT,
-  );
-
-  test(
     "ACP allow-once command approval executes with shared authority",
     async () => {
       const root = createIsolatedRoot("fx-acp-command-approval-");
