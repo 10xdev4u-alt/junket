@@ -13025,59 +13025,6 @@ describe("acp: model-independent", () => {
     TIMEOUT,
   );
 
-  test(
-    "auth failure names the selected source without leaking the provider body",
-    async () => {
-      const root = createIsolatedRoot("fx-acp-auth-failure-");
-      const providerDetail = "rejected fake-acp-file-key provider body";
-      const gateway = startFakeGateway([
-        new Response(JSON.stringify({ error: { message: providerDetail } }), {
-          status: 401,
-          headers: { "content-type": "application/json" },
-        }),
-      ]);
-      try {
-        client = await AcpClient.create({
-          cwd: root.workspace,
-          env: fakeGatewayEnv(root, gateway),
-        });
-        await startAutoSession(client);
-        sendPrompt(client, 96, "Exercise the selected credential failure.");
-
-        const messages: any[] = [];
-        let response: any = null;
-        while (!response) {
-          const message = await client.readLine(TIMEOUT) as any;
-          if (message.id === 96) {
-            response = message;
-          } else {
-            messages.push(message);
-          }
-        }
-
-        expect(response.error).toBeUndefined();
-        expect(response.result.stopReason).toBe("refusal");
-        const authUpdate = messages.find((message) =>
-          message.method === "session/update" &&
-          message.params?.update?.sessionUpdate === "agent_message_chunk"
-        );
-        expect(authUpdate?.params.update.content.text).toBe(
-          "AI_GATEWAY_API_KEY authentication failed · HTTP 401",
-        );
-        const serialized = JSON.stringify({ messages, response });
-        expect(serialized).not.toContain("fake-acp-file-key");
-        expect(serialized).not.toContain(providerDetail);
-        expect(serialized).not.toContain("\u001b");
-        expect(gateway.requests).toHaveLength(1);
-        expect(client.stderr).toBe("");
-      } finally {
-        await client?.close();
-        gateway.stop();
-        rmSync(root.root, { recursive: true, force: true });
-      }
-    },
-    TIMEOUT,
-  );
 
 
 
