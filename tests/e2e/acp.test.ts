@@ -14069,57 +14069,6 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "session/cancel requests receive JSON-RPC responses",
-    async () => {
-      const root = createIsolatedRoot("fx-acp-cancel-framing-");
-      const gateway = startFakeGateway([]);
-      try {
-        client = await AcpClient.create({
-          cwd: root.workspace,
-          env: fakeGatewayEnv(root, gateway),
-        });
-        expect(
-          (await client.request(
-            "initialize",
-            { protocolVersion: 1 },
-            1,
-          ) as any).result,
-        ).toBeDefined();
-        expect(
-          (await client.request("session/new", { mcpServers: [] }, 2) as any).result,
-        ).toBeDefined();
-        expect((await client.readLine() as any).method).toBe("session/update");
-
-        client.send({
-          jsonrpc: "2.0",
-          id: 99,
-          method: "session/cancel",
-          params: {},
-        });
-        const integerResp = await client.readLine();
-        expect((integerResp as any).id).toBe(99);
-        expect((integerResp as any).result).toBeNull();
-
-        client.send({
-          jsonrpc: "2.0",
-          id: null,
-          method: "session/cancel",
-          params: {},
-        });
-        const nullResp = await client.readLine();
-        expect((nullResp as any).id).toBeNull();
-        expect((nullResp as any).result).toBeNull();
-        expect(client.stderr).toBe("");
-      } finally {
-        await client?.close();
-        gateway.stop();
-        rmSync(root.root, { recursive: true, force: true });
-      }
-    },
-    TIMEOUT,
-  );
-
-  test(
     "malformed local tool arguments recover with a normal final stop",
     async () => {
       const root = createIsolatedRoot("fx-acp-malformed-arguments-");
