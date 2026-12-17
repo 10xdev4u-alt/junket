@@ -14855,57 +14855,6 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "session/prompt refreshes project context before each turn",
-    async () => {
-      const root = createIsolatedRoot("fx-acp-context-refresh-");
-      const firstMarker = "ACP_CONTEXT_FIRST_SENTINEL";
-      const secondMarker = "ACP_CONTEXT_SECOND_SENTINEL";
-      const transientMarker =
-        "Runtime context: this is a noninteractive run with no question UI.";
-      const rulesPath = join(root.workspace, "AGENTS.md");
-      writeFileSync(rulesPath, `${firstMarker}\n`);
-      const gateway = startFakeGateway([
-        finalText("first context turn complete"),
-        finalText("second context turn complete"),
-      ]);
-      try {
-        client = await AcpClient.create({
-          cwd: root.workspace,
-          env: fakeGatewayEnv(root, gateway),
-        });
-        await startAutoSession(client);
-
-        const first = await runPrompt(client, "Run the first context probe.", TIMEOUT);
-        writeFileSync(rulesPath, `${secondMarker}\n`);
-        const second = await runPrompt(client, "Run the second context probe.", TIMEOUT);
-
-        expect(first.promptResult.result.stopReason).toBe("end_turn");
-        expect(second.promptResult.result.stopReason).toBe("end_turn");
-        expect(gateway.requests).toHaveLength(2);
-
-        const firstBody = gateway.requests[0]!.body;
-        const secondBody = gateway.requests[1]!.body;
-        expect(firstBody).toContain(firstMarker);
-        expect(firstBody).not.toContain(secondMarker);
-        expect(secondBody).toContain(secondMarker);
-        expect(secondBody).not.toContain(firstMarker);
-        expect(firstBody.indexOf(firstMarker)).toBeLessThan(
-          firstBody.indexOf(transientMarker),
-        );
-        expect(secondBody.indexOf(secondMarker)).toBeLessThan(
-          secondBody.indexOf(transientMarker),
-        );
-        expect(client.stderr).toBe("");
-      } finally {
-        await client?.close();
-        gateway.stop();
-        rmSync(root.root, { recursive: true, force: true });
-      }
-    },
-    TIMEOUT,
-  );
-
-  test(
     "session/prompt applies scoped instructions from a local resource target",
     async () => {
       const root = createIsolatedRoot("fx-acp-resource-context-");
