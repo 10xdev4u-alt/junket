@@ -1987,3 +1987,122 @@ test("ACP compacts automatically at the configured percent", async () => {
     } finally { await client?.close(); fixture.close(); }
   }
 }, TIMEOUT * 2);
+
+test("ACP session/load replays structured tool call frames", async () => {
+  let turn = 0;
+  const fixture = createConfiguredProviderFixture(body => {
+    // A title request carries one user message and no tools.
+    if (body.messages.length === 1) return configuredCompletion(body.model, "Session title");
+    turn += 1;
+    if (turn === 1) return configuredToolCompletion(body.model, "read_file", { path: "replay-note.txt" }, "replay_call_1");
+    return configuredCompletion(body.model, "ACP_LOAD_REPLAY_ANSWER");
+  });
+  writeFileSync(join(fixture.workspace, "replay-note.txt"), "ACP_LOAD_REPLAY_CONTENT\n");
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { mcpServers: [] }, 2) as any;
+    expect(created.error).toBeUndefined();
+    const sessionId = created.result.sessionId;
+    await client.readLine();
+    const prompt = await runPrompt(client, "Read replay-note.txt for me.", TIMEOUT);
+    expect(prompt.promptResult.result.stopReason).toBe("end_turn");
+    await client.close();
+
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 10);
+    client.send({
+      jsonrpc: "2.0",
+      id: 91,
+      method: "session/load",
+      params: { sessionId, cwd: fixture.workspace, mcpServers: [] },
+    });
+    const replay: any[] = [];
+    while (true) {
+      const message = await client.readLine() as any;
+      if (message.id === 91) break;
+      replay.push(message);
+    }
+    const updates = replay
+      .filter((message) => message.method === "session/update")
+      .map((message) => message.params.update);
+
+    const announce = updates.find((update) =>
+      update.sessionUpdate === "tool_call" && update.toolCallId === "replay_call_1"
+    );
+    expect(announce).toBeDefined();
+    expect(announce.name).toBe("read_file");
+    expect(announce.kind).toBe("read");
+    expect(announce.rawInput).toEqual({ path: "replay-note.txt" });
+
+    const finish = updates.find((update) =>
+      update.sessionUpdate === "tool_call_update" && update.toolCallId === "replay_call_1"
+    );
+    expect(finish?.status).toBe("completed");
+    expect(JSON.stringify(finish?.content)).toContain("ACP_LOAD_REPLAY_CONTENT");
+
+    expect(updates.some((update) =>
+      update.sessionUpdate === "user_message_chunk" &&
+      JSON.stringify(update).includes("Read replay-note.txt")
+    )).toBe(true);
+    expect(updates.some((update) =>
+      update.sessionUpdate === "agent_message_chunk" &&
+      JSON.stringify(update).includes("ACP_LOAD_REPLAY_ANSWER")
+    )).toBe(true);
+    expect(JSON.stringify(replay)).not.toContain("Previous tool execution");
+    expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
+
+test("ACP session/new cwd selects the session workspace", async () => {
+  const fixture = createConfiguredProviderFixture(body => {
+    if (body.messages.length === 1) return configuredCompletion(body.model, "Session title");
+    if (JSON.stringify(body.messages).includes("Where are we?")) return configuredCompletion(body.model, "back in the process workspace");
+    if (body.messages.some((message: any) => message.role === "tool" && message.tool_call_id === "cwd_read")) {
+      return configuredCompletion(body.model, "read the external note");
+    }
+    return configuredToolCompletion(body.model, "read_file", { path: "note.txt" }, "cwd_read");
+  });
+  const external = join(fixture.home, "external");
+  mkdirSync(external);
+  writeFileSync(join(fixture.workspace, "AGENTS.md"), "PROCESS_RULES_MARKER\n");
+  writeFileSync(join(external, "AGENTS.md"), "EXTERNAL_RULES_MARKER\n");
+  writeFileSync(join(external, "note.txt"), "EXTERNAL_NOTE_CONTENT\n");
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const relative = await client.request("session/new", { cwd: "relative/dir", mcpServers: [] }, 2) as any;
+    expect(relative.error.code).toBe(-32602);
+    expect(relative.error.message).toBe("cwd must be an absolute path");
+    const missing = await client.request("session/new", { cwd: join(fixture.home, "missing"), mcpServers: [] }, 3) as any;
+    expect(missing.error.code).toBe(-32602);
+    expect(missing.error.message).toBe("cwd must name an existing directory");
+
+    const created = await client.request("session/new", { cwd: external, mcpServers: [] }, 4) as any;
+    expect(created.error).toBeUndefined();
+    await client.readLine();
+    const first = await runPrompt(client, "Read note.txt.", TIMEOUT);
+    expect(first.promptResult.result.stopReason).toBe("end_turn");
+    const firstTurn = fixture.requests.find((request: any) => request.body?.tools?.length)!;
+    expect(JSON.stringify(firstTurn.body.messages)).toContain("EXTERNAL_RULES_MARKER");
+    expect(JSON.stringify(firstTurn.body.messages)).not.toContain("PROCESS_RULES_MARKER");
+    const toolTurn = fixture.requests.filter((request: any) => request.body?.tools?.length)[1]!;
+    expect(toolResultText(toolTurn.body, "cwd_read")).toContain("EXTERNAL_NOTE_CONTENT");
+
+    const listed = await client.request("session/list", { cwd: external }, 5) as any;
+    expect(listed.result.sessions.map((session: any) => session.sessionId)).toContain(created.result.sessionId);
+
+    const processWorkspace = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 6) as any;
+    expect(processWorkspace.error).toBeUndefined();
+    await client.readLine();
+    const second = await runPrompt(client, "Where are we?", TIMEOUT);
+    expect(second.promptResult.result.stopReason).toBe("end_turn");
+    const turns = fixture.requests.filter((request: any) => request.body?.tools?.length);
+    const lastTurn = turns.at(-1)!;
+    expect(JSON.stringify(lastTurn.body.messages)).toContain("PROCESS_RULES_MARKER");
+    expect(JSON.stringify(lastTurn.body.messages)).not.toContain("EXTERNAL_RULES_MARKER");
+    expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
