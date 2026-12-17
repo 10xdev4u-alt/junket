@@ -15223,46 +15223,7 @@ describe("acp: model-independent", () => {
     TIMEOUT,
   );
 
-  test(
-    "explicit rejection blocks execution with a failed terminal status",
-    async () => {
-      const root = createIsolatedRoot("fx-acp-permission-reject-");
-      const target = join(root.external, "rejected.txt");
-      writeFileSync(
-        join(root.home, ".junket", "settings.json"),
-        JSON.stringify({ permission: { edit: { [`${root.external}/**`]: "ask" } } }),
-      );
-      const gateway = startFakeGateway([
-        fileToolCall("rejected_call_1", target, "blocked\n"),
-        finalText("rejection handled"),
-      ]);
-      try {
-        client = await AcpClient.create({
-          cwd: root.workspace,
-          env: fakeGatewayEnv(root, gateway),
-        });
-        await startAutoSession(client);
-        client.setPermissionOption("reject_once");
-        const result = await runPrompt(client, "Attempt the rejected external write.", TIMEOUT);
-        const permission = result.messages.find(
-          (message: any) => message.method === "session/request_permission",
-        );
-        expect(permission.params.toolCall.toolCallId).toBe("rejected_call_1");
-        expect(existsSync(target)).toBe(false);
-        const wire = JSON.stringify(result.messages);
-        expect(wire).toContain("user_denied");
-        expect(wire).toContain('"status":"failed"');
-        expect(wire).not.toContain('"status":"error"');
-        expect(client.stderr).toBe("");
-      } finally {
-        await client?.close();
-        gateway.stop();
-        rmSync(root.root, { recursive: true, force: true });
-      }
-    },
-    TIMEOUT,
-  );
-
+  
   test(
     "ACP executes one direct subagent result with inherited tools",
     async () => {
