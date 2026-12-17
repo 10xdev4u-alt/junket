@@ -321,6 +321,7 @@ cd tests/e2e && bun test acp-libfx.test.ts            # the private libfx bounda
 cd tests/e2e && bun test acp-session-list.test.ts      # the session/list surface (in CI)
 cd tests/e2e && bun test acp-commands.test.ts         # the advertised slash commands (in CI)
 cd tests/e2e && bun test acp-tool-results.test.ts      # a tool result in the next request (in CI)
+cd tests/e2e && bun test acp-session-title.test.ts     # the generated session title (in CI)
 cd tests/e2e && bun test acp.test.ts                 # the rest of the ACP suite (host route)
 cd tests/e2e && bun test tui-*.test.ts               # just TUI tests (requires tmux)
 ```

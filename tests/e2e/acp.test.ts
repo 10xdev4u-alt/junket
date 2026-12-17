@@ -1370,41 +1370,6 @@ describe("acp: model-independent", () => {
     TIMEOUT,
   );
 
-  test(
-    "ACP session adopts a generated title from the first prompt",
-    async () => {
-      const root = createIsolatedRoot("fx-acp-session-title-");
-      const gateway = startDynamicFakeGateway(_raw => finalText("ACP_MAIN_ANSWER_OK"), {
-        titleResponses: [finalText("ACP Generated Title")],
-      });
-      try {
-        client = await AcpClient.create({
-          cwd: root.workspace,
-          env: fakeGatewayEnv(root, gateway),
-        });
-        await client.request("initialize", { protocolVersion: 1 }, 1);
-        await client.request("session/new", { mcpServers: [] }, 2);
-        await client.readLine();
-        const result = await runPrompt(client, "Name this conversation for me.", TIMEOUT);
-
-        expect(result.promptResult.result.stopReason).toBe("end_turn");
-        expect(JSON.stringify(result.messages)).toContain("ACP_MAIN_ANSWER_OK");
-        expect(JSON.stringify(result.messages)).toContain("ACP Generated Title");
-
-        // The generated title is saved with the session.
-        const titled = savedSessionIds(root.home).filter((id) => logLines(root.home, id)
-          .some((line: any) => line.kind === "set" && line.key === "title" && JSON.stringify(line.value).includes("ACP Generated Title")));
-        expect(titled).toHaveLength(1);
-        expect(client.stderr).toBe("");
-      } finally {
-        await client?.close();
-        gateway.stop();
-        rmSync(root.root, { recursive: true, force: true });
-      }
-    },
-    TIMEOUT,
-  );
-
   // How long a session/new, session/load or session/resume reply may take
   // while the model catalog is still on its way. The replies take a few ms,
   // and the catalog below answers 1.5 s late, so a reply that waits for it
