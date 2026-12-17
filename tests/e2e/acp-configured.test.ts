@@ -1946,3 +1946,44 @@ test("ACP publishes session title and authoritative context usage", async () => 
     expect(client.stderr).toBe("");
   } finally { await client?.close(); fixture.close(); }
 }, TIMEOUT);
+
+test("ACP compacts automatically at the configured percent", async () => {
+  // Replies without provider usage, so junket sizes the conversation by its
+  // own estimate.
+  const withoutUsage = (body: any, text: string) => new Response(
+    `data: ${JSON.stringify({ id: "chat-nousage", model: body.model, choices: [{ index: 0, delta: { content: text }, finish_reason: null }] })}\n\n`
+    + `data: ${JSON.stringify({ id: "chat-nousage", model: body.model, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}\n\n`
+    + "data: [DONE]\n\n",
+    { headers: { "content-type": "text/event-stream" } },
+  );
+  // About 30,000 estimated tokens: past 20 percent of the model's input,
+  // well short of the default 80 percent.
+  const large = "ACP_LARGE_REPLY\n" + "historical reference line, not new completed work.\n".repeat(2_400);
+  for (const percent of [undefined, "20"]) {
+    const fixture = createConfiguredProviderFixture(body => {
+      if (body.messages.length === 1) return configuredCompletion(body.model, "Session title");
+      const answered = body.messages.some((message: any) => message.role === "assistant");
+      return withoutUsage(body, answered ? "ACP_AFTER_REPLY" : large);
+    });
+    (fixture.settings as any).providers.local.model_metadata["local-model"].context_window = 128_000;
+    fixture.save();
+    let client: AcpClient | undefined;
+    try {
+      client = await AcpClient.create({
+        cwd: fixture.workspace,
+        env: { ...fixture.env, ...(percent ? { JUNKET_AUTO_COMPACT_PERCENT: percent } : {}) },
+      });
+      await client.request("initialize", { protocolVersion: 1 }, 1);
+      const created = await client.request("session/new", { mcpServers: [] }, 2) as any;
+      await client.readLine();
+      await client.request("session/set_mode", { modeId: "auto" }, 3);
+      expect((await runPrompt(client, "Write the large reply.", TIMEOUT)).promptResult.result.stopReason).toBe("end_turn");
+      expect((await runPrompt(client, "Continue.", TIMEOUT)).promptResult.result.stopReason).toBe("end_turn");
+      // A plain turn has nothing to note, so compacting it needs no model call.
+      const turns = fixture.requests.filter((request: any) => (request.body?.tools?.length ?? 0) > 0);
+      expect(turns).toHaveLength(2);
+      expect(JSON.stringify(turns[1]!.body).includes("compacted_conversation"), `percent ${percent ?? "default"}`).toBe(percent !== undefined);
+      expect(client.stderr).toBe("");
+    } finally { await client?.close(); fixture.close(); }
+  }
+}, TIMEOUT * 2);
