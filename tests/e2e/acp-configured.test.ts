@@ -1068,3 +1068,25 @@ test("ACP tells the model its session's workspace as the current directory, whic
     expect(client.stderr).toBe("");
   } finally { await client?.close(); fixture.close(); }
 }, TIMEOUT);
+
+test("ACP: a refused tool-call write runs no tool and ends the turn with the error", async () => {
+  let target = "";
+  // Every write of the turn's running tool calls fails, as a full disk fails it.
+  const fixture = createConfiguredProviderFixture(body =>
+    configuredToolCompletion(body.model, "write_file", { path: target, content: "written\n" }, "refused_write_1"));
+  target = join(fixture.workspace, "never-written.txt");
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: { ...fixture.env, JUNKET_TEST_SESSION_TOOL_CALLS_FAIL: "1" } });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2) as any;
+    expect(created.error).toBeUndefined();
+    await client.readLine(); // the session/update that follows the new session
+    await client.request("session/set_mode", { modeId: "auto" }, 3);
+    const answered = await runPrompt(client, "Write the file.", TIMEOUT);
+    // The refused write ran nothing, and the turn ends with the reason.
+    expect(existsSync(target)).toBe(false);
+    expect(fixture.requests.filter((request: any) => JSON.stringify(request.body).includes("refused_write_1"))).toHaveLength(0);
+    expect(answered.promptResult.error?.message).toContain("Session could not be saved");
+  } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
