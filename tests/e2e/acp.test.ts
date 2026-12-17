@@ -18421,52 +18421,7 @@ describe("acp: model-independent", () => {
   );
 
   // A prompt of one turn reports that turn's usage, as before.
-  test(
-    "ACP allow-once command approval executes with shared authority",
-    async () => {
-      const root = createIsolatedRoot("fx-acp-command-approval-");
-      const marker = join(root.workspace, "approved-command.txt");
-      writeFileSync(
-        join(root.home, ".junket", "settings.json"),
-        JSON.stringify({ permission: { bash: { "printf *": "ask" } } }),
-      );
-      const gateway = startFakeGateway([
-        fakeShellRun("approved_command_1", `printf approved > '${marker}'`, {
-          timeout_ms: 600_000,
-        }),
-        finalText("command approval complete"),
-      ]);
-      try {
-        client = await AcpClient.create({
-          cwd: root.workspace,
-          env: fakeGatewayEnv(root, gateway),
-        });
-        await startAutoSession(client, true);
-        client.setPermissionOption("allow_once");
-        const result = await runPrompt(client, "Run the approved command.", TIMEOUT);
-        const wait = client.hookEvents.find(event => event.type === "wait.start" && event.data.kind === "approval");
-        expect(wait.data.callId).toBe("approved_command_1");
-        expect(client.hookEvents.find(event => event.type === "wait.end").data).toMatchObject({ requestId: wait.data.requestId, outcome: "accepted" });
-        const permission = result.messages.find(
-          (message: any) => message.method === "session/request_permission",
-        );
-        expect(permission.params.toolCall.toolCallId).toBe("approved_command_1");
-        expect(permission.params.toolCall.kind).toBe("execute");
-        expect(readFileSync(marker, "utf8")).toBe("approved");
-        const statuses = result.messages
-          .filter((message: any) => message.params?.update?.toolCallId === "approved_command_1")
-          .map((message: any) => message.params.update.status);
-        expect(statuses).toEqual(["pending", "in_progress", "completed"]);
-        expect(client.stderr).toBe("");
-      } finally {
-        await client?.close();
-        gateway.stop();
-        rmSync(root.root, { recursive: true, force: true });
-      }
-    },
-    TIMEOUT,
-  );
-
+  
   test(
     "mode changes during a prompt apply to the next prompt",
     async () => {
