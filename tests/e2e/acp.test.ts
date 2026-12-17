@@ -13273,61 +13273,6 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "session load reports an unavailable saved image without failing",
-    async () => {
-      const root = createIsolatedRoot("fx-acp-image-replay-missing-");
-      const gateway = startFakeGateway([]);
-      try {
-        // A session an older junket saved with a prompt image, whose image file
-        // is gone; loading converts it.
-        const [sessionId] = copyV1Fixture(root.home, "image", 1, root.workspace) as [string];
-        const imageDir = join(root.home, ".junket", "sessions", sessionId, "images");
-        const snapshots = readdirSync(imageDir);
-        expect(snapshots).toHaveLength(1);
-        rmSync(join(imageDir, snapshots[0]!));
-
-        client = await AcpClient.create({
-          cwd: root.workspace,
-          env: fakeGatewayEnv(root, gateway),
-        });
-        await client.request("initialize", { protocolVersion: 1 }, 97);
-        client.send({
-          jsonrpc: "2.0",
-          id: 98,
-          method: "session/load",
-          params: { sessionId, cwd: root.workspace, mcpServers: [] },
-        });
-        const replay: any[] = [];
-        let loadResponse: any = null;
-        while (loadResponse === null) {
-          const message = await client.readLine() as any;
-          if (message.id === 98) loadResponse = message;
-          else replay.push(message);
-        }
-
-        expect(loadResponse.error).toBeUndefined();
-        expect(Array.isArray(loadResponse.result?.configOptions)).toBe(true);
-        const userText = replay
-          .filter((message) =>
-            message.params?.update?.sessionUpdate === "user_message_chunk" &&
-            message.params?.update?.content?.type === "text"
-          )
-          .map((message) => message.params.update.content.text);
-        expect(userText).toEqual([
-          "CONV_FIRST look",
-          "Image #1 unavailable",
-        ]);
-        expect(client.stderr).toBe("");
-      } finally {
-        await client?.close();
-        gateway.stop();
-        rmSync(root.root, { recursive: true, force: true });
-      }
-    },
-    TIMEOUT,
-  );
-
-  test(
     "ACP asks the person when the safety reviewer refuses the request, and says why",
     async () => {
       const root = createIsolatedRoot("fx-acp-auto-review-unavailable-");

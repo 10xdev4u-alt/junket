@@ -10,10 +10,11 @@
 // the retired route and moves over in its own pull requests.
 import { expect, test } from "bun:test";
 import { execFileSync, spawn as nodeSpawn, type ChildProcess } from "node:child_process";
-import { closeSync, constants, existsSync, mkdirSync, openSync, writeFileSync } from "node:fs";
+import { closeSync, constants, existsSync, mkdirSync, openSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { runFx } from "../evals/eval-helpers";
+import { copyV1Fixture } from "./saved-sessions";
 import { AcpClient, runPrompt, runPromptBlocks, waitForCondition } from "./fixtures/acp-client";
 import { createConfiguredProviderFixture, completion as configuredCompletion, conversationText, instructionsText, neverAnswers, promptExtends, promptText, streamedText, toolCompletion as configuredToolCompletion, toolResultText } from "./fixtures/chat-completions";
 import { MCP_TOOL_NAME, acpHttpServer } from "./fixtures/acp-mcp";
@@ -1177,4 +1178,37 @@ test("ACP session/new keeps rejected and pending workspace MCP inert", async () 
     expect(unavailableAttempts).toBe(0);
     expect(client.stderr).toBe("");
   } finally { await client?.close(); fixture.close(); unavailable.stop(true); }
+}, TIMEOUT);
+
+test("session load reports an unavailable saved image without failing", async () => {
+  const fixture = createConfiguredProviderFixture();
+  let client: AcpClient | undefined;
+  try {
+    // A session an older junket saved with a prompt image, whose image file is
+    // gone; loading converts it and says the image is unavailable.
+    const [sessionId] = copyV1Fixture(fixture.home, "image", 1, fixture.workspace) as [string];
+    const imageDir = join(fixture.home, ".junket", "sessions", sessionId, "images");
+    const snapshots = readdirSync(imageDir);
+    expect(snapshots).toHaveLength(1);
+    rmSync(join(imageDir, snapshots[0]!));
+
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 97);
+    client.send({ jsonrpc: "2.0", id: 98, method: "session/load", params: { sessionId, cwd: fixture.workspace, mcpServers: [] } });
+    const replay: any[] = [];
+    let loadResponse: any = null;
+    while (loadResponse === null) {
+      const message = await client.readLine() as any;
+      if (message.id === 98) loadResponse = message;
+      else replay.push(message);
+    }
+
+    expect(loadResponse.error).toBeUndefined();
+    expect(Array.isArray(loadResponse.result?.configOptions)).toBe(true);
+    const userText = replay
+      .filter((message) => message.params?.update?.sessionUpdate === "user_message_chunk" && message.params?.update?.content?.type === "text")
+      .map((message) => message.params.update.content.text);
+    expect(userText).toEqual(["CONV_FIRST look", "Image #1 unavailable"]);
+    expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); }
 }, TIMEOUT);
