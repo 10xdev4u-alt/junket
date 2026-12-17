@@ -1696,3 +1696,118 @@ test("ACP shell progress keeps the character after an ESC whole for 2-, 3- and 4
   }
 }, 60000);
 
+
+async function waitForPath(path: string, timeoutMs = 3_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (existsSync(path)) return;
+    await Bun.sleep(20);
+  }
+  throw new Error(`timed out waiting for ${path}`);
+}
+
+test("ACP keeps a yielded command's held character until the rest of it prints", async () => {
+  // The command writes the first half of a 2-byte character, yields, and
+  // writes the second half while the turn is still running.
+  // The second model step answers only after the test has read the progress
+  // line that holds the character, so the command's second write has already
+  // reached the client while the turn runs.
+  let releaseStep2!: () => void;
+  const step2Released = new Promise<void>((resolve) => { releaseStep2 = resolve; });
+  let turn = 0;
+  const fixture = createConfiguredProviderFixture(async body => {
+    if (body.messages.length === 1) return configuredCompletion(body.model, "Session title");
+    if (JSON.stringify(body.messages.filter((message: any) => message.role === "system")).includes("permission_review")) {
+      return configuredCompletion(body.model, "allow");
+    }
+    turn += 1;
+    if (turn === 1) {
+      return configuredToolCompletion(body.model, "shell", {
+        request: { action: "run", yield_time_ms: 150, command: "printf '%4095s\\320' ' '; sleep 0.35; printf '\\257\\n'" },
+      }, "call_yield_split");
+    }
+    await step2Released;
+    return configuredCompletion(body.model, "Done.");
+  });
+  const client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+  try {
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2) as any;
+    if (created.error) throw new Error(JSON.stringify(created));
+    await client.request("session/set_mode", { modeId: "full-access" }, 3);
+    sendPrompt(client, 4, "Run the command.");
+    // junket sends the held character only with the line that completes it, so the
+    // first line of the progress is the signal.
+    const deadline = Date.now() + TIMEOUT;
+    while (!shellProgressText(client, "call_yield_split").includes("\n")) {
+      if (Date.now() > deadline) throw new Error("timed out waiting for the held character's progress line");
+      await client.readLine(Math.max(1, deadline - Date.now()));
+    }
+    releaseStep2();
+    const { responses } = await readUntilResponses(client, [4]);
+    expect(responses.get(4)!.result.stopReason).toBe("end_turn");
+    const progress = shellProgressText(client, "call_yield_split");
+    expect(progress.endsWith("\u042f\n")).toBe(true);
+    expect(progress).not.toContain("\\xd0");
+    expect(client.invalidUtf8Lines).toEqual([]);
+    expect(client.stderr).toBe("");
+  } finally { await client.close(); fixture.close(); }
+}, TIMEOUT);
+
+test("ACP stops a yielded command's output when its turn ends, without a crash", async () => {
+  // The command prints 350 ms after its card yields at 50 ms. Its turn ends
+  // first, so the output must not reach the client or the freed turn.
+  let turn = 0;
+  const fixture = createConfiguredProviderFixture(body => {
+    if (body.messages.length === 1) return configuredCompletion(body.model, "Session title");
+    if (JSON.stringify(body.messages.filter((message: any) => message.role === "system")).includes("permission_review")) {
+      return configuredCompletion(body.model, "allow");
+    }
+    turn += 1;
+    if (turn === 1) {
+      // The command waits for the gate, so its print cannot run before the turn
+      // ends; the test opens the gate only after reading response 4.
+      return configuredToolCompletion(body.model, "shell", {
+        request: {
+          action: "run",
+          yield_time_ms: 50,
+          command: `while [ ! -f '${gate}' ]; do sleep 0.02; done; printf 'after_turn_\\320\\257\\n'; touch '${marker}'`,
+        },
+      }, "call_after_turn");
+    }
+    if (turn === 2) return configuredCompletion(body.model, "turn 1 done immediately");
+    return configuredCompletion(body.model, "second prompt answered");
+  });
+  const marker = join(fixture.workspace, "after-turn.done");
+  const gate = join(fixture.workspace, "after-turn.go");
+  const client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+  try {
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2) as any;
+    if (created.error) throw new Error(JSON.stringify(created));
+    await client.request("session/set_mode", { modeId: "full-access" }, 3);
+    sendPrompt(client, 4, "Run the command.");
+    const first = await readUntilResponses(client, [4]);
+    expect(first.responses.get(4)!.result.stopReason).toBe("end_turn");
+    const responseAt = client.rawLines.findIndex(line => JSON.parse(line).id === 4);
+    // The command is still held: only now may it print.
+    expect(existsSync(marker)).toBe(false);
+    writeFileSync(gate, "go\n");
+    await waitForPath(marker, TIMEOUT);
+    expect(client.isRunning()).toBe(true);
+    expect(client.stderr).toBe("");
+    sendPrompt(client, 5, "Second prompt.");
+    const second = await readUntilResponses(client, [5]);
+    expect(second.responses.get(5)!.result.stopReason).toBe("end_turn");
+    // The client reads lines as they arrive, so a late update is seen only
+    // once the reads that follow the prompt's answer have run.
+    const lateUpdates = client.rawLines
+      .slice(responseAt + 1)
+      .map(line => JSON.parse(line))
+      .filter((message: any) => message.params?.update?.toolCallId === "call_after_turn");
+    expect(lateUpdates).toEqual([]);
+    expect(client.isRunning()).toBe(true);
+    expect(client.stderr).not.toContain("Segmentation fault");
+    expect(client.stderr).toBe("");
+  } finally { await client.close(); fixture.close(); }
+}, TIMEOUT);
