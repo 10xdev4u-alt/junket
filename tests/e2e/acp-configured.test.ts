@@ -1869,3 +1869,80 @@ test("ACP config options advertise and apply reasoning effort", async () => {
     expect(client.stderr).toBe("");
   } finally { await client?.close(); fixture.close(); }
 }, TIMEOUT);
+
+test("ACP publishes session title and authoritative context usage", async () => {
+  const title = "Publish ACP session metadata";
+  // A stream that carries no usage, so the turn has nothing to publish.
+  const withoutUsage = (body: any, text: string) => new Response(
+    `data: ${JSON.stringify({ id: "chat-nousage", model: body.model, choices: [{ index: 0, delta: { content: text }, finish_reason: null }] })}\n\n`
+    + `data: ${JSON.stringify({ id: "chat-nousage", model: body.model, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}\n\n`
+    + "data: [DONE]\n\n",
+    { headers: { "content-type": "text/event-stream" } },
+  );
+  let turn = 0;
+  const fixture = createConfiguredProviderFixture(body => {
+    if (body.messages.length === 1) {
+      // The title request carries the prompt excerpt; answering with it keeps
+      // the published title the first prompt, as the gateway reply did.
+      const excerpt = String(body.messages[0]!.content ?? "").trim();
+      return configuredCompletion(body.model, excerpt || "Untitled");
+    }
+    turn += 1;
+    if (turn === 1) return configuredCompletion(body.model, "Metadata published.", 5, undefined, 3);
+    return withoutUsage(body, "Usage omitted.");
+  });
+  (fixture.settings as any).providers.local.model_metadata["local-model"].context_window = 128_000;
+  fixture.save();
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { mcpServers: [] }, 2) as any;
+    await client.readLine();
+    await client.request("session/set_mode", { modeId: "auto" }, 3);
+    const sessionId = created.result.sessionId as string;
+
+    const result = await runPrompt(client, title, TIMEOUT);
+    expect(result.promptResult.result.stopReason).toBe("end_turn");
+    const usage = result.messages.find((message) =>
+      message.method === "session/update" &&
+      message.params?.update?.sessionUpdate === "usage_update"
+    );
+    expect(usage?.params).toMatchObject({
+      sessionId,
+      update: { sessionUpdate: "usage_update", used: 8, size: 128_000 },
+    });
+    expect(usage?.params.update.cost).toBeUndefined();
+
+    const info = result.messages.find((message) =>
+      message.method === "session/update" &&
+      message.params?.update?.sessionUpdate === "session_info_update" &&
+      message.params?.update?.title === title
+    );
+    expect(info?.params.sessionId).toBe(sessionId);
+    expect(Number.isNaN(Date.parse(info?.params.update.updatedAt))).toBe(false);
+
+    const unmeasured = await runPrompt(client, "Return a response without provider usage metadata.", TIMEOUT);
+    expect(unmeasured.promptResult.result.stopReason).toBe("end_turn");
+    expect(unmeasured.messages.some((message) => message.params?.update?.sessionUpdate === "usage_update")).toBe(false);
+
+    await client.close();
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 90);
+    client.send({ jsonrpc: "2.0", id: 91, method: "session/load", params: { sessionId, cwd: fixture.workspace, mcpServers: [] } });
+    const replay: any[] = [];
+    while (true) {
+      const message = await client.readLine() as any;
+      if (message.id === 91) break;
+      replay.push(message);
+    }
+    expect(replay).toContainEqual(expect.objectContaining({
+      method: "session/update",
+      params: expect.objectContaining({
+        sessionId,
+        update: expect.objectContaining({ sessionUpdate: "session_info_update", title }),
+      }),
+    }));
+    expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
