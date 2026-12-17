@@ -2366,3 +2366,55 @@ test("permission requests reuse tool ids and session grants", async () => {
     expect(client.stderr).toBe("");
   } finally { await client?.close(); fixture.close(); }
 }, TIMEOUT);
+test("running prompt rejects non-cancel requests", async () => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  const fixture = createConfiguredProviderFixture(async body => {
+    if (body.messages.length === 1) return configuredCompletion(body.model, "Session title");
+    await held;
+    return configuredCompletion(body.model, "held prompt complete");
+  });
+  const client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+  try {
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { mcpServers: [] }, 2) as any;
+    if (created.error) throw new Error(JSON.stringify(created));
+    await client.readLine();
+    await client.request("session/set_mode", { modeId: "auto" }, 3);
+    sendPrompt(client, 96, "Wait for the held response.");
+    await waitForCondition(
+      "the prompt request",
+      () => fixture.requests.some((request: any) => request.body.messages.length > 1),
+    );
+
+    client.send({
+      jsonrpc: "2.0",
+      id: 97,
+      method: "session/list",
+      params: {},
+    });
+    const rejected = (await readUntilResponses(client, [97])).responses.get(97)! as any;
+    expect(rejected.error).toEqual({
+      code: -32600,
+      message: "Prompt already in progress",
+    });
+
+    client.send({
+      jsonrpc: "2.0",
+      id: 98,
+      method: "session/set_config_option",
+      params: { configId: "provider", value: "remote" },
+    });
+    const providerChange = (await readUntilResponses(client, [98])).responses.get(98)! as any;
+    expect(providerChange.error).toEqual({
+      code: -32600,
+      message: "Prompt already in progress",
+    });
+
+    release();
+    const prompt = (await readUntilResponses(client, [96])).responses.get(96)! as any;
+    expect(prompt.error).toBeUndefined();
+    expect(prompt.result.stopReason).toBe("end_turn");
+    expect(client.stderr).toBe("");
+  } finally { release(); await client.close(); fixture.close(); }
+}, TIMEOUT);
