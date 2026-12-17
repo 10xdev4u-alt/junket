@@ -1108,3 +1108,26 @@ test("ACP's prompt usage for one turn is that turn's", async () => {
     expect(client.stderr).toBe("");
   } finally { await client?.close(); fixture.close(); }
 }, TIMEOUT);
+
+test("session/cancel requests receive JSON-RPC responses", async () => {
+  // No turn runs: the framing alone must answer every id, including null.
+  const fixture = createConfiguredProviderFixture();
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    expect((await client.request("initialize", { protocolVersion: 1 }, 1) as any).result).toBeDefined();
+    expect((await client.request("session/new", { mcpServers: [] }, 2) as any).result).toBeDefined();
+    expect((await client.readLine() as any).method).toBe("session/update");
+
+    client.send({ jsonrpc: "2.0", id: 99, method: "session/cancel", params: {} });
+    const integerResp = await client.readLine();
+    expect((integerResp as any).id).toBe(99);
+    expect((integerResp as any).result).toBeNull();
+
+    client.send({ jsonrpc: "2.0", id: null, method: "session/cancel", params: {} });
+    const nullResp = await client.readLine();
+    expect((nullResp as any).id).toBeNull();
+    expect((nullResp as any).result).toBeNull();
+    expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
