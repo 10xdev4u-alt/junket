@@ -112,6 +112,7 @@ VERIFICATION_E2E_TESTS = (
     "acp-libfx.test.ts",
     "acp-session-list.test.ts",
     "acp-commands.test.ts",
+    "acp-tool-results.test.ts",
 )
 
 EXCLUDED_E2E_TESTS = (
@@ -445,7 +446,7 @@ class PgsoCorpusTests(unittest.TestCase):
             tuple(test_file for test_file, _ in corpus.intentional_exclusions),
         )
         self.assertEqual(36, len(corpus.scenarios))
-        self.assertEqual(92, len(corpus.candidate_scenarios))
+        self.assertEqual(93, len(corpus.candidate_scenarios))
         self.assertEqual(
             {
                 "direct-help": 100,
