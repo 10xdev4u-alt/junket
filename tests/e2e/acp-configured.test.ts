@@ -20,6 +20,7 @@ import { MCP_TOOL_NAME, acpHttpServer } from "./fixtures/acp-mcp";
 import { MODERN_HTTP_TOOL_RESULT, startModernMcpHttpFixture } from "./fixtures/mcp-modern-http";
 
 const TIMEOUT = 30_000;
+const MCP_STDIO_FIXTURE = join(import.meta.dirname, "fixtures", "mcp-modern-stdio.mjs");
 
 
 test("ACP load and resume negotiate hooks and clear them when omitted", async () => {
@@ -1130,4 +1131,50 @@ test("session/cancel requests receive JSON-RPC responses", async () => {
     expect((nullResp as any).result).toBeNull();
     expect(client.stderr).toBe("");
   } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
+
+test("ACP session/new keeps rejected and pending workspace MCP inert", async () => {
+  let unavailableAttempts = 0;
+  const unavailable = Bun.serve({
+    port: 0,
+    fetch() {
+      unavailableAttempts += 1;
+      return new Response("optional failure", { status: 500 });
+    },
+  });
+  const fixture = createConfiguredProviderFixture();
+  const pidPath = join(fixture.home, "rejected-project-mcp.pid");
+  // The workspace config disables the stdio server and points the other at a
+  // host that would count any request; session/new must start neither.
+  (fixture.settings as any).workspaces = { [fixture.workspace]: { disabledMcpjsonServers: ["fixture"] } };
+  fixture.save();
+  writeFileSync(
+    join(fixture.workspace, ".mcp.json"),
+    JSON.stringify({
+      mcpServers: {
+        fixture: {
+          command: process.execPath,
+          args: [MCP_STDIO_FIXTURE],
+          env: { JUNKET_MCP_PID_PATH: pidPath },
+        },
+        unavailable: {
+          type: "http",
+          url: `http://127.0.0.1:${unavailable.port}/mcp`,
+          startup_timeout_ms: 100,
+        },
+      },
+    }),
+  );
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2) as any;
+    expect(created.error).toBeUndefined();
+    expect(created.result.sessionId).toBeTruthy();
+    // Neither the disabled stdio server nor the pending HTTP one ran.
+    expect(existsSync(pidPath)).toBe(false);
+    expect(unavailableAttempts).toBe(0);
+    expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); unavailable.stop(true); }
 }, TIMEOUT);
