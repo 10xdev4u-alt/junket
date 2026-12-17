@@ -1462,3 +1462,41 @@ test("ACP runs approved project MCP servers in the session workspace", async () 
     expect(client.stderr).toBe("");
   } finally { await client?.close(); fixture.close(); }
 }, TIMEOUT);
+test("each ACP tool call has its own toolCallId when the model reuses, repeats, or leaves out ids", async () => {
+  const writeToolCalls = (body: any, calls: Array<{ id: string; path: string }>) => {
+    const chunks = [
+      { id: "chat-tool", model: body.model, choices: [{ index: 0, delta: { tool_calls: calls.map((call, index) => ({ index, id: call.id, type: "function", function: { name: "write_file", arguments: JSON.stringify({ path: call.path, content: call.path }) } })) }, finish_reason: null }] },
+      { id: "chat-tool", model: body.model, choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] },
+    ];
+    return new Response(chunks.map(value => `data: ${JSON.stringify(value)}\n\n`).join("") + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
+  };
+  let turn = 0;
+  const fixture = createConfiguredProviderFixture((body) => {
+    turn += 1;
+    if (turn === 1) return writeToolCalls(body, [{ id: "dup", path: "a.txt" }]);
+    if (turn === 2) return writeToolCalls(body, [{ id: "dup", path: "b.txt" }, { id: "dup", path: "c.txt" }, { id: "", path: "d.txt" }]);
+    return configuredCompletion(body.model, "ACP_CALL_IDS_OK");
+  });
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    client.setPermissionOption("allow_once");
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { mcpServers: [] }, 2) as any;
+    expect(created.error).toBeUndefined();
+    await client.readLine();
+    await client.request("session/set_mode", { modeId: "auto" }, 3);
+    const result = await runPrompt(client, "Write a, b, c, and d.", TIMEOUT);
+    expect(result.promptResult.result.stopReason).toBe("end_turn");
+    for (const name of ["a.txt", "b.txt", "c.txt", "d.txt"]) {
+      expect(readFileSync(join(fixture.workspace, name), "utf8")).toBe(name);
+    }
+    const updates = result.messages.map((message: any) => message.params?.update).filter(Boolean);
+    const started = updates.filter((update: any) => update.sessionUpdate === "tool_call").map((update: any) => update.toolCallId);
+    expect(started).toEqual(["dup", "fx_call_1", "fx_call_2", "fx_call_3"]);
+    for (const update of updates.filter((update: any) => update.sessionUpdate === "tool_call_update")) {
+      expect(started).toContain(update.toolCallId);
+    }
+    expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
