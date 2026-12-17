@@ -10,12 +10,14 @@
 // the retired route and moves over in its own pull requests.
 import { expect, test } from "bun:test";
 import { execFileSync, spawn as nodeSpawn, type ChildProcess } from "node:child_process";
-import { closeSync, constants, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, constants, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { runFx } from "../evals/eval-helpers";
 import { copyV1Fixture } from "./saved-sessions";
-import { AcpClient, runPrompt, runPromptBlocks, waitForCondition } from "./fixtures/acp-client";
+import { AcpClient, AcpReadTimeoutError, runPrompt, runPromptBlocks, waitForCondition } from "./fixtures/acp-client";
 import { createConfiguredProviderFixture, completion as configuredCompletion, conversationText, instructionsText, neverAnswers, promptExtends, promptText, streamedText, toolCompletion as configuredToolCompletion, toolResultText } from "./fixtures/chat-completions";
 import { MCP_TOOL_NAME, acpHttpServer } from "./fixtures/acp-mcp";
 import { MODERN_HTTP_TOOL_RESULT, startModernMcpHttpFixture } from "./fixtures/mcp-modern-http";
@@ -1499,4 +1501,313 @@ test("each ACP tool call has its own toolCallId when the model reuses, repeats, 
     }
     expect(client.stderr).toBe("");
   } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
+
+function sendPrompt(client: AcpClient, id: number, text: string): void {
+  client.send({
+    jsonrpc: "2.0",
+    id,
+    method: "session/prompt",
+    params: { prompt: [{ type: "text", text }] },
+  });
+}
+
+async function readUntilResponses(
+  client: AcpClient,
+  ids: number[],
+  timeoutMs = TIMEOUT,
+): Promise<{ responses: Map<number, any>; messages: any[] }> {
+  const responses = new Map<number, any>();
+  const messages: any[] = [];
+  const deadline = Date.now() + timeoutMs;
+  while (responses.size < ids.length && Date.now() < deadline) {
+    try {
+      const message = await client.readLine(
+        Math.min(3_000, Math.max(100, deadline - Date.now())),
+      ) as any;
+      if (ids.includes(message.id) && (message.result !== undefined || message.error !== undefined)) {
+        responses.set(message.id, message);
+      } else {
+        messages.push(message);
+      }
+    } catch (err) {
+      if (err instanceof AcpReadTimeoutError) continue;
+      throw err;
+    }
+  }
+  if (responses.size < ids.length) {
+    throw new Error(`timed out waiting for ACP responses ${JSON.stringify(ids)}; got ${JSON.stringify([...responses.keys()])}`);
+  }
+  return { responses, messages };
+}
+
+/// Named pipes that hold a shell command between writes. A step waits on
+/// `hold(index)` until the test calls `release(index)`, which it does once it
+/// has seen the progress the previous write produced. The next write then
+/// arrives as its own chunk at any speed, with no pause to tune.
+function shellGates(count: number) {
+  const dir = mkdtempSync(join(tmpdir(), "fx-acp-gates-"));
+  const paths = Array.from({ length: count }, (_, index) => join(dir, `gate-${index}`));
+  for (const path of paths) {
+    const made = Bun.spawnSync(["mkfifo", path]);
+    if (made.exitCode !== 0) throw new Error(`mkfifo ${path} failed: ${made.stderr.toString()}`);
+  }
+  return {
+    hold: (index: number) => `read _ < '${paths[index]}'`,
+    release: (index: number) => writeFile(paths[index]!, "go\n"),
+    remove: () => rmSync(dir, { recursive: true, force: true }),
+  };
+}
+
+function shellProgressText(client: AcpClient, callId: string): string {
+  return client.rawLines
+    .map(line => JSON.parse(line))
+    .filter((message: any) =>
+      message.method === "session/update"
+      && message.params?.update?.toolCallId === callId
+      && (message.params.update.status === undefined || message.params.update.status === "in_progress"))
+    .flatMap((message: any) => message.params.update.content ?? [])
+    .map((item: any) => item.content?.text ?? "")
+    .join("");
+}
+
+/// Runs `command` through the shell tool. With `gate`, the command holds after
+/// each write until its progress, `after[index]` in full so far, has reached
+/// the client.
+async function runShellProgress(
+  command: string,
+  callId: string,
+  gate?: { after: string[]; release: (index: number) => Promise<void> },
+) {
+  const fixture = createConfiguredProviderFixture(body => body.messages.some((message: any) => message.role === "tool")
+    ? configuredCompletion(body.model, "done")
+    : configuredToolCompletion(body.model, "shell", { request: { action: "run", ...(gate ? { yield_time_ms: 30_000 } : {}), command } }, callId));
+  const client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+  try {
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2) as any;
+    if (created.error) throw new Error(JSON.stringify(created));
+    await client.request("session/set_mode", { modeId: "full-access" }, 3);
+    sendPrompt(client, 4, "Run the command.");
+    for (const [index, text] of (gate?.after ?? []).entries()) {
+      await waitForCondition(
+        `progress for write ${index + 1}`,
+        () => shellProgressText(client, callId).length >= text.length,
+        TIMEOUT,
+      );
+      await gate!.release(index);
+    }
+    const { responses } = await readUntilResponses(client, [4], TIMEOUT);
+    const updates = client.rawLines
+      .map(line => JSON.parse(line))
+      .map((message: any) => message.params?.update)
+      .filter((update: any) => update?.toolCallId === callId);
+    const progress = shellProgressText(client, callId);
+    const invalid = client.invalidUtf8Lines;
+    client.endStdin();
+    const exitCode = await client.waitForExit();
+    return {
+      stopReason: responses.get(4)!.result.stopReason,
+      progress,
+      statuses: updates.map((update: any) => update.status),
+      invalid,
+      exitCode,
+      stderr: client.stderr,
+    };
+  } finally {
+    await client.close();
+    fixture.close();
+  }
+}
+
+test("ACP shell progress frames stay valid UTF-8 for long multi-byte output", async () => {
+  // Shell output reaches ACP in chunks of a few KiB cut at raw byte counts,
+  // so 2-, 3- and 4-byte characters land on every chunk boundary.
+  const command = "awk 'BEGIN{printf \"x\"; for(i=0;i<50000;i++) printf \"\u044f\u20ac\u{1f600}\"}'";
+  const result = await runShellProgress(command, "call_utf8_long");
+  expect(result.invalid.map(line => line.subarray(0, 120).toString("latin1"))).toEqual([]);
+  expect(result.progress).toBe("x" + "\u044f\u20ac\u{1f600}".repeat(50000));
+  expect(result.statuses.at(-1)).toBe("completed");
+  expect(result.stopReason).toBe("end_turn");
+  expect(result.stderr).toBe("");
+  expect(result.exitCode).toBe(0);
+}, 45000);
+
+test("ACP shell progress joins characters split across chunks per stream and escapes invalid bytes", async () => {
+  // The runner sends a line once it ends or reaches 4096 bytes. Each padded
+  // printf fills 4096 bytes that end inside a character. After each write the
+  // command holds until the test has seen that write's progress, so the rest
+  // arrives as the next chunk. stdout and stderr each hold a split character
+  // at the same time; a stray byte and a tail left unfinished at exit come
+  // out escaped.
+  const gates = shellGates(5);
+  try {
+    const command = [
+      "printf '%4095s\\320' ' '",
+      gates.hold(0),
+      "printf '%4094s\\360\\237' ' ' >&2",
+      gates.hold(1),
+      "printf '\\257\\n'",
+      gates.hold(2),
+      "printf '\\230\\200\\n' >&2",
+      gates.hold(3),
+      "printf '%4095s\\360' ' '",
+      gates.hold(4),
+      "printf '\\237\\230\\200\\n'",
+      "printf 'bad\\377byte\\n'",
+      "printf 'tail\\342\\202'",
+    ].join("; ");
+    const first = " ".repeat(4095);
+    const second = first + " ".repeat(4094);
+    const third = second + "\u042f\n";
+    const fourth = third + "\u{1f600}\n";
+    const fifth = fourth + " ".repeat(4095);
+    const result = await runShellProgress(command, "call_utf8_split", {
+      after: [first, second, third, fourth, fifth],
+      release: gates.release,
+    });
+    expect(result.invalid.map(line => line.subarray(0, 120).toString("latin1"))).toEqual([]);
+    expect(result.progress).toBe(fifth + "\u{1f600}\n" + "bad\\xffbyte\n" + "tail" + "\\xe2\\x82");
+    expect(result.statuses.at(-1)).toBe("completed");
+    expect(result.stopReason).toBe("end_turn");
+    expect(result.stderr).toBe("");
+    expect(result.exitCode).toBe(0);
+  } finally {
+    gates.remove();
+  }
+}, 45000);
+
+test("ACP shell progress keeps the character after an ESC whole for 2-, 3- and 4-byte characters", async () => {
+  // The escape ends at its ESC, so each character after it is shown as itself
+  // and no byte of it reaches a frame alone.
+  const cases = [
+    { bytes: "\\320\\257", text: "\u042f" },
+    { bytes: "\\342\\202\\254", text: "\u20ac" },
+    { bytes: "\\360\\237\\230\\200", text: "\u{1f600}" },
+  ];
+  for (const { bytes, text } of cases) {
+    const callId = `call_esc_${text.codePointAt(0)!.toString(16)}`;
+    const result = await runShellProgress(`printf '\\033${bytes}\\n'`, callId);
+    expect(result.invalid.map(line => line.subarray(0, 120).toString("latin1"))).toEqual([]);
+    expect(result.progress).toBe(`${text}\n`);
+    expect(result.stopReason).toBe("end_turn");
+    expect(result.stderr).toBe("");
+    expect(result.exitCode).toBe(0);
+  }
+}, 60000);
+
+
+async function waitForPath(path: string, timeoutMs = 3_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (existsSync(path)) return;
+    await Bun.sleep(20);
+  }
+  throw new Error(`timed out waiting for ${path}`);
+}
+
+test("ACP keeps a yielded command's held character until the rest of it prints", async () => {
+  // The command writes the first half of a 2-byte character, yields, and
+  // writes the second half while the turn is still running.
+  // The second model step answers only after the test has read the progress
+  // line that holds the character, so the command's second write has already
+  // reached the client while the turn runs.
+  let releaseStep2!: () => void;
+  const step2Released = new Promise<void>((resolve) => { releaseStep2 = resolve; });
+  let turn = 0;
+  const fixture = createConfiguredProviderFixture(async body => {
+    if (body.messages.length === 1) return configuredCompletion(body.model, "Session title");
+    if (JSON.stringify(body.messages.filter((message: any) => message.role === "system")).includes("permission_review")) {
+      return configuredCompletion(body.model, "allow");
+    }
+    turn += 1;
+    if (turn === 1) {
+      return configuredToolCompletion(body.model, "shell", {
+        request: { action: "run", yield_time_ms: 150, command: "printf '%4095s\\320' ' '; sleep 0.35; printf '\\257\\n'" },
+      }, "call_yield_split");
+    }
+    await step2Released;
+    return configuredCompletion(body.model, "Done.");
+  });
+  const client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+  try {
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2) as any;
+    if (created.error) throw new Error(JSON.stringify(created));
+    await client.request("session/set_mode", { modeId: "full-access" }, 3);
+    sendPrompt(client, 4, "Run the command.");
+    // junket sends the held character only with the line that completes it, so the
+    // first line of the progress is the signal.
+    const deadline = Date.now() + TIMEOUT;
+    while (!shellProgressText(client, "call_yield_split").includes("\n")) {
+      if (Date.now() > deadline) throw new Error("timed out waiting for the held character's progress line");
+      await client.readLine(Math.max(1, deadline - Date.now()));
+    }
+    releaseStep2();
+    const { responses } = await readUntilResponses(client, [4]);
+    expect(responses.get(4)!.result.stopReason).toBe("end_turn");
+    const progress = shellProgressText(client, "call_yield_split");
+    expect(progress.endsWith("\u042f\n")).toBe(true);
+    expect(progress).not.toContain("\\xd0");
+    expect(client.invalidUtf8Lines).toEqual([]);
+    expect(client.stderr).toBe("");
+  } finally { await client.close(); fixture.close(); }
+}, TIMEOUT);
+
+test("ACP stops a yielded command's output when its turn ends, without a crash", async () => {
+  // The command prints 350 ms after its card yields at 50 ms. Its turn ends
+  // first, so the output must not reach the client or the freed turn.
+  let turn = 0;
+  const fixture = createConfiguredProviderFixture(body => {
+    if (body.messages.length === 1) return configuredCompletion(body.model, "Session title");
+    if (JSON.stringify(body.messages.filter((message: any) => message.role === "system")).includes("permission_review")) {
+      return configuredCompletion(body.model, "allow");
+    }
+    turn += 1;
+    if (turn === 1) {
+      // The command waits for the gate, so its print cannot run before the turn
+      // ends; the test opens the gate only after reading response 4.
+      return configuredToolCompletion(body.model, "shell", {
+        request: {
+          action: "run",
+          yield_time_ms: 50,
+          command: `while [ ! -f '${gate}' ]; do sleep 0.02; done; printf 'after_turn_\\320\\257\\n'; touch '${marker}'`,
+        },
+      }, "call_after_turn");
+    }
+    if (turn === 2) return configuredCompletion(body.model, "turn 1 done immediately");
+    return configuredCompletion(body.model, "second prompt answered");
+  });
+  const marker = join(fixture.workspace, "after-turn.done");
+  const gate = join(fixture.workspace, "after-turn.go");
+  const client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+  try {
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2) as any;
+    if (created.error) throw new Error(JSON.stringify(created));
+    await client.request("session/set_mode", { modeId: "full-access" }, 3);
+    sendPrompt(client, 4, "Run the command.");
+    const first = await readUntilResponses(client, [4]);
+    expect(first.responses.get(4)!.result.stopReason).toBe("end_turn");
+    const responseAt = client.rawLines.findIndex(line => JSON.parse(line).id === 4);
+    // The command is still held: only now may it print.
+    expect(existsSync(marker)).toBe(false);
+    writeFileSync(gate, "go\n");
+    await waitForPath(marker, TIMEOUT);
+    expect(client.isRunning()).toBe(true);
+    expect(client.stderr).toBe("");
+    sendPrompt(client, 5, "Second prompt.");
+    const second = await readUntilResponses(client, [5]);
+    expect(second.responses.get(5)!.result.stopReason).toBe("end_turn");
+    // The client reads lines as they arrive, so a late update is seen only
+    // once the reads that follow the prompt's answer have run.
+    const lateUpdates = client.rawLines
+      .slice(responseAt + 1)
+      .map(line => JSON.parse(line))
+      .filter((message: any) => message.params?.update?.toolCallId === "call_after_turn");
+    expect(lateUpdates).toEqual([]);
+    expect(client.isRunning()).toBe(true);
+    expect(client.stderr).not.toContain("Segmentation fault");
+    expect(client.stderr).toBe("");
+  } finally { await client.close(); fixture.close(); }
 }, TIMEOUT);
