@@ -1811,3 +1811,61 @@ test("ACP stops a yielded command's output when its turn ends, without a crash",
     expect(client.stderr).toBe("");
   } finally { await client.close(); fixture.close(); }
 }, TIMEOUT);
+
+test("ACP config options advertise and apply reasoning effort", async () => {
+  const fixture = createConfiguredProviderFixture(body => configuredCompletion(body.model, "EFFORT_APPLIED"));
+  // The configured provider reads each level as the request fields it adds
+  // (`src/core/config/configured_provider.zig:750`).
+  (fixture.settings as any).providers.local.model_metadata["local-model"].reasoning_efforts = {
+    low: { reasoning_effort: "low" },
+    high: { reasoning_effort: "high" },
+  };
+  fixture.save();
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { mcpServers: [] }, 2) as any;
+    await client.readLine(); // consume session/update notification
+    await client.request("session/set_mode", { modeId: "auto" }, 3);
+    const sessionId = created.result.sessionId as string;
+
+    const advertised = created.result.configOptions.find((option: any) => option.id === "effort");
+    expect(advertised).toBeDefined();
+    expect(advertised.category).toBe("thought_level");
+    expect(advertised.type).toBe("select");
+    expect(advertised.currentValue).toBe("auto");
+    expect(advertised.options.map((option: any) => option.value)).toEqual(["auto", "low", "high"]);
+
+    const rejected = await client.request(
+      "session/set_config_option",
+      { sessionId, configId: "effort", value: "ultra" },
+      4,
+    ) as any;
+    expect(rejected.error).toBeDefined();
+    expect(rejected.error.message).toContain("not available");
+
+    const applied = await client.request(
+      "session/set_config_option",
+      { sessionId, configId: "effort", value: "high" },
+      5,
+    ) as any;
+    expect(applied.error).toBeUndefined();
+    expect(applied.result.configOptions.find((option: any) => option.id === "effort").currentValue).toBe("high");
+
+    const prompt = await runPrompt(client, "Say EFFORT_APPLIED.", TIMEOUT);
+    expect(prompt.promptResult.result.stopReason).toBe("end_turn");
+    const sent = fixture.requests.filter((request: any) =>
+      (request.body?.tools?.length ?? 0) > 0
+      && JSON.stringify(request.body.messages).includes("Say EFFORT_APPLIED."));
+    expect(sent.at(-1)!.body.reasoning_effort).toBe("high");
+
+    await client.close();
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 6);
+    const loaded = await client.request("session/load", { sessionId, cwd: fixture.workspace, mcpServers: [] }, 7) as any;
+    expect(loaded.error).toBeUndefined();
+    expect(loaded.result.configOptions.find((option: any) => option.id === "effort").currentValue).toBe("high");
+    expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
