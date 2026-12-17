@@ -10,12 +10,12 @@
 // the retired route and moves over in its own pull requests.
 import { expect, test } from "bun:test";
 import { execFileSync, spawn as nodeSpawn, type ChildProcess } from "node:child_process";
-import { closeSync, constants, existsSync, openSync, writeFileSync } from "node:fs";
+import { closeSync, constants, existsSync, mkdirSync, openSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { runFx } from "../evals/eval-helpers";
 import { AcpClient, runPrompt, runPromptBlocks, waitForCondition } from "./fixtures/acp-client";
-import { createConfiguredProviderFixture, completion as configuredCompletion, conversationText, instructionsText, neverAnswers, promptExtends, streamedText, toolCompletion as configuredToolCompletion } from "./fixtures/chat-completions";
+import { createConfiguredProviderFixture, completion as configuredCompletion, conversationText, instructionsText, neverAnswers, promptExtends, promptText, streamedText, toolCompletion as configuredToolCompletion, toolResultText } from "./fixtures/chat-completions";
 import { MCP_TOOL_NAME, acpHttpServer } from "./fixtures/acp-mcp";
 import { MODERN_HTTP_TOOL_RESULT, startModernMcpHttpFixture } from "./fixtures/mcp-modern-http";
 
@@ -1039,6 +1039,32 @@ test("a file attached from the workspace root brings no note and leaves the inst
     expect(occurrenceCount(JSON.stringify(second), "ACP_ATTACH_TOP_RULE")).toBe(1);
     // An attachment from the root is not a folder whose rules need scoping.
     expect(conversationText(second)).not.toContain("<scoped-rules");
+    expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
+
+test("ACP tells the model its session's workspace as the current directory, which is where its commands run", async () => {
+  const fixture = createConfiguredProviderFixture(body => body.messages.some((message: any) => message.role === "tool")
+    ? configuredCompletion(body.model, "ACP_CWD_DONE")
+    : configuredToolCompletion(body.model, "shell", { request: { action: "run", command: "pwd", yield_time_ms: 30_000 } }, "cwd_shell"));
+  const external = join(fixture.home, "external");
+  mkdirSync(external);
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    client.setPermissionOption("allow_once");
+    const created = await client.request("session/new", { cwd: external, mcpServers: [] }, 2) as any;
+    expect(created.error).toBeUndefined();
+    await client.readLine();
+    const result = await runPrompt(client, "Where do your commands run?", TIMEOUT);
+    expect(result.promptResult.result.stopReason).toBe("end_turn");
+    // The session's own directory, not the one the ACP client launched in.
+    const told = promptText(fixture.requests[0]!.body);
+    expect(told).toContain(`workspace_root: ${external}\ncurrent_directory: ${external}\n`);
+    expect(told).not.toContain(`current_directory: ${fixture.workspace}`);
+    // The command ran there: its output is the session directory.
+    expect(toolResultText(fixture.requests[1]!.body, "cwd_shell")).toContain(external);
     expect(client.stderr).toBe("");
   } finally { await client?.close(); fixture.close(); }
 }, TIMEOUT);
