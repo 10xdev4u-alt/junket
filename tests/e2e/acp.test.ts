@@ -13939,42 +13939,6 @@ describe("acp: model-independent", () => {
   );
 
   test(
-    "stdin shutdown joins a terminal prompt worker before teardown",
-    async () => {
-      const root = createIsolatedRoot("fx-acp-terminal-shutdown-");
-      const boundary = createPromptTerminalBoundary(root.root);
-      const gateway = startFakeGateway([finalText("shutdown prompt complete")]);
-      try {
-        client = await AcpClient.create({
-          cwd: root.workspace,
-          env: {
-            ...fakeGatewayEnv(root, gateway),
-            ...boundary.env,
-          },
-        });
-        await startAutoSession(client);
-        const prompt = await runPrompt(client, "Complete before shutdown.", TIMEOUT);
-        expect(prompt.promptResult.result.stopReason).toBe("end_turn");
-        await waitForPath(boundary.terminalReady);
-
-        client.endStdin();
-        await waitForPath(boundary.reapReady);
-        expect(client.closed).toBe(false);
-        releasePromptBoundary(boundary);
-
-        expect(await client.waitForExit()).toBe(0);
-        expect(client.stderr).toBe("");
-      } finally {
-        releasePromptBoundary(boundary);
-        await client?.close();
-        gateway.stop();
-        rmSync(root.root, { recursive: true, force: true });
-      }
-    },
-    TIMEOUT,
-  );
-
-  test(
     "session/cancel requests receive JSON-RPC responses",
     async () => {
       const root = createIsolatedRoot("fx-acp-cancel-framing-");

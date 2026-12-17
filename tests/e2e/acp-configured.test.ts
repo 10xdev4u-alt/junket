@@ -1202,3 +1202,29 @@ test("expected prompt validation error preserves -32602 and admits next prompt",
     expect(client.stderr).toBe("");
   } finally { releasePromptBoundary(boundary); await client?.close(); fixture.close(); }
 }, TIMEOUT);
+
+test("stdin shutdown joins a terminal prompt worker before teardown", async () => {
+  const fixture = createConfiguredProviderFixture(body => configuredCompletion(body.model, "shutdown prompt complete"));
+  const boundary = createPromptTerminalBoundary(fixture.home);
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: { ...fixture.env, ...boundary.env } });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2) as any;
+    expect(created.error).toBeUndefined();
+    await client.readLine(); // the session/update that follows the new session
+    await client.request("session/set_mode", { modeId: "auto" }, 3);
+    const prompt = await runPrompt(client, "Complete before shutdown.", TIMEOUT);
+    expect(prompt.promptResult.result.stopReason).toBe("end_turn");
+    await waitForPath(boundary.terminalReady);
+
+    // stdin ends first; the process must outlive it until the worker is reaped.
+    client.endStdin();
+    await waitForPath(boundary.reapReady);
+    expect(client.closed).toBe(false);
+    releasePromptBoundary(boundary);
+
+    expect(await client.waitForExit()).toBe(0);
+    expect(client.stderr).toBe("");
+  } finally { releasePromptBoundary(boundary); await client?.close(); fixture.close(); }
+}, TIMEOUT);
