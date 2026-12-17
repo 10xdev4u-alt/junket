@@ -1212,3 +1212,43 @@ test("session load reports an unavailable saved image without failing", async ()
     expect(client.stderr).toBe("");
   } finally { await client?.close(); fixture.close(); }
 }, TIMEOUT);
+
+test("session/prompt refreshes project context before each turn", async () => {
+  const firstMarker = "ACP_CONTEXT_FIRST_SENTINEL";
+  const secondMarker = "ACP_CONTEXT_SECOND_SENTINEL";
+  const transientMarker = "Runtime context: this is a noninteractive run with no question UI.";
+  let turn = 0;
+  const fixture = createConfiguredProviderFixture(body =>
+    configuredCompletion(body.model, `turn complete ${++turn}`));
+  const rulesPath = join(fixture.workspace, "AGENTS.md");
+  writeFileSync(rulesPath, `${firstMarker}\n`);
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2) as any;
+    expect(created.error).toBeUndefined();
+    await client.readLine(); // the session/update that follows the new session
+    await client.request("session/set_mode", { modeId: "auto" }, 3);
+
+    const first = await runPrompt(client, "Run the first context probe.", TIMEOUT);
+    writeFileSync(rulesPath, `${secondMarker}\n`);
+    const second = await runPrompt(client, "Run the second context probe.", TIMEOUT);
+
+    expect(first.promptResult.result.stopReason).toBe("end_turn");
+    expect(second.promptResult.result.stopReason).toBe("end_turn");
+    expect(fixture.requests).toHaveLength(2);
+
+    // Each turn carries the rules as they were when it started, before the
+    // runtime context, and nothing of the other turn's copy.
+    const firstBody = JSON.stringify(fixture.requests[0]!.body);
+    const secondBody = JSON.stringify(fixture.requests[1]!.body);
+    expect(firstBody).toContain(firstMarker);
+    expect(firstBody).not.toContain(secondMarker);
+    expect(secondBody).toContain(secondMarker);
+    expect(secondBody).not.toContain(firstMarker);
+    expect(firstBody.indexOf(firstMarker)).toBeLessThan(firstBody.indexOf(transientMarker));
+    expect(secondBody.indexOf(secondMarker)).toBeLessThan(secondBody.indexOf(transientMarker));
+    expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
