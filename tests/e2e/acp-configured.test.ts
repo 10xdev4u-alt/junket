@@ -1090,3 +1090,21 @@ test("ACP: a refused tool-call write runs no tool and ends the turn with the err
     expect(answered.promptResult.error?.message).toContain("Session could not be saved");
   } finally { await client?.close(); fixture.close(); }
 }, TIMEOUT);
+
+test("ACP's prompt usage for one turn is that turn's", async () => {
+  const fixture = createConfiguredProviderFixture(body => configuredCompletion(body.model, "ACP_USAGE_ONE_DONE", 123, 6, 45));
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2) as any;
+    expect(created.error).toBeUndefined();
+    await client.readLine(); // the session/update that follows the new session
+    await client.request("session/set_mode", { modeId: "auto" }, 3);
+    const result = await runPrompt(client, "Answer once.", TIMEOUT);
+    expect(result.promptResult.result.stopReason).toBe("end_turn");
+    // The three numbers the provider reported, and nothing carried over.
+    expect(result.promptResult.result.usage).toEqual({ inputTokens: 123, outputTokens: 45, cacheReadTokens: 6 });
+    expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
