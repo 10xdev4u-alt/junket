@@ -110,24 +110,33 @@ async function readUntilResponses(
 /// fixture we need after the kill.
 async function startHeldSession(fixture: Fixture, serverName: string) {
   const httpFixture = startModernMcpHttpFixture("stall_call");
-  const client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
-  await client.request("initialize", { protocolVersion: 1 }, 1);
-  const created = await client.request(
-    "session/new",
-    { cwd: fixture.workspace, mcpServers: [acpHttpServer(httpFixture, serverName)] },
-    2,
-  ) as any;
-  expect(created.error).toBeUndefined();
-  const sessionId = created.result.sessionId as string;
-  await client.readLine();
-  await client.request("session/set_mode", { modeId: "full-access" }, 3);
-  sendPrompt(client, 10, "Call the held MCP tool.");
-  await waitForCondition(
-    "held MCP call",
-    () => httpFixture.requests.some((entry) => entry.message.method === "tools/call"),
-    TIMEOUT,
-  );
-  return { client, httpFixture, sessionId };
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request(
+      "session/new",
+      { cwd: fixture.workspace, mcpServers: [acpHttpServer(httpFixture, serverName)] },
+      2,
+    ) as any;
+    expect(created.error).toBeUndefined();
+    const sessionId = created.result.sessionId as string;
+    await client.readLine();
+    await client.request("session/set_mode", { modeId: "full-access" }, 3);
+    sendPrompt(client, 10, "Call the held MCP tool.");
+    await waitForCondition(
+      "held MCP call",
+      () => httpFixture.requests.some((entry) => entry.message.method === "tools/call"),
+      TIMEOUT,
+    );
+    return { client, httpFixture, sessionId };
+  } catch (err) {
+    // The caller's `finally` has no handle yet, so the resources this helper
+    // acquired end here and transfer only once setup succeeded.
+    await client?.close();
+    httpFixture.stop();
+    throw err;
+  }
 }
 
 test("an ACP steer sent during a held MCP call is reported after junket is killed and the session is loaded", async () => {
