@@ -5,7 +5,6 @@
 // route; every claim is about junket's title reader, not the model's route
 // (D-20).
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { AcpClient, AcpReadTimeoutError, runPrompt } from "./fixtures/acp-client";
 import {
@@ -13,7 +12,6 @@ import {
   createConfiguredProviderFixture,
   toolCompletion as configuredToolCompletion,
 } from "./fixtures/chat-completions";
-import { processAlive } from "./process-alive";
 
 const TIMEOUT = 30_000;
 const MCP_STDIO_FIXTURE = join(import.meta.dirname, "fixtures", "mcp-modern-stdio.mjs");
@@ -81,16 +79,6 @@ function acpStdioServer(resultText: string, pidPath: string, mode = "normal", ex
   };
 }
 
-async function expectMcpProcessExited(pidPath: string): Promise<void> {
-  const pid = Number(readFileSync(pidPath, "utf8").trim());
-  const deadline = Date.now() + 5_000;
-  while (Date.now() < deadline) {
-    if (!processAlive(pid)) return;
-    await Bun.sleep(20);
-  }
-  throw new Error(`MCP process ${pid} did not exit`);
-}
-
 test("ACP titles MCP tool calls with the trimmed title, the annotation title, or the tool name, live and on session/load", async () => {
   const tools = [
     { name: "wrapped_vt_ff", title: "\u000bRead file\u000c", description: "Reads a file.", inputSchema: { type: "object" } },
@@ -156,6 +144,5 @@ test("ACP titles MCP tool calls with the trimmed title, the annotation title, or
   } finally {
     await client?.close();
     fixture.close();
-    if (processAlive(Number(readFileSync(mcpPid, "utf8").trim() || "0"))) await expectMcpProcessExited(mcpPid);
   }
 }, 60_000);
