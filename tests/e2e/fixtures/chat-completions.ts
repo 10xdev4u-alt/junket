@@ -166,9 +166,14 @@ export function promptExtends(previous: any, next: any): boolean {
 /// message carries the runtime context a gateway request keeps in `prompt`.
 export function promptText(body: any): string {
   return (body.messages as any[])
-    .map(message => typeof message.content === "string"
-      ? message.content
-      : (message.content as any[]).filter(part => part?.type === "text").map(part => part.text).join(""))
+    .map(message => {
+      // An assistant message that only calls tools carries `content: null`, so a
+      // reader of the conversation's text must treat it as no text rather than
+      // call through it (a `tool_calls` array is not content either).
+      if (typeof message.content === "string") return message.content;
+      if (!Array.isArray(message.content)) return "";
+      return message.content.filter(part => part?.type === "text").map(part => part.text).join("");
+    })
     .join("\n");
 }
 

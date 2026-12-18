@@ -9,7 +9,7 @@ import { expect, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AcpClient, AcpReadTimeoutError, runPrompt, waitForCondition } from "./fixtures/acp-client";
-import { completion as configuredCompletion, createConfiguredProviderFixture, neverAnswers, toolCompletion as configuredToolCompletion } from "./fixtures/chat-completions";
+import { completion as configuredCompletion, createConfiguredProviderFixture, neverAnswers, promptText, toolCompletion as configuredToolCompletion } from "./fixtures/chat-completions";
 
 const TIMEOUT = 30_000;
 
@@ -50,9 +50,7 @@ test("ACP session/close refuses a permission request that begins after cancel", 
   let blockedTarget = "";
   let allowedTarget = "";
   const fixture = createConfiguredProviderFixture(body => {
-    // `promptText` cannot read a tool call's null content, so the marker is
-    // read from the whole conversation.
-    if (JSON.stringify(body.messages).includes("AFTER_CLOSE")) {
+    if (promptText(body).includes("AFTER_CLOSE")) {
       if (!JSON.stringify(body.messages).includes("after_close_write")) {
         return configuredToolCompletion(body.model, "write_file", { path: allowedTarget, content: "ALLOWED\n" }, "after_close_write");
       }
@@ -146,7 +144,7 @@ test("ACP permission request answered before EOF completes before exit", async (
 test("ACP session/cancel leaves subsequent prompts able to request and answer permission", async () => {
   let target = "";
   const fixture = createConfiguredProviderFixture(body => {
-    if (JSON.stringify(body.messages).includes("SERVE_AFTER_CANCEL")) {
+    if (promptText(body).includes("SERVE_AFTER_CANCEL")) {
       if (!JSON.stringify(body.messages).includes("after_cancel_write")) {
         return configuredToolCompletion(body.model, "write_file", { path: target, content: "SERVED\n" }, "after_cancel_write");
       }
