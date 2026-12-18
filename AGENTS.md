@@ -323,6 +323,7 @@ cd tests/e2e && bun test acp-mcp-raw-rounds.test.ts    # hostile MCP round bytes
 cd tests/e2e && bun test acp-mcp-form-bytes.test.ts     # MCP form bytes, decoded and written back (in CI)
 cd tests/e2e && bun test acp-hooks.test.ts              # a folder's hooks inside an ACP session (in CI)
 cd tests/e2e && bun test acp-mcp-lifecycle.test.ts       # a supplied server stops and restarts around session/load (in CI)
+cd tests/e2e && bun test acp-system-prompt.test.ts       # a client's system prompt, placed and restored (in CI)
 cd tests/e2e && bun test acp-client.test.ts          # the ACP test client's reader (in CI)
 cd tests/e2e && bun test acp-modes.test.ts           # the ACP permission-mode surface (in CI)
 cd tests/e2e && bun test acp-frames.test.ts          # the ACP frame boundary (in CI)
