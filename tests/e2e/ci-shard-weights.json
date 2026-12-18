@@ -105,6 +105,7 @@
   { "file": "acp-system-prompt.test.ts", "weight": 1 },
   { "file": "acp-profile-mcp.test.ts", "weight": 1 },
   { "file": "acp-mcp-isolation.test.ts", "weight": 1 },
+  { "file": "acp-mcp-load-replay.test.ts", "weight": 1 },
   { "file": "acp-client.test.ts", "weight": 1 },
   { "file": "acp-modes.test.ts", "weight": 3 },
   { "file": "acp-frames.test.ts", "weight": 2 },
