@@ -98,6 +98,7 @@
   { "file": "acp-mcp-admission.test.ts", "weight": 1 },
   { "file": "acp-notices.test.ts", "weight": 1 },
   { "file": "acp-elicitation.test.ts", "weight": 2 },
+  { "file": "acp-mcp-raw-rounds.test.ts", "weight": 1 },
   { "file": "acp-client.test.ts", "weight": 1 },
   { "file": "acp-modes.test.ts", "weight": 3 },
   { "file": "acp-frames.test.ts", "weight": 2 },
