@@ -329,6 +329,12 @@ cd tests/e2e && bun test tui-*.test.ts               # just TUI tests (requires 
 
 TUI tests use tmux to drive the interactive terminal. They require `tmux` to be installed.
 
+The ACP server reads an extension only at `_meta.fx` (`src/acp/types.zig`
+`fxMetaField`), so a test writes `_meta: { fx: { ... } }`. A test that writes
+`_meta.junket` sends a key the server never sees, and the behavior it asserts
+cannot happen. `scripts/check-acp-meta-namespace.sh` names every such key under
+`tests/` in CI.
+
 ## TLA+ Models
 
 Every TLA+ spec, its TLC checker, the Bun drivers that walk real code along a spec, and the session manager's design record live in `tests/tla/`, and nowhere else. `tests/AGENTS.md` describes the layout and how to add a model, and `tests/tla/README.md` lists the commands. Session decision numbers such as `D44` are defined in `tests/tla/session_manager/system-design.md`.

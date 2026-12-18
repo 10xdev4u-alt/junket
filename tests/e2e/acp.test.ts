@@ -1145,7 +1145,7 @@ function sendSteeringPrompt(client: AcpClient, id: number, text: string): void {
     jsonrpc: "2.0",
     id,
     method: "session/prompt",
-    params: { prompt: [{ type: "text", text }], _meta: { junket: { steer: true } } },
+    params: { prompt: [{ type: "text", text }], _meta: { fx: { steer: true } } },
   });
 }
 
@@ -1202,7 +1202,7 @@ function acpRulesReminder(folder: string): string {
 
 async function startAutoSession(client: AcpClient, hooks = false) {
   await client.request("initialize", { protocolVersion: 1 }, 1);
-  const created = await client.request("session/new", { mcpServers: [], ...(hooks ? { _meta: { junket: { hooks: { captureContent: true } } } } : {}) }, 2) as any;
+  const created = await client.request("session/new", { mcpServers: [], ...(hooks ? { _meta: { fx: { hooks: { captureContent: true } } } } : {}) }, 2) as any;
   await client.readLine(); // consume session/update notification
   await client.request("session/set_mode", { modeId: "auto" }, 3);
   const sessionId = created.result?.sessionId as string;
@@ -1944,7 +1944,7 @@ describe("acp: model-independent", () => {
           late.delayMs = 300;
           client = await AcpClient.create({ cwd: root.workspace, env: fakeGatewayEnv(root, late.gateway) });
           // A released client, such as junket desktop 0.2.0, lists no such capability.
-          await client.request("initialize", { protocolVersion: 1, clientCapabilities: { _meta: { junket: { configOptionUpdates: false } } } }, 1);
+          await client.request("initialize", { protocolVersion: 1, clientCapabilities: { _meta: { fx: { configOptionUpdates: false } } } }, 1);
           const params = method === "session/new" ? { mcpServers: [] } : { sessionId, cwd: root.workspace, mcpServers: [] };
           const reply = await client.request(method, params, 2, 8_000) as any;
           // The reply waited for the catalog and lists it, as junket did before.
@@ -3291,7 +3291,7 @@ describe("acp: model-independent", () => {
           params: {
             sessionId,
             prompt: [{ type: "text", text: "/compact" }],
-            _meta: { junket: { rerun: ["call-1"] } },
+            _meta: { fx: { rerun: ["call-1"] } },
           },
         });
         const answer = await readUntilResponses(client, [40], TIMEOUT);
@@ -3363,7 +3363,7 @@ describe("acp: model-independent", () => {
           params: {
             sessionId,
             prompt: [{ type: "text", text: "/compact" }],
-            _meta: { junket: { steer: true } },
+            _meta: { fx: { steer: true } },
           },
         });
         const steerResp = await readUntilResponses(client, [31], TIMEOUT);
@@ -3393,7 +3393,7 @@ describe("acp: model-independent", () => {
           params: {
             sessionId,
             prompt: [{ type: "text", text: "Steer during compact" }],
-            _meta: { junket: { steer: true } },
+            _meta: { fx: { steer: true } },
           },
         });
         const steerDuringCompact = await readUntilResponses(client, [34], TIMEOUT);
@@ -3646,7 +3646,7 @@ describe("acp: model-independent", () => {
           jsonrpc: "2.0",
           id: 12,
           method: "session/prompt",
-          params: { prompt: [], _meta: { junket: { continueRecovery: true } } },
+          params: { prompt: [], _meta: { fx: { continueRecovery: true } } },
         });
         const resumed = await readResponse(client, 12, TIMEOUT) as any;
         expect(resumed.error).toBeUndefined();
@@ -3705,7 +3705,7 @@ describe("acp: model-independent", () => {
           jsonrpc: "2.0",
           id: 12,
           method: "session/prompt",
-          params: { prompt: [], _meta: { junket: { continueRecovery: true } } },
+          params: { prompt: [], _meta: { fx: { continueRecovery: true } } },
         });
         const reports: any[] = [];
         let resumed: any = null;
@@ -3785,7 +3785,7 @@ describe("acp: model-independent", () => {
           jsonrpc: "2.0",
           id: 12,
           method: "session/prompt",
-          params: { prompt: [], _meta: { junket: { continueRecovery: true } } },
+          params: { prompt: [], _meta: { fx: { continueRecovery: true } } },
         });
         const failed = await readResponse(client, 12, TIMEOUT) as any;
         expect(failed.error?.message).toContain("Session could not be saved");
@@ -3856,7 +3856,7 @@ describe("acp: model-independent", () => {
           jsonrpc: "2.0",
           id: 13,
           method: "session/prompt",
-          params: { prompt: [], _meta: { junket: { continueRecovery: true } } },
+          params: { prompt: [], _meta: { fx: { continueRecovery: true } } },
         });
         const messages: any[] = [];
         let response: any = null;
@@ -3929,7 +3929,7 @@ describe("acp: model-independent", () => {
       jsonrpc: "2.0",
       id,
       method: "session/prompt",
-      params: { prompt: [], _meta: { junket: { continueRecovery: true } } },
+      params: { prompt: [], _meta: { fx: { continueRecovery: true } } },
     });
     return readResponse(client, id, TIMEOUT);
   }
@@ -3947,7 +3947,7 @@ describe("acp: model-independent", () => {
       jsonrpc: "2.0",
       id: 41,
       method: "session/prompt",
-      params: { prompt: [], _meta: { junket: { continueRecovery: true } } },
+      params: { prompt: [], _meta: { fx: { continueRecovery: true } } },
     });
     await waitForCondition("the continuation's requests", ready, TIMEOUT);
     const exited = client.waitForExit();
@@ -4665,7 +4665,7 @@ describe("acp: model-independent", () => {
           jsonrpc: "2.0",
           id: 10,
           method: "session/prompt",
-          params: { prompt: [], _meta: { junket: { continueRecovery: true } } },
+          params: { prompt: [], _meta: { fx: { continueRecovery: true } } },
         });
         const refused = await readResponse(client, 10, TIMEOUT) as any;
         expect(refused.error.code).toBe(-32602);
@@ -4720,7 +4720,7 @@ describe("acp: model-independent", () => {
           jsonrpc: "2.0",
           id,
           method: "session/prompt",
-          params: { prompt: [], _meta: { junket: { continueRecovery: true } } },
+          params: { prompt: [], _meta: { fx: { continueRecovery: true } } },
         });
       };
       let launch = spawnFx();
@@ -4809,7 +4809,7 @@ describe("acp: model-independent", () => {
           jsonrpc: "2.0",
           id: 12,
           method: "session/prompt",
-          params: { prompt: [], _meta: { junket: { continueRecovery: true, rerun: ["call_read_1"] } } },
+          params: { prompt: [], _meta: { fx: { continueRecovery: true, rerun: ["call_read_1"] } } },
         });
         const resumed = await readResponse(client, 12, TIMEOUT) as any;
         expect(resumed.error).toBeUndefined();
@@ -4857,7 +4857,7 @@ describe("acp: model-independent", () => {
           jsonrpc: "2.0",
           id: 42,
           method: "session/prompt",
-          params: { prompt: [], _meta: { junket: { continueRecovery: true } } },
+          params: { prompt: [], _meta: { fx: { continueRecovery: true } } },
         });
         const refused = await readResponse(client, 42, TIMEOUT) as any;
         expect(refused.error.code).toBe(-32602);
@@ -5511,7 +5511,7 @@ describe("acp: model-independent", () => {
           "session/new",
           {
             cwd: root.workspace,
-            _meta: { junket: { hooks: { captureContent: true } } },
+            _meta: { fx: { hooks: { captureContent: true } } },
             mcpServers: [{
               type: "http",
               name: "fixture",
@@ -5601,7 +5601,7 @@ describe("acp: model-independent", () => {
           "session/new",
           {
             cwd: root.workspace,
-            mcpServers: [{ type: "http", name: "fixture", url: httpFixture.url, headers: [], _meta: { junket: { alwaysLoaded: false } } }],
+            mcpServers: [{ type: "http", name: "fixture", url: httpFixture.url, headers: [], _meta: { fx: { alwaysLoaded: false } } }],
           },
           2,
         ) as any;
@@ -6721,7 +6721,7 @@ describe("acp: model-independent", () => {
           "session/new",
           {
             cwd: root.workspace,
-            mcpServers: [{ type: "http", name: "fixture", url: httpFixture.url, headers: [], _meta: { junket: { alwaysLoaded: false } } }],
+            mcpServers: [{ type: "http", name: "fixture", url: httpFixture.url, headers: [], _meta: { fx: { alwaysLoaded: false } } }],
           },
           2,
         ) as any;
@@ -7322,7 +7322,7 @@ describe("acp: model-independent", () => {
             cwd: root.workspace,
             mcpServers: [{
               ...acpHttpServer(httpFixture, "acp"),
-              _meta: { junket: { alwaysLoaded: false } },
+              _meta: { fx: { alwaysLoaded: false } },
             }],
           },
           2,
@@ -7502,7 +7502,7 @@ describe("acp: model-independent", () => {
         });
         const init = await client.request("initialize", {
           protocolVersion: 1,
-          _meta: { junket: { terminal: false } },
+          _meta: { fx: { terminal: false } },
         }, 1) as any;
         expect(init.result.agentCapabilities.sessionCapabilities.systemPrompt).toEqual({});
 
@@ -7693,7 +7693,7 @@ describe("acp: model-independent", () => {
           const created = await acp.request("session/new", {
             cwd: root.workspace,
             mcpServers: [],
-            _meta: { junket: { profileMcpServers: true } },
+            _meta: { fx: { profileMcpServers: true } },
           }, 2) as any;
           expect(created.error).toBeUndefined();
           await acp.readLine();
@@ -7760,7 +7760,7 @@ describe("acp: model-independent", () => {
         const created = await acp.request("session/new", {
           cwd: root.workspace,
           mcpServers: [],
-          _meta: { junket: { profileMcpServers: true } },
+          _meta: { fx: { profileMcpServers: true } },
         }, 2) as any;
         const sessionId = created.result.sessionId as string;
         await acp.readLine();
@@ -7846,7 +7846,7 @@ describe("acp: model-independent", () => {
         const opted = await client.request("session/new", {
           cwd: root.workspace,
           mcpServers: [],
-          _meta: { junket: { profileMcpServers: true } },
+          _meta: { fx: { profileMcpServers: true } },
         }, 3) as any;
         expect(opted.error).toBeUndefined();
         await client.readLine();
@@ -9739,7 +9739,7 @@ describe("acp: model-independent", () => {
           "session/new",
           {
             cwd: root.workspace,
-            _meta: { junket: { hooks: { captureContent: true } } },
+            _meta: { fx: { hooks: { captureContent: true } } },
             mcpServers: [acpStdioServer(
               "unused",
               pidPath,
@@ -10093,7 +10093,7 @@ describe("acp: model-independent", () => {
           "session/new",
           {
             cwd: root.workspace,
-            _meta: { junket: { hooks: { captureContent: true } } },
+            _meta: { fx: { hooks: { captureContent: true } } },
             mcpServers: [acpStdioServer("unused", pidPath, "mrtr_input_required", {
               JUNKET_MCP_WIRE_LOG: wirePath,
               JUNKET_MCP_EXPECT_ELICITATION: "form",
@@ -10258,7 +10258,7 @@ describe("acp: model-independent", () => {
           "session/new",
           {
             cwd: root.workspace,
-            _meta: { junket: { hooks: { captureContent: true } } },
+            _meta: { fx: { hooks: { captureContent: true } } },
             mcpServers: [acpStdioServer(
               "unused",
               pidPath,
@@ -10901,7 +10901,7 @@ describe("acp: model-independent", () => {
           "session/new",
           {
             cwd: root.workspace,
-            _meta: { junket: { hooks: { captureContent: true } } },
+            _meta: { fx: { hooks: { captureContent: true } } },
             mcpServers: [acpStdioServer(
               "unused",
               pidPath,
@@ -16781,7 +16781,7 @@ describe("acp: model-independent", () => {
           await waitForCondition("the parent's finished turn and the held child", () => gateway.requests.length === 3, TIMEOUT);
 
           // The reload names the client's hooks again, as a client that reloads does.
-          client.send({ jsonrpc: "2.0", id: 7302, method: via, params: { sessionId, mcpServers: [], _meta: { junket: { hooks: { captureContent: true } } } } });
+          client.send({ jsonrpc: "2.0", id: 7302, method: via, params: { sessionId, mcpServers: [], _meta: { fx: { hooks: { captureContent: true } } } } });
           const reloaded = await readUntilResponses(client, [7301, 7302], TIMEOUT);
           expect(reloaded.responses.get(7302).error).toBeUndefined();
           // The reload ends the parent's wait, as a cancel does, and not the child's work.
@@ -17372,7 +17372,7 @@ describe("acp: model-independent", () => {
           env: { ...fakeGatewayEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "acp" },
         });
         await client.request("initialize", { protocolVersion: 1 }, 1);
-        const created = await client.request("session/new", { cwd: root.workspace, mcpServers: [server], _meta: { junket: { hooks: { captureContent: true } } } }, 2) as any;
+        const created = await client.request("session/new", { cwd: root.workspace, mcpServers: [server], _meta: { fx: { hooks: { captureContent: true } } } }, 2) as any;
         const sessionId = created.result.sessionId as string;
         await client.readLine();
         await client.request("session/set_mode", { modeId: "auto" }, 3);
@@ -17444,7 +17444,7 @@ describe("acp: model-independent", () => {
             env: { ...fakeGatewayEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "acp" },
           });
           await client.request("initialize", { protocolVersion: 1 }, 1);
-          const created = await client.request("session/new", { cwd: root.workspace, mcpServers: before, _meta: { junket: { hooks: { captureContent: true } } } }, 2) as any;
+          const created = await client.request("session/new", { cwd: root.workspace, mcpServers: before, _meta: { fx: { hooks: { captureContent: true } } } }, 2) as any;
           const sessionId = created.result.sessionId as string;
           await client.readLine();
           await client.request("session/set_mode", { modeId: "auto" }, 3);
@@ -17497,7 +17497,7 @@ describe("acp: model-independent", () => {
       const root = createIsolatedRoot("fx-acp-reload-mcp-lookups-");
       const hold = { started: join(root.root, "call-started"), release: join(root.root, "call-release") };
       // Behind toolbox, the subagent's menu lists the server and `open` can name it.
-      const behind = (server: ReturnType<typeof reloadMcpServer>) => ({ ...server, _meta: { junket: { alwaysLoaded: false } } });
+      const behind = (server: ReturnType<typeof reloadMcpServer>) => ({ ...server, _meta: { fx: { alwaysLoaded: false } } });
       const held = behind(reloadMcpServer(root, "fixture", hold));
       const changed = behind(reloadMcpServer(root, "fixture"));
       const calls: Array<[string, string, object]> = [
@@ -17522,7 +17522,7 @@ describe("acp: model-independent", () => {
       try {
         client = await AcpClient.create({ cwd: root.workspace, env: fakeGatewayEnv(root, gateway) });
         await client.request("initialize", { protocolVersion: 1 }, 1);
-        const created = await client.request("session/new", { cwd: root.workspace, mcpServers: [held], _meta: { junket: { hooks: { captureContent: true } } } }, 2) as any;
+        const created = await client.request("session/new", { cwd: root.workspace, mcpServers: [held], _meta: { fx: { hooks: { captureContent: true } } } }, 2) as any;
         const sessionId = created.result.sessionId as string;
         await client.readLine();
         await client.request("session/set_mode", { modeId: "auto" }, 3);
@@ -17628,7 +17628,7 @@ describe("acp: model-independent", () => {
           env: { ...fakeGatewayEnv(root, gateway), JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "acp" },
         });
         await client.request("initialize", { protocolVersion: 1 }, 1);
-        const created = await client.request("session/new", { cwd: root.workspace, mcpServers: [], _meta: { junket: { hooks: { captureContent: true } } } }, 2) as any;
+        const created = await client.request("session/new", { cwd: root.workspace, mcpServers: [], _meta: { fx: { hooks: { captureContent: true } } } }, 2) as any;
         const sessionId = created.result.sessionId as string;
         await client.readLine();
         await client.request("session/set_mode", { modeId: "auto" }, 3);
@@ -17915,7 +17915,7 @@ describe("acp: model-independent", () => {
   // A switch to another session stops the session's subagents as cancelled,
   // owing no report, and what they posted before it stays with the old
   // session (D41, D97).
-  const switchHooks = { _meta: { junket: { hooks: { captureContent: true } } } };
+  const switchHooks = { _meta: { fx: { hooks: { captureContent: true } } } };
   const switchChildPrompt = "Remain active until the session is switched away.";
   const switchCallId = "acp_switch_child";
 

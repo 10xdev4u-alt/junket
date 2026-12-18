@@ -65,7 +65,7 @@ function promptParams(sessionId: string, label: Label, next: boolean): Record<st
   const kind = KIND[label];
   const meta = kind === "plain" ? undefined
     : next ? { "sh.fx/delivery": kind }
-    : kind === "steer" ? { junket: { steer: true } }
+    : kind === "steer" ? { fx: { steer: true } }
     // Today junket doesn't know a queued delivery, so this is a prompt during a turn.
     : { "sh.fx/delivery": "queue" };
   return { sessionId, prompt, ...(meta ? { _meta: meta } : {}) };

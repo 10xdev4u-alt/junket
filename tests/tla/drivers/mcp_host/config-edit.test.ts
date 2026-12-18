@@ -173,7 +173,7 @@ class Scenario {
     };
     try {
       expect((await rpc(1, "initialize", { protocolVersion: 1 })).error).toBeUndefined();
-      const created = await rpc(2, "session/new", { cwd: this.f.workspace, mcpServers: [], _meta: { junket: { profileMcpServers: true } } });
+      const created = await rpc(2, "session/new", { cwd: this.f.workspace, mcpServers: [], _meta: { fx: { profileMcpServers: true } } });
       expect(created.error).toBeUndefined();
       const prompt = rpc(3, "session/prompt", { sessionId: created.result.sessionId, prompt: [{ type: "text", text: "List the servers." }] });
       const body = await waitFor("the model's first request", () => gateway.requests[0]?.body, 30_000);
