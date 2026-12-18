@@ -2514,3 +2514,40 @@ test("ACP allow-once command approval executes with shared authority", async () 
     expect(client.stderr).toBe("");
   } finally { await client?.close(); fixture.close(); }
 }, TIMEOUT);
+test("explicit rejection blocks execution with a failed terminal status", async () => {
+  const isReview = (body: any) => body.tools?.some((tool: any) => tool.function?.name === "permission_decision");
+  let target = "";
+  let turn = 0;
+  const fixture = createConfiguredProviderFixture(body => {
+    if (isReview(body)) return configuredToolCompletion(body.model, "permission_decision", { decision: "clear", rationale: "fixture review" });
+    if (body.messages.length === 1) return configuredCompletion(body.model, "Session title");
+    turn += 1;
+    if (turn === 1) return configuredToolCompletion(body.model, "write_file", { path: target, content: "blocked\n" }, "rejected_call_1");
+    return configuredCompletion(body.model, "rejection handled");
+  });
+  const external = join(fixture.home, "external");
+  mkdirSync(external, { recursive: true });
+  target = join(external, "rejected.txt");
+  (fixture.settings as any).permission = { edit: { [`${external}/**`]: "ask" } };
+  fixture.save();
+  const client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+  try {
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { mcpServers: [] }, 2) as any;
+    if (created.error) throw new Error(JSON.stringify(created));
+    await client.readLine();
+    await client.request("session/set_mode", { modeId: "auto" }, 3);
+    client.setPermissionOption("reject_once");
+    const result = await runPrompt(client, "Attempt the rejected external write.", TIMEOUT);
+    const permission = result.messages.find(
+      (message: any) => message.method === "session/request_permission",
+    );
+    expect(permission.params.toolCall.toolCallId).toBe("rejected_call_1");
+    expect(existsSync(target)).toBe(false);
+    const wire = JSON.stringify(result.messages);
+    expect(wire).toContain("user_denied");
+    expect(wire).toContain('"status":"failed"');
+    expect(wire).not.toContain('"status":"error"');
+    expect(client.stderr).toBe("");
+  } finally { await client.close(); fixture.close(); }
+}, TIMEOUT);
