@@ -320,6 +320,7 @@ cd tests/e2e && bun test acp-mcp-admission.test.ts     # what session/new admits
 cd tests/e2e && bun test acp-notices.test.ts           # where a context notice goes (in CI)
 cd tests/e2e && bun test acp-elicitation.test.ts       # elicitation capabilities and MCP input requests (in CI)
 cd tests/e2e && bun test acp-mcp-raw-rounds.test.ts    # hostile MCP round bytes go back as written (in CI)
+cd tests/e2e && bun test acp-mcp-form-bytes.test.ts     # MCP form bytes, decoded and written back (in CI)
 cd tests/e2e && bun test acp-client.test.ts          # the ACP test client's reader (in CI)
 cd tests/e2e && bun test acp-modes.test.ts           # the ACP permission-mode surface (in CI)
 cd tests/e2e && bun test acp-frames.test.ts          # the ACP frame boundary (in CI)
