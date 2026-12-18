@@ -2418,3 +2418,54 @@ test("running prompt rejects non-cancel requests", async () => {
     expect(client.stderr).toBe("");
   } finally { release(); await client.close(); fixture.close(); }
 }, TIMEOUT);
+test("auth failure names the selected source without leaking the provider body", async () => {
+  const providerDetail = "rejected fake-acp-file-key provider body";
+  const fixture = createConfiguredProviderFixture(
+    body => {
+      if (body.messages.length === 1) return configuredCompletion(body.model, "Session title");
+      return new Response(JSON.stringify({ error: { message: providerDetail } }), {
+        status: 401,
+        headers: { "content-type": "application/json" },
+      });
+    },
+  );
+  const client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+  try {
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { mcpServers: [] }, 2) as any;
+    if (created.error) throw new Error(JSON.stringify(created));
+    await client.readLine();
+    await client.request("session/set_mode", { modeId: "auto" }, 3);
+    sendPrompt(client, 96, "Exercise the selected credential failure.");
+
+    const messages: any[] = [];
+    let response: any = null;
+    while (!response) {
+      const message = await client.readLine(TIMEOUT) as any;
+      if (message.id === 96) {
+        response = message;
+      } else {
+        messages.push(message);
+      }
+    }
+
+    expect(response.error).toBeUndefined();
+    expect(response.result.stopReason).toBe("refusal");
+    const authUpdate = messages.find((message) =>
+      message.method === "session/update" &&
+      message.params?.update?.sessionUpdate === "agent_message_chunk"
+    );
+    // The text is the selected source's label and the status, with no detail
+    // (`src/core/auth/auth_runtime.zig:222`); a configured connection's source
+    // label is "configured provider" (`src/core/auth/credentials.zig:1279`).
+    expect(authUpdate?.params.update.content.text).toBe(
+      "configured provider authentication failed · HTTP 401",
+    );
+    const serialized = JSON.stringify({ messages, response });
+    expect(serialized).not.toContain("fake-acp-file-key");
+    expect(serialized).not.toContain(providerDetail);
+    expect(serialized).not.toContain("\u001b");
+    expect(fixture.requests.filter((request: any) => request.body.messages.length > 1)).toHaveLength(1);
+    expect(client.stderr).toBe("");
+  } finally { await client.close(); fixture.close(); }
+}, TIMEOUT);
