@@ -2058,7 +2058,7 @@ test("ACP session/load replays structured tool call frames", async () => {
 test("ACP session/new cwd selects the session workspace", async () => {
   const fixture = createConfiguredProviderFixture(body => {
     if (body.messages.length === 1) return configuredCompletion(body.model, "Session title");
-    if (JSON.stringify(body.messages).includes("Where are we?")) return configuredCompletion(body.model, "back in the process workspace");
+    if (promptText(body).includes("Where are we?")) return configuredCompletion(body.model, "back in the process workspace");
     if (body.messages.some((message: any) => message.role === "tool" && message.tool_call_id === "cwd_read")) {
       return configuredCompletion(body.model, "read the external note");
     }
