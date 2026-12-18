@@ -168,3 +168,33 @@ test("expected prompt validation error preserves -32602 and admits next prompt",
     fixture.close();
   }
 }, TIMEOUT);
+
+test("stdin shutdown joins a terminal prompt worker before teardown", async () => {
+  const fixture = createConfiguredProviderFixture();
+  const boundary = createPromptTerminalBoundary(fixture.home);
+  const client = await AcpClient.create({ cwd: fixture.workspace, env: { ...fixture.env, ...boundary.env } });
+  try {
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { mcpServers: [] }, 2) as any;
+    if (created.error) throw new Error(JSON.stringify(created));
+    await client.request("session/set_mode", { modeId: "auto" }, 3);
+    const prompt = await runPrompt(client, "Complete before shutdown.", TIMEOUT);
+    expect(prompt.promptResult.result.stopReason).toBe("end_turn");
+    await waitForPath(boundary.terminalReady);
+
+    // The end of input joins the worker (`endOfInput` → `reapActivePrompt`
+    // → `active.thread.join`, `src/acp/server.zig`), so the process is still
+    // open while the reap is held and exits once it is released.
+    client.endStdin();
+    await waitForPath(boundary.reapReady);
+    expect(client.closed).toBe(false);
+    releasePromptBoundary(boundary);
+
+    expect(await client.waitForExit()).toBe(0);
+    expect(client.stderr).toBe("");
+  } finally {
+    releasePromptBoundary(boundary);
+    await client.close();
+    fixture.close();
+  }
+}, TIMEOUT);
