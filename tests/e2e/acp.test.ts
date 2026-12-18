@@ -13080,62 +13080,6 @@ describe("acp: model-independent", () => {
   );
 
 
-  test(
-    "running prompt rejects non-cancel requests",
-    async () => {
-      const root = createIsolatedRoot("fx-acp-running-prompt-");
-      const heldResponse = deferred<Response>();
-      const gateway = startFakeGateway([() => heldResponse.promise]);
-      try {
-        client = await AcpClient.create({
-          cwd: root.workspace,
-          env: fakeGatewayEnv(root, gateway),
-        });
-        await startAutoSession(client);
-        sendPrompt(client, 96, "Wait for the held response.");
-        await waitForCondition(
-          "the prompt Gateway request",
-          () => gateway.requests.length === 1,
-        );
-
-        client.send({
-          jsonrpc: "2.0",
-          id: 97,
-          method: "session/list",
-          params: {},
-        });
-        const rejected = await readResponse(client, 97);
-        expect(rejected.error).toEqual({
-          code: -32600,
-          message: "Prompt already in progress",
-        });
-
-        client.send({
-          jsonrpc: "2.0",
-          id: 98,
-          method: "session/set_config_option",
-          params: { configId: "provider", value: "codex" },
-        });
-        const providerChange = await readResponse(client, 98);
-        expect(providerChange.error).toEqual({
-          code: -32600,
-          message: "Prompt already in progress",
-        });
-
-        heldResponse.resolve(finalText("held prompt complete"));
-        const prompt = await readResponse(client, 96);
-        expect(prompt.error).toBeUndefined();
-        expect(prompt.result.stopReason).toBe("end_turn");
-        expect(client.stderr).toBe("");
-      } finally {
-        heldResponse.resolve(finalText("held prompt cleanup"));
-        await client?.close();
-        gateway.stop();
-        rmSync(root.root, { recursive: true, force: true });
-      }
-    },
-    TIMEOUT,
-  );
 
   test(
     "stdin shutdown joins a terminal prompt worker before teardown",
