@@ -100,6 +100,7 @@
   { "file": "acp-elicitation.test.ts", "weight": 2 },
   { "file": "acp-mcp-raw-rounds.test.ts", "weight": 1 },
   { "file": "acp-mcp-form-bytes.test.ts", "weight": 4 },
+  { "file": "acp-hooks.test.ts", "weight": 2 },
   { "file": "acp-client.test.ts", "weight": 1 },
   { "file": "acp-modes.test.ts", "weight": 3 },
   { "file": "acp-frames.test.ts", "weight": 2 },
