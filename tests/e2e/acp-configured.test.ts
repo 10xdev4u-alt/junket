@@ -2290,3 +2290,79 @@ test("ACP /compact summarizes history without recording /compact as a turn", asy
     expect(client.stderr).toBe("");
   } finally { await client?.close(); fixture.close(); }
 }, TIMEOUT);
+test("permission requests reuse tool ids and session grants", async () => {
+  const isReview = (body: any) => body.tools?.some((tool: any) => tool.function?.name === "permission_decision");
+  let target = "";
+  let turn = 0;
+  const fixture = createConfiguredProviderFixture(body => {
+    if (isReview(body)) return configuredToolCompletion(body.model, "permission_decision", { decision: "clear", rationale: "fixture review" });
+    if (body.messages.length === 1) return configuredCompletion(body.model, "Session title");
+    turn += 1;
+    if (turn === 1) return configuredToolCompletion(body.model, "write_file", { path: target, content: "first\n" }, "approved_call_1");
+    if (turn === 2) return configuredCompletion(body.model, "\u001b[31mfirst approved\u001b[0m");
+    if (turn === 3) return configuredToolCompletion(body.model, "write_file", { path: target, content: "second\n" }, "approved_call_2");
+    return configuredCompletion(body.model, "second approved");
+  });
+  const external = join(fixture.home, "external");
+  mkdirSync(external, { recursive: true });
+  target = join(external, "approved.txt");
+  (fixture.settings as any).permission = { edit: { [`${external}/**`]: "ask" } };
+  fixture.save();
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { mcpServers: [] }, 2) as any;
+    if (created.error) throw new Error(JSON.stringify(created));
+    await client.readLine();
+    await client.request("session/set_mode", { modeId: "auto" }, 3);
+    client.setPermissionOption("allow_always");
+
+    const first = await runPrompt(client, "Approve the first external write.", TIMEOUT);
+    const permission = first.messages.find(
+      (message: any) => message.method === "session/request_permission",
+    );
+    expect(permission).toBeDefined();
+    expect(permission.params.sessionId).toBeDefined();
+    expect(permission.params.toolCall.toolCallId).toBe("approved_call_1");
+    expect(permission.params.toolCall.name).toBe("write_file");
+    expect(permission.params.toolCall.rawInput).toEqual({
+      path: target,
+      content: "first\n",
+    });
+    expect(permission.params.options).toEqual([
+      { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+      { optionId: "allow_always", name: "Allow for this session", kind: "allow_always" },
+      { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+    ]);
+    const pendingIndex = first.messages.findIndex(
+      (message: any) =>
+        message.params?.update?.toolCallId === "approved_call_1" &&
+        message.params.update.status === "pending",
+    );
+    const permissionIndex = first.messages.indexOf(permission);
+    expect(pendingIndex).toBeGreaterThanOrEqual(0);
+    expect(pendingIndex).toBeLessThan(permissionIndex);
+    expect(first.messages[pendingIndex]?.params.update.name).toBe("write_file");
+    expect(first.messages[pendingIndex]?.params.update.rawInput).toEqual({
+      path: target,
+      content: "first\n",
+    });
+    const firstWire = JSON.stringify(first.messages);
+    expect(firstWire).toContain('"toolCallId":"approved_call_1"');
+    expect(firstWire).toContain('"status":"completed"');
+    expect(firstWire).not.toContain("\\u001b");
+    expect(readFileSync(target, "utf8")).toBe("first\n");
+
+    // The session grant recorded by allow_always must satisfy the second
+    // write without another round-trip, even though the client would now
+    // reject one.
+    client.setPermissionOption("reject_once");
+    const second = await runPrompt(client, "Repeat the approved external write.", TIMEOUT);
+    expect(
+      second.messages.some((message: any) => message.method === "session/request_permission"),
+    ).toBe(false);
+    expect(readFileSync(target, "utf8")).toBe("second\n");
+    expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
