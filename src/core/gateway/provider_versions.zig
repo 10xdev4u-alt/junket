@@ -7,8 +7,8 @@ const update_target = @import("../upgrade/update_target.zig");
 /// How often a subscription model list is fetched again while junket runs.
 pub const refresh_interval_ms: i64 = 60_000;
 
-pub const codex_client_version = "0.172.0";
-pub const grok_client_version = "1.0.92";
+pub const codex_client_version = "0.179.0";
+pub const grok_client_version = "1.0.112";
 
 comptime {
     for ([_][]const u8{ codex_client_version, grok_client_version }) |pinned| {
