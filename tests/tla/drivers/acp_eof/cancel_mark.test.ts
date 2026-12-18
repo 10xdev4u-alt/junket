@@ -218,7 +218,7 @@ async function nextLaunchSendsNothing(run: Run, sessionId: string) {
     await within(acp.response(1), "initialize");
     acp.send({ jsonrpc: "2.0", id: 2, method: "session/load", params: { sessionId: id, cwd: run.workspace, mcpServers: [] } });
     expect((await within(acp.response(2), "session/load")).error).toBeUndefined();
-    acp.send({ jsonrpc: "2.0", id: 3, method: "session/prompt", params: { sessionId: id, prompt: [], _meta: { junket: { continueRecovery: true } } } });
+    acp.send({ jsonrpc: "2.0", id: 3, method: "session/prompt", params: { sessionId: id, prompt: [], _meta: { fx: { continueRecovery: true } } } });
     const answer = await within(acp.response(3), "the next launch's answer");
     expect({ rule: "CancelKept", requests: run.requests(), error: answer.error?.message ?? null }).toEqual({
       rule: "CancelKept",

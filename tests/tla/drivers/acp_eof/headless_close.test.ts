@@ -218,7 +218,7 @@ async function continueSendsAgain(run: Run, sessionId: string) {
     await within(acp.response(1), "initialize");
     acp.send({ jsonrpc: "2.0", id: 2, method: "session/load", params: { sessionId, cwd: run.workspace, mcpServers: [] } });
     expect((await within(acp.response(2), "session/load")).error).toBeUndefined();
-    acp.send({ jsonrpc: "2.0", id: 3, method: "session/prompt", params: { sessionId, prompt: [], _meta: { junket: { continueRecovery: true } } } });
+    acp.send({ jsonrpc: "2.0", id: 3, method: "session/prompt", params: { sessionId, prompt: [], _meta: { fx: { continueRecovery: true } } } });
     const resumed = await within(acp.response(3), "the continued turn (CloseResumes)");
     expect({ rule: "CloseResumes", error: resumed.error ?? null }).toEqual({ rule: "CloseResumes", error: null });
     expect(resumed.result.stopReason).toBe("end_turn");
@@ -449,7 +449,7 @@ test("a resumed continuation whose commit fails after the close's mark stays ope
     await within(acp.response(1), "initialize");
     acp.send({ jsonrpc: "2.0", id: 2, method: "session/load", params: { sessionId, cwd: workspace, mcpServers: [] } });
     await within(acp.response(2), "session/load");
-    acp.send({ jsonrpc: "2.0", id: 3, method: "session/prompt", params: { sessionId, prompt: [], _meta: { junket: { continueRecovery: true } } } });
+    acp.send({ jsonrpc: "2.0", id: 3, method: "session/prompt", params: { sessionId, prompt: [], _meta: { fx: { continueRecovery: true } } } });
     await within(second, "the continued turn's request");
     acp.proc.kill("SIGTERM");
     await within(waitFor(() => existsSync(held)), "the closer to hold after its save and mark");

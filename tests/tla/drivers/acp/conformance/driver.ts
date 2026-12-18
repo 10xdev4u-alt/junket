@@ -356,7 +356,7 @@ async function stopReasons(fxBin: string, helpers: Helpers, readers: { complete:
       acp.send(first, "session/prompt", { sessionId, prompt: [{ type: "text", text: "First question." }] });
       await asked.promise;
       const steer = acp.allocateId();
-      acp.send(steer, "session/prompt", { sessionId, prompt: [{ type: "text", text: "Second question too." }], _meta: { junket: { steer: true } } });
+      acp.send(steer, "session/prompt", { sessionId, prompt: [{ type: "text", text: "Second question too." }], _meta: { fx: { steer: true } } });
       release.resolve();
       const answers = await acp.responses([first, steer]);
       const original = answers.get(first);
