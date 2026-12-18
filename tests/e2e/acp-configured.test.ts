@@ -2469,3 +2469,48 @@ test("auth failure names the selected source without leaking the provider body",
     expect(client.stderr).toBe("");
   } finally { await client.close(); fixture.close(); }
 }, TIMEOUT);
+test("ACP allow-once command approval executes with shared authority", async () => {
+  const isReview = (body: any) => body.tools?.some((tool: any) => tool.function?.name === "permission_decision");
+  let target = "";
+  let turn = 0;
+  const fixture = createConfiguredProviderFixture(body => {
+    if (isReview(body)) return configuredToolCompletion(body.model, "permission_decision", { decision: "clear", rationale: "fixture review" });
+    if (body.messages.length === 1) return configuredCompletion(body.model, "Session title");
+    turn += 1;
+    if (turn === 1) return configuredToolCompletion(body.model, "shell", {
+      request: { action: "run", command: `printf approved > '${target}'`, timeout_ms: 600_000 },
+    }, "approved_command_1");
+    return configuredCompletion(body.model, "command approval complete");
+  });
+  target = join(fixture.workspace, "approved-command.txt");
+  (fixture.settings as any).permission = { bash: { "printf *": "ask" } };
+  fixture.save();
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", {
+      mcpServers: [],
+      _meta: { fx: { hooks: { captureContent: true } } },
+    }, 2) as any;
+    if (created.error) throw new Error(JSON.stringify(created));
+    await client.readLine();
+    await client.request("session/set_mode", { modeId: "auto" }, 3);
+    client.setPermissionOption("allow_once");
+    const result = await runPrompt(client, "Run the approved command.", TIMEOUT);
+    const wait = client.hookEvents.find(event => event.type === "wait.start" && event.data.kind === "approval");
+    expect(wait.data.callId).toBe("approved_command_1");
+    expect(client.hookEvents.find(event => event.type === "wait.end").data).toMatchObject({ requestId: wait.data.requestId, outcome: "accepted" });
+    const permission = result.messages.find(
+      (message: any) => message.method === "session/request_permission",
+    );
+    expect(permission.params.toolCall.toolCallId).toBe("approved_command_1");
+    expect(permission.params.toolCall.kind).toBe("execute");
+    expect(readFileSync(target, "utf8")).toBe("approved");
+    const statuses = result.messages
+      .filter((message: any) => message.params?.update?.toolCallId === "approved_command_1")
+      .map((message: any) => message.params.update.status);
+    expect(statuses).toEqual(["pending", "in_progress", "completed"]);
+    expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
