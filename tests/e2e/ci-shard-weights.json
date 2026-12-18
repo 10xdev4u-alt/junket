@@ -95,6 +95,7 @@
   { "file": "acp-configured.test.ts", "weight": 8 },
   { "file": "acp-prompt-lifecycle.test.ts", "weight": 2 },
   { "file": "acp-permission-lifecycle.test.ts", "weight": 2 },
+  { "file": "acp-mcp-admission.test.ts", "weight": 1 },
   { "file": "acp-client.test.ts", "weight": 1 },
   { "file": "acp-modes.test.ts", "weight": 3 },
   { "file": "acp-frames.test.ts", "weight": 2 },
