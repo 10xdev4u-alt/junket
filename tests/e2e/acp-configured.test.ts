@@ -2201,3 +2201,92 @@ test("ACP loads a supplied server's tools every turn, unless it opts out", async
     expect(client.stderr).toBe("");
   } finally { await client?.close(); fixture.close(); httpFixture.stop(); }
 }, TIMEOUT);
+test("ACP /compact summarizes history without recording /compact as a turn", async () => {
+  let turn = 0;
+  const fixture = createConfiguredProviderFixture(body => {
+    if (body.messages.length === 1) return configuredCompletion(body.model, "Session title");
+    if (JSON.stringify(body.messages.filter((message: any) => message.role === "system")).includes("permission_review")) {
+      return configuredCompletion(body.model, "allow");
+    }
+    turn += 1;
+    if (turn === 1) return configuredToolCompletion(body.model, "read_file", { path: "notes.txt" }, "compact_read_ok");
+    if (turn === 2) return configuredCompletion(body.model, "Read notes.txt.");
+    if (turn === 3) return configuredCompletion(body.model, "Second reply.");
+    // The summary request answers with the counts the ACP response reports.
+    if (turn === 4) return configuredCompletion(body.model, "Condensed notes from reading notes.txt.", 120, undefined, 35);
+    return configuredCompletion(body.model, "ACP_AFTER_MANUAL_COMPACT");
+  });
+  writeFileSync(join(fixture.workspace, "notes.txt"), "ACP_MANUAL_COMPACT_FILE_LINE\n".repeat(3_500));
+  (fixture.settings as any).providers.local.model_metadata["local-model"].context_window = 128_000;
+  fixture.save();
+  // Every request that reaches the model is a turn step, except the title
+  // request and the safety reviewer's. The compaction summary carries no tools.
+  const asks = () => fixture.requests.filter((request: any) =>
+    request.body.messages.length > 1
+    && !JSON.stringify(request.body.messages.filter((message: any) => message.role === "system")).includes("permission_review"));
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { mcpServers: [] }, 2) as any;
+    await client.readLine();
+    await client.request("session/set_mode", { modeId: "auto" }, 3);
+    const sessionId = created.result.sessionId as string;
+    expect((await runPrompt(client, "Read notes.txt.", TIMEOUT)).promptResult.result.stopReason).toBe("end_turn");
+    expect((await runPrompt(client, "Short follow-up.", TIMEOUT)).promptResult.result.stopReason).toBe("end_turn");
+    // Turn 1 reads a large file below the default 80% auto-compact point of
+    // 128,000, so automatic compaction does not fire and the count is the two
+    // prompts' turns.
+    // A turn that calls a tool is two requests: the call and the step that reads
+    // its result.
+    expect(asks()).toHaveLength(3);
+
+    const compact = await runPrompt(client, "/compact", TIMEOUT);
+    expect(compact.promptResult.error).toBeUndefined();
+    expect(compact.promptResult.result.stopReason).toBe("end_turn");
+    expect(asks()).toHaveLength(4);
+    expect(compact.promptResult.result.usage?.inputTokens).toBe(120);
+    expect(compact.promptResult.result.usage?.outputTokens).toBe(35);
+
+    expect((await runPrompt(client, "Continue after compact.", TIMEOUT)).promptResult.result.stopReason).toBe("end_turn");
+    expect(asks()).toHaveLength(5);
+    const postCompactBody = asks()[4]!.body;
+    const wireMessages = (postCompactBody.messages ?? []).map((entry: any) => JSON.stringify(entry));
+    const compactIndex = wireMessages.findIndex((text: string) => text.includes("compacted_conversation"));
+    const keptTurnIndex = wireMessages.findIndex(
+      (text: string, index: number) => index > compactIndex && text.includes("Short follow-up.") && !text.includes("compacted_conversation"),
+    );
+    expect(compactIndex).toBeGreaterThanOrEqual(0);
+    expect(keptTurnIndex).toBeGreaterThan(compactIndex);
+    expect(JSON.stringify(postCompactBody)).not.toContain("\"/compact\"");
+    await client.close();
+
+    // Reloading the session replays saved turns without any /compact turn.
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 20);
+    client.send({
+      jsonrpc: "2.0",
+      id: 21,
+      method: "session/load",
+      params: { sessionId, cwd: fixture.workspace, mcpServers: [] },
+    });
+    const replayedUserTexts: string[] = [];
+    while (true) {
+      const message = await client.readLine() as any;
+      if (message.id === 21) {
+        expect(message.error).toBeUndefined();
+        break;
+      }
+      const update = message.params?.update;
+      if (update?.sessionUpdate === "user_message_chunk" && update.content?.type === "text") {
+        replayedUserTexts.push(update.content.text);
+      }
+    }
+    expect(replayedUserTexts).toEqual([
+      "Read notes.txt.",
+      "Short follow-up.",
+      "Continue after compact.",
+    ]);
+    expect(client.stderr).toBe("");
+  } finally { await client?.close(); fixture.close(); }
+}, TIMEOUT);
