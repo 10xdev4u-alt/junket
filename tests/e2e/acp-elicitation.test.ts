@@ -7,7 +7,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { AcpClient, runPrompt } from "./fixtures/acp-client";
+import { AcpClient, AcpReadTimeoutError, runPrompt } from "./fixtures/acp-client";
 import { MCP_TOOL_NAME } from "./fixtures/acp-mcp";
 import {
   completion as configuredCompletion,
@@ -359,6 +359,88 @@ test("ACP form elicitation resumes the exact modern MCP operation", async () => 
     fixture.close();
   }
 }, TIMEOUT);
+
+test("session cancellation interrupts a pending MCP elicitation", async () => {
+  const fixture = createConfiguredProviderFixture(selectRunThenAnswer("select_cancelled_form", "call_cancelled_form", "cancelled-form"));
+  const mcpPid = join(fixture.home, "mcp-elicitation-cancel.pid");
+  const acp = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+  let directRequestSeen = false;
+  let elicitationRequestId: number | string | null = null;
+  try {
+    await acp.request(
+      "initialize",
+      { protocolVersion: 1, clientCapabilities: { elicitation: { form: {} } } },
+      1,
+    );
+    const created = await acp.request(
+      "session/new",
+      {
+        cwd: fixture.workspace,
+        mcpServers: [acpStdioServer("unused", mcpPid, "mrtr_input_required", {
+          JUNKET_MCP_EXPECT_ELICITATION: "form",
+        })],
+      },
+      2,
+    ) as any;
+    expect(created.error).toBeUndefined();
+    const sessionId = created.result.sessionId as string;
+    await acp.request("session/set_mode", { sessionId, modeId: "auto" }, 3);
+    acp.setElicitationHandler((_params, id) => {
+      directRequestSeen = true;
+      elicitationRequestId = id;
+      return undefined;
+    });
+
+    const promptId = 2713;
+    const cancelId = 2714;
+    sendPrompt(acp, promptId, "Cancel this pending MCP elicitation.");
+    while (!directRequestSeen) await acp.readLine();
+    acp.send({
+      jsonrpc: "2.0",
+      id: cancelId,
+      method: "session/cancel",
+      params: { sessionId },
+    });
+
+    const responses = new Map<number, any>();
+    let requestCancellation: any = null;
+    const deadline = Date.now() + 3_000;
+    while ((responses.size < 2 || requestCancellation === null) && Date.now() < deadline) {
+      let message: any;
+      try {
+        message = await acp.readLine(Math.max(100, deadline - Date.now()));
+      } catch (error) {
+        if (error instanceof AcpReadTimeoutError) break;
+        throw error;
+      }
+      if (message.method === "$/cancel_request") requestCancellation = message;
+      if (message.id === promptId || message.id === cancelId) {
+        responses.set(message.id, message);
+      }
+    }
+    expect(responses.get(cancelId)?.result).toBeNull();
+    expect(responses.get(promptId)?.result?.stopReason).toBe("cancelled");
+    expect(requestCancellation).toMatchObject({
+      jsonrpc: "2.0",
+      method: "$/cancel_request",
+      params: { requestId: elicitationRequestId },
+    });
+    expect(acp.stderr).toBe("");
+  } finally {
+    await acp.close();
+    if (existsSync(mcpPid)) await expectMcpProcessExited(mcpPid);
+    fixture.close();
+  }
+}, TIMEOUT);
+
+function sendPrompt(client: AcpClient, id: number, text: string): void {
+  client.send({
+    jsonrpc: "2.0",
+    id,
+    method: "session/prompt",
+    params: { prompt: [{ type: "text", text }] },
+  });
+}
 
 function conversationRequests(requests: Array<{ body: any }>) {
   const isReview = (body: any) => body?.tools?.some((tool: any) => tool.function?.name === "permission_decision");
