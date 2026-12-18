@@ -315,6 +315,7 @@ cd tests/e2e && bun install && bun test              # run all e2e tests
 cd tests/e2e && bun test cli.test.ts                 # just CLI tests
 cd tests/e2e && bun test acp-configured.test.ts      # ACP on a configured connection (in CI)
 cd tests/e2e && bun test acp-prompt-lifecycle.test.ts  # the prompt worker while it ends (in CI)
+cd tests/e2e && bun test acp-permission-lifecycle.test.ts  # permission requests at a session's end (in CI)
 cd tests/e2e && bun test acp-client.test.ts          # the ACP test client's reader (in CI)
 cd tests/e2e && bun test acp-modes.test.ts           # the ACP permission-mode surface (in CI)
 cd tests/e2e && bun test acp-frames.test.ts          # the ACP frame boundary (in CI)
