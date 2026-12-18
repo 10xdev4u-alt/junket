@@ -20,7 +20,7 @@ import { copyV1Fixture } from "./saved-sessions";
 import { AcpClient, AcpReadTimeoutError, runPrompt, runPromptBlocks, waitForCondition } from "./fixtures/acp-client";
 import { createConfiguredProviderFixture, completion as configuredCompletion, conversationText, instructionsText, neverAnswers, promptExtends, promptText, streamedText, toolCompletion as configuredToolCompletion, toolResultText } from "./fixtures/chat-completions";
 import { MCP_TOOL_NAME, acpHttpServer } from "./fixtures/acp-mcp";
-import { MODERN_HTTP_TOOL_RESULT, startModernMcpHttpFixture } from "./fixtures/mcp-modern-http";
+import { MODERN_HTTP_TOOL_RESULT, MODERN_MCP_VERSION, startModernMcpHttpFixture } from "./fixtures/mcp-modern-http";
 
 const TIMEOUT = 30_000;
 const MCP_STDIO_FIXTURE = join(import.meta.dirname, "fixtures", "mcp-modern-stdio.mjs");
@@ -2551,3 +2551,91 @@ test("explicit rejection blocks execution with a failed terminal status", async 
     expect(client.stderr).toBe("");
   } finally { await client.close(); fixture.close(); }
 }, TIMEOUT);
+
+test("ACP session/new calls a supplied modern HTTP MCP server", async () => {
+  const httpFixture = startModernMcpHttpFixture("json");
+  // The model reaches the supplied server through Junket's toolbox, as it does
+  // over the gateway route: search for the echo tool, select it, then run it.
+  const scripted = [
+    ["toolbox", { search: "echo", server: "fixture" }, "search_http"],
+    ["toolbox", { open: MCP_TOOL_NAME }, "select_http"],
+    ["toolbox", { run: MCP_TOOL_NAME, arguments: { text: "acp" } }, "call_http"],
+  ] as const;
+  const isReview = (body: any) => body.tools?.some((tool: any) => tool.function?.name === "permission_decision");
+  let turn = 0;
+  const fixture = createConfiguredProviderFixture(body => {
+    // Auto mode reviews the call first: on this route the review is a model
+    // request the same fixture answers, so it must clear the tool.
+    if (isReview(body)) return configuredToolCompletion(body.model, "permission_decision", { decision: "clear", rationale: "fixture review" });
+    // A title request carries the prompt alone, so it never takes a scripted reply.
+    if (body.messages.length === 1) return configuredCompletion(body.model, "Fixture session");
+    const step = scripted[turn];
+    turn += 1;
+    if (step) return configuredToolCompletion(body.model, step[0], step[1], step[2]);
+    return configuredCompletion(body.model, "ACP MCP complete");
+  });
+  const client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+  try {
+    const initialized = await client.request("initialize", { protocolVersion: 1 }, 1) as any;
+    // Only what ACP v1 defines and junket's MCP engine speaks: no HTTP+SSE, no "type": "acp".
+    expect(initialized.result.agentCapabilities.mcpCapabilities).toEqual({ http: true, sse: false, acp: false });
+    const created = await client.request(
+      "session/new",
+      {
+        cwd: fixture.workspace,
+        _meta: { fx: { hooks: { captureContent: true } } },
+        mcpServers: [{
+          type: "http",
+          name: "fixture",
+          url: httpFixture.url,
+          headers: [{ name: "X-Workspace", value: "acp" }],
+        }],
+      },
+      2,
+    ) as any;
+    expect(created.error).toBeUndefined();
+    // junket starts a server when the model first needs it.
+    expect(httpFixture.requests).toHaveLength(0);
+    await client.request("session/set_mode", { modeId: "auto" }, 3);
+    const prompt = await runPrompt(client, "Find and call the supplied MCP echo tool.", 90_000);
+    expect(prompt.promptResult.result.stopReason).toBe("end_turn");
+    // The conversation's requests: the prompt's, then one after each toolbox call
+    // the model made. A title request carries one message, and a review rides as
+    // a `permission_decision` call, so neither is here.
+    const requests = fixture.requests.filter(entry =>
+      (entry.body?.messages?.length ?? 0) > 1 && !isReview(entry.body));
+    expect(requests).toHaveLength(4);
+    expect(
+      (requests[0].body.tools ?? []).map((tool: any) => tool.function?.name ?? tool.name),
+    ).not.toContain("memory");
+    expect(toolResultText(requests[1].body, "search_http")).toContain(MCP_TOOL_NAME);
+    expect(toolResultText(requests[3].body, "call_http")).toContain(MODERN_HTTP_TOOL_RESULT + ":acp");
+    const toolCalls = prompt.messages
+      .filter((message: any) => message.params?.update?.sessionUpdate === "tool_call")
+      .map((message: any) => message.params.update);
+    const toolCall = (id: string) => toolCalls.find((update: any) => update.toolCallId === id);
+    expect(toolCall("search_http")?._meta.fx.toolCall).toEqual({ internal: true });
+    expect(toolCall("select_http")?._meta.fx.toolCall).toEqual({ internal: true });
+    expect(toolCall("call_http")?.name).toBe(MCP_TOOL_NAME);
+    expect(toolCall("call_http")?._meta.fx.toolCall).toEqual({
+      internal: false,
+      mcp: { server: "fixture", tool: "echo" },
+    });
+    expect(toolCall("call_http")?.title).toBe("echo");
+    expect(client.hookEvents.find(event => event.type === "mcp.start").data).toMatchObject({ callId: "call_http", server: "fixture", tool: "echo", transport: "http" });
+    expect(client.hookEvents.find(event => event.type === "mcp.request").data.requestIdKind).toBe("engine");
+    expect(client.hookEvents.filter(event => event.type === "mcp.end")).toHaveLength(1);
+    expect(client.hookEvents.find(event => event.type === "mcp.end").data.operationId)
+      .toBe(client.hookEvents.find(event => event.type === "mcp.start").data.operationId);
+
+    // The toolbox menu lists the supplied server by name.
+    expect(promptText(requests[0].body)).toContain("MCP servers\n- fixture\n");
+    expect(httpFixture.requests.map((entry: any) => entry.message.method)).toContain("tools/call");
+    for (const entry of httpFixture.requests as any[]) {
+      expect(entry.headers["mcp-protocol-version"]).toBe(MODERN_MCP_VERSION);
+      expect(entry.headers["x-workspace"]).toBe("acp");
+    }
+    expect((httpFixture.requests as any[]).find((entry: any) => entry.message.method === "tools/call")?.headers["mcp-param-text"]).toBe("acp");
+    expect(client.stderr).toBe("");
+  } finally { await client.close(); fixture.close(); httpFixture.stop(); }
+}, 120_000);
