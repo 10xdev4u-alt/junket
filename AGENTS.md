@@ -329,6 +329,7 @@ cd tests/e2e && bun test acp-mcp-isolation.test.ts      # sequential sessions ke
 cd tests/e2e && bun test acp-mcp-load-replay.test.ts     # a loaded session replays MCP calls and steering (in CI)
 cd tests/e2e && bun test acp-steer-kill.test.ts         # a held steer across a kill, delivered or withdrawn (in CI)
 cd tests/e2e && bun test acp-mcp-titles.test.ts         # an MCP call's title, trimmed or the name (in CI)
+cd tests/e2e && bun test acp-mcp-escaped-keys.test.ts   # URL and form questions ask the same with escaped keys (in CI)
 cd tests/e2e && bun test acp-client.test.ts          # the ACP test client's reader (in CI)
 cd tests/e2e && bun test acp-modes.test.ts           # the ACP permission-mode surface (in CI)
 cd tests/e2e && bun test acp-frames.test.ts          # the ACP frame boundary (in CI)
