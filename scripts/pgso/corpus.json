@@ -101,6 +101,7 @@
     {"name": "e2e-acp-mcp-load-replay", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-mcp-load-replay.test.ts"], "test_file": "acp-mcp-load-replay.test.ts"},
     {"name": "e2e-acp-steer-kill", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-steer-kill.test.ts"], "test_file": "acp-steer-kill.test.ts"},
     {"name": "e2e-acp-mcp-titles", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-mcp-titles.test.ts"], "test_file": "acp-mcp-titles.test.ts"},
+    {"name": "e2e-acp-elicitation-eof", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-elicitation-eof.test.ts"], "test_file": "acp-elicitation-eof.test.ts"},
     {"name": "e2e-mcp-http", "argv": ["bun", "test", "--max-concurrency", "1", "./mcp-http.test.ts"], "test_file": "mcp-http.test.ts"},
     {"name": "e2e-mcp-legacy-remote", "argv": ["bun", "test", "--max-concurrency", "1", "./mcp-legacy-remote.test.ts"], "test_file": "mcp-legacy-remote.test.ts"},
     {"name": "e2e-mcp-stdio", "argv": ["bun", "test", "--max-concurrency", "1", "./mcp-stdio.test.ts"], "test_file": "mcp-stdio.test.ts"},
