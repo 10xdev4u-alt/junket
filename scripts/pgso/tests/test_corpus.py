@@ -52,6 +52,7 @@ TRAINING_E2E_TESTS = (
     "acp-steer-kill.test.ts",
     "acp-mcp-titles.test.ts",
     "acp-mcp-http-auth.test.ts",
+    "acp-mcp-stdio-recreate.test.ts",
     "mcp-http.test.ts",
     "mcp-legacy-remote.test.ts",
     "mcp-stdio.test.ts",
@@ -463,8 +464,8 @@ class PgsoCorpusTests(unittest.TestCase):
             EXCLUDED_E2E_TESTS,
             tuple(test_file for test_file, _ in corpus.intentional_exclusions),
         )
-        self.assertEqual(52, len(corpus.scenarios))
-        self.assertEqual(111, len(corpus.candidate_scenarios))
+        self.assertEqual(53, len(corpus.scenarios))
+        self.assertEqual(112, len(corpus.candidate_scenarios))
         self.assertEqual(
             {
                 "direct-help": 100,
