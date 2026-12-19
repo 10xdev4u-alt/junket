@@ -129,6 +129,7 @@ test("ACP skips pending workspace MCP and loads it after explicit trust", async 
     );
     const env = {
       ...fixture.env,
+      ACP_PROJECT_RESULT: undefined,
       ACP_PROJECT_COMMAND: process.execPath,
       ACP_PROJECT_FIXTURE: MCP_STDIO_FIXTURE,
       ACP_PROJECT_PID: pidPath,
