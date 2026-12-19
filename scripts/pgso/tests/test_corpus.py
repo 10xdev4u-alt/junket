@@ -55,6 +55,7 @@ TRAINING_E2E_TESTS = (
     "acp-mcp-stdio-recreate.test.ts",
     "acp-mcp-http-cancel.test.ts",
     "acp-mcp-http-lifecycle.test.ts",
+    "acp-skills.test.ts",
     "mcp-http.test.ts",
     "mcp-legacy-remote.test.ts",
     "mcp-stdio.test.ts",
@@ -466,8 +467,8 @@ class PgsoCorpusTests(unittest.TestCase):
             EXCLUDED_E2E_TESTS,
             tuple(test_file for test_file, _ in corpus.intentional_exclusions),
         )
-        self.assertEqual(55, len(corpus.scenarios))
-        self.assertEqual(114, len(corpus.candidate_scenarios))
+        self.assertEqual(56, len(corpus.scenarios))
+        self.assertEqual(115, len(corpus.candidate_scenarios))
         self.assertEqual(
             {
                 "direct-help": 100,
