@@ -122,5 +122,6 @@
   { "file": "acp-mcp-http-cancel.test.ts", "weight": 1 },
   { "file": "acp-mcp-http-lifecycle.test.ts", "weight": 1 },
   { "file": "acp-project-mcp.test.ts", "weight": 1 },
-  { "file": "acp-mcp-http-failures.test.ts", "weight": 1 }
+  { "file": "acp-mcp-http-failures.test.ts", "weight": 1 },
+  { "file": "acp-images.test.ts", "weight": 1 }
 ]
