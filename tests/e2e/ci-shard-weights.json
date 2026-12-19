@@ -120,5 +120,6 @@
   { "file": "acp-mcp-http-auth.test.ts", "weight": 1 },
   { "file": "acp-mcp-stdio-recreate.test.ts", "weight": 1 },
   { "file": "acp-mcp-http-cancel.test.ts", "weight": 1 },
-  { "file": "acp-mcp-http-lifecycle.test.ts", "weight": 1 }
+  { "file": "acp-mcp-http-lifecycle.test.ts", "weight": 1 },
+  { "file": "acp-resource-context.test.ts", "weight": 1 }
 ]
