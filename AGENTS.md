@@ -344,6 +344,7 @@ cd tests/e2e && bun test acp-mcp-http-cancel.test.ts     # a stalled HTTP MCP ca
 cd tests/e2e && bun test acp-mcp-http-lifecycle.test.ts  # legacy and modern HTTP MCP server lifecycle (in CI)
 cd tests/e2e && bun test acp-project-mcp.test.ts         # a project's MCP server, admitted, in its project (in CI)
 cd tests/e2e && bun test acp-mcp-http-failures.test.ts   # a failing remote MCP server is unavailable, session goes on (in CI)
+cd tests/e2e && bun test acp-mcp-json-depth.test.ts      # a server reply nested past 128 levels is refused (in CI)
 cd tests/e2e && bun test acp.test.ts                 # the rest of the ACP suite (host route)
 cd tests/e2e && bun test tui-*.test.ts               # just TUI tests (requires tmux)
 ```
