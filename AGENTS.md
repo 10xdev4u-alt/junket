@@ -341,6 +341,7 @@ cd tests/e2e && bun test acp-tool-results.test.ts      # a tool result in the ne
 cd tests/e2e && bun test acp-session-title.test.ts     # the generated session title (in CI)
 cd tests/e2e && bun test acp-mcp-stdio-recreate.test.ts  # supplied stdio MCP tools rebuilt on new/load/resume (in CI)
 cd tests/e2e && bun test acp-mcp-http-cancel.test.ts     # a stalled HTTP MCP call cancelled on replace, close, or EOF (in CI)
+cd tests/e2e && bun test acp-mcp-http-lifecycle.test.ts  # legacy and modern HTTP MCP server lifecycle (in CI)
 cd tests/e2e && bun test acp.test.ts                 # the rest of the ACP suite (host route)
 cd tests/e2e && bun test tui-*.test.ts               # just TUI tests (requires tmux)
 ```
