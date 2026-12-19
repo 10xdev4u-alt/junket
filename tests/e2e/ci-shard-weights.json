@@ -117,5 +117,6 @@
   { "file": "acp-commands.test.ts", "weight": 1 },
   { "file": "acp-tool-results.test.ts", "weight": 1 },
   { "file": "acp-session-title.test.ts", "weight": 1 },
-  { "file": "acp-mcp-http-auth.test.ts", "weight": 1 }
+  { "file": "acp-mcp-http-auth.test.ts", "weight": 1 },
+  { "file": "acp-mcp-stdio-recreate.test.ts", "weight": 1 }
 ]
