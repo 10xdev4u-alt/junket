@@ -124,6 +124,7 @@
     {"name": "e2e-acp-context-limits", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-context-limits.test.ts"], "test_file": "acp-context-limits.test.ts"},
     {"name": "e2e-acp-prompt-guards", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-prompt-guards.test.ts"], "test_file": "acp-prompt-guards.test.ts"},
     {"name": "e2e-acp-config-hooks", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-config-hooks.test.ts"], "test_file": "acp-config-hooks.test.ts"},
+    {"name": "e2e-acp-continue-recovery", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-continue-recovery.test.ts"], "test_file": "acp-continue-recovery.test.ts"},
     {"name": "e2e-mcp-http", "argv": ["bun", "test", "--max-concurrency", "1", "./mcp-http.test.ts"], "test_file": "mcp-http.test.ts"},
     {"name": "e2e-mcp-legacy-remote", "argv": ["bun", "test", "--max-concurrency", "1", "./mcp-legacy-remote.test.ts"], "test_file": "mcp-legacy-remote.test.ts"},
     {"name": "e2e-mcp-stdio", "argv": ["bun", "test", "--max-concurrency", "1", "./mcp-stdio.test.ts"], "test_file": "mcp-stdio.test.ts"},

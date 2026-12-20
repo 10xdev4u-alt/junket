@@ -74,6 +74,7 @@ TRAINING_E2E_TESTS = (
     "acp-context-limits.test.ts",
     "acp-prompt-guards.test.ts",
     "acp-config-hooks.test.ts",
+    "acp-continue-recovery.test.ts",
     "mcp-http.test.ts",
     "mcp-legacy-remote.test.ts",
     "mcp-stdio.test.ts",
@@ -485,8 +486,8 @@ class PgsoCorpusTests(unittest.TestCase):
             EXCLUDED_E2E_TESTS,
             tuple(test_file for test_file, _ in corpus.intentional_exclusions),
         )
-        self.assertEqual(74, len(corpus.scenarios))
-        self.assertEqual(133, len(corpus.candidate_scenarios))
+        self.assertEqual(75, len(corpus.scenarios))
+        self.assertEqual(134, len(corpus.candidate_scenarios))
         self.assertEqual(
             {
                 "direct-help": 100,
