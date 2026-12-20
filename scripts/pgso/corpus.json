@@ -113,6 +113,7 @@
     {"name": "e2e-acp-mcp-escaped-keys", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-mcp-escaped-keys.test.ts"], "test_file": "acp-mcp-escaped-keys.test.ts"},
     {"name": "e2e-acp-resource-context", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-resource-context.test.ts"], "test_file": "acp-resource-context.test.ts"},
     {"name": "e2e-acp-skills", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-skills.test.ts"], "test_file": "acp-skills.test.ts"},
+    {"name": "e2e-acp-images", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-images.test.ts"], "test_file": "acp-images.test.ts"},
     {"name": "e2e-mcp-http", "argv": ["bun", "test", "--max-concurrency", "1", "./mcp-http.test.ts"], "test_file": "mcp-http.test.ts"},
     {"name": "e2e-mcp-legacy-remote", "argv": ["bun", "test", "--max-concurrency", "1", "./mcp-legacy-remote.test.ts"], "test_file": "mcp-legacy-remote.test.ts"},
     {"name": "e2e-mcp-stdio", "argv": ["bun", "test", "--max-concurrency", "1", "./mcp-stdio.test.ts"], "test_file": "mcp-stdio.test.ts"},

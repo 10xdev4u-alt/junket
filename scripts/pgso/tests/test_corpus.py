@@ -63,6 +63,7 @@ TRAINING_E2E_TESTS = (
     "acp-mcp-escaped-keys.test.ts",
     "acp-resource-context.test.ts",
     "acp-skills.test.ts",
+    "acp-images.test.ts",
     "mcp-http.test.ts",
     "mcp-legacy-remote.test.ts",
     "mcp-stdio.test.ts",
@@ -474,8 +475,8 @@ class PgsoCorpusTests(unittest.TestCase):
             EXCLUDED_E2E_TESTS,
             tuple(test_file for test_file, _ in corpus.intentional_exclusions),
         )
-        self.assertEqual(63, len(corpus.scenarios))
-        self.assertEqual(122, len(corpus.candidate_scenarios))
+        self.assertEqual(64, len(corpus.scenarios))
+        self.assertEqual(123, len(corpus.candidate_scenarios))
         self.assertEqual(
             {
                 "direct-help": 100,
