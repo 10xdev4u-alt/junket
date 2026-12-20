@@ -357,6 +357,7 @@ cd tests/e2e && bun test acp-review-cancel.test.ts       # a cancelled review or
 cd tests/e2e && bun test acp-session-edges.test.ts       # an empty home, the mutation sentinel, no HOME, load replay (in CI)
 cd tests/e2e && bun test acp-shell-notes.test.ts         # shell commands' risk notes, parsed like the shell (in CI)
 cd tests/e2e && bun test acp-mcp-stdio-cancel.test.ts    # a stdio MCP server is reaped when its session ends (in CI)
+cd tests/e2e && bun test acp-mcp-deny-rule.test.ts       # an always-loaded MCP tool named by a deny rule is hidden in auto (in CI)
 cd tests/e2e && bun test acp.test.ts                 # the rest of the ACP suite (host route)
 cd tests/e2e && bun test tui-*.test.ts               # just TUI tests (requires tmux)
 ```
