@@ -124,5 +124,6 @@
   { "file": "acp-project-mcp.test.ts", "weight": 1 },
   { "file": "acp-mcp-http-failures.test.ts", "weight": 1 },
   { "file": "acp-mcp-json-depth.test.ts", "weight": 1 },
-  { "file": "acp-continuation.test.ts", "weight": 1 }
+  { "file": "acp-continuation.test.ts", "weight": 1 },
+  { "file": "acp-elicitation-eof.test.ts", "weight": 1 }
 ]
