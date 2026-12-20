@@ -349,6 +349,7 @@ cd tests/e2e && bun test acp-continuation.test.ts        # the kept continuation
 cd tests/e2e && bun test acp-elicitation-eof.test.ts     # EOF cancels a pending direct elicitation (in CI)
 cd tests/e2e && bun test acp-mcp-escaped-keys.test.ts    # URL and form questions ask the same with escaped keys (in CI)
 cd tests/e2e && bun test acp-resource-context.test.ts    # scoped folder rules from attached resources (in CI)
+cd tests/e2e && bun test acp-skills.test.ts              # explicit skills, bounded catalog, and diagnostics (in CI)
 cd tests/e2e && bun test acp.test.ts                 # the rest of the ACP suite (host route)
 cd tests/e2e && bun test tui-*.test.ts               # just TUI tests (requires tmux)
 ```
