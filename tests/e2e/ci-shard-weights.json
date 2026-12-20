@@ -129,5 +129,6 @@
   { "file": "acp-mcp-escaped-keys.test.ts", "weight": 1 },
   { "file": "acp-resource-context.test.ts", "weight": 1 },
   { "file": "acp-skills.test.ts", "weight": 1 },
-  { "file": "acp-images.test.ts", "weight": 1 }
+  { "file": "acp-images.test.ts", "weight": 1 },
+  { "file": "acp-steer.test.ts", "weight": 1 }
 ]
