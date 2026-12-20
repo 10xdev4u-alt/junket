@@ -352,6 +352,7 @@ cd tests/e2e && bun test acp-resource-context.test.ts    # scoped folder rules f
 cd tests/e2e && bun test acp-skills.test.ts              # explicit skills, bounded catalog, and diagnostics (in CI)
 cd tests/e2e && bun test acp-images.test.ts              # image prompts on a configured connection (in CI)
 cd tests/e2e && bun test acp-steer.test.ts               # a steering prompt folds in, or is cancelled with the turn (in CI)
+cd tests/e2e && bun test acp-prompt-failures.test.ts     # prompt failures, refusals and output limits without execution (in CI)
 cd tests/e2e && bun test acp.test.ts                 # the rest of the ACP suite (host route)
 cd tests/e2e && bun test tui-*.test.ts               # just TUI tests (requires tmux)
 ```
