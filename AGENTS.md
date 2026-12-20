@@ -355,6 +355,7 @@ cd tests/e2e && bun test acp-steer.test.ts               # a steering prompt fol
 cd tests/e2e && bun test acp-prompt-failures.test.ts     # prompt failures, refusals and output limits without execution (in CI)
 cd tests/e2e && bun test acp-review-cancel.test.ts       # a cancelled review or stdin EOF cancels cleanly (in CI)
 cd tests/e2e && bun test acp-session-edges.test.ts       # an empty home, the mutation sentinel, no HOME, load replay (in CI)
+cd tests/e2e && bun test acp-shell-notes.test.ts         # shell commands' risk notes, parsed like the shell (in CI)
 cd tests/e2e && bun test acp.test.ts                 # the rest of the ACP suite (host route)
 cd tests/e2e && bun test tui-*.test.ts               # just TUI tests (requires tmux)
 ```
