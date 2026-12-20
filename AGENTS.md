@@ -362,6 +362,7 @@ cd tests/e2e && bun test acp-context-limits.test.ts      # context-limit warning
 cd tests/e2e && bun test acp-prompt-guards.test.ts       # a 1 MiB prompt and a rule-gated external write (in CI)
 cd tests/e2e && bun test acp-config-hooks.test.ts        # a ConfigChange hook allows or refuses an effort change (in CI)
 cd tests/e2e && bun test acp-continue-recovery.test.ts   # continueRecovery resumes a killed turn, with limits (in CI)
+cd tests/e2e && bun test acp-continue-recovery-save.test.ts  # continueRecovery after failed saves, errors, compaction (in CI)
 cd tests/e2e && bun test acp.test.ts                 # the rest of the ACP suite (host route)
 cd tests/e2e && bun test tui-*.test.ts               # just TUI tests (requires tmux)
 ```
