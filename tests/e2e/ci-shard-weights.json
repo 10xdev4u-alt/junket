@@ -140,5 +140,6 @@
   { "file": "acp-context-limits.test.ts", "weight": 1 },
   { "file": "acp-prompt-guards.test.ts", "weight": 1 },
   { "file": "acp-config-hooks.test.ts", "weight": 1 },
-  { "file": "acp-continue-recovery.test.ts", "weight": 1 }
+  { "file": "acp-continue-recovery.test.ts", "weight": 1 },
+  { "file": "acp-continue-recovery-save.test.ts", "weight": 1 }
 ]
