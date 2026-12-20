@@ -347,6 +347,7 @@ cd tests/e2e && bun test acp-mcp-http-failures.test.ts   # a failing remote MCP 
 cd tests/e2e && bun test acp-mcp-json-depth.test.ts      # a server reply nested past 128 levels is refused (in CI)
 cd tests/e2e && bun test acp-continuation.test.ts        # the kept continuation and its replay (in CI)
 cd tests/e2e && bun test acp-elicitation-eof.test.ts     # EOF cancels a pending direct elicitation (in CI)
+cd tests/e2e && bun test acp-mcp-escaped-keys.test.ts    # URL and form questions ask the same with escaped keys (in CI)
 cd tests/e2e && bun test acp.test.ts                 # the rest of the ACP suite (host route)
 cd tests/e2e && bun test tui-*.test.ts               # just TUI tests (requires tmux)
 ```
