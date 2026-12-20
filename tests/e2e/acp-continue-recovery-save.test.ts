@@ -581,6 +581,9 @@ test(
       for (const text of ["ACP_COMPACTED_SUMMARY", prompt, "ACP_CUT_STEP_ONE", "ACP_CUT_STEP_TWO", "ACP_CUT_STEP_THREE"]) {
         expect(occurrenceCount(promptText(bodies.reloaded), text), text).toBe(occurrenceCount(promptText(bodies.live), text));
       }
+      // Equal counts must not both be zero: the stopped prompt stays in both histories.
+      expect(occurrenceCount(promptText(bodies.live), prompt)).toBe(1);
+      expect(occurrenceCount(promptText(bodies.reloaded), prompt)).toBe(1);
     } finally {
       await client?.close();
       fixture.close();
