@@ -16,7 +16,7 @@
 // load replay moved to the connection a user configures, since its claims are
 // about the replay, not the model's route (D-20).
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AcpClient, AcpReadTimeoutError, runPrompt } from "./fixtures/acp-client";
@@ -91,12 +91,16 @@ test("session/list leaves an empty home unchanged", async () => {
     // test; the source's placeholder env could only seed the retired route.
     // Home stays empty while the configured profile sits under JUNKET_HOME;
     // the sentinel exits 86 before `session/new` writes anything durable.
+    // The connected profile is the active one under JUNKET_HOME, so check it
+    // directly: neither `session/list` nor its shutdown may write inside it.
+    const profile = join(fixture.home, ".junket");
+    const before = readdirSync(profile, { recursive: true }).map(String).sort();
     client = await AcpClient.create({
       cwd: realpathSync(workspace),
       env: {
         ...fixture.env,
         HOME: realpathSync(home),
-        JUNKET_HOME: join(fixture.home, ".junket"),
+        JUNKET_HOME: profile,
         JUNKET_TEST_FAIL_ON_DURABLE_MUTATION: "1",
       },
     });
@@ -106,6 +110,7 @@ test("session/list leaves an empty home unchanged", async () => {
     await client.close();
 
     expect(existsSync(join(home, ".junket"))).toBe(false);
+    expect(readdirSync(profile, { recursive: true }).map(String).sort()).toEqual(before);
   } finally {
     await client?.close();
     fixture.close();
@@ -123,12 +128,14 @@ test("durable mutation sentinel terminates a writable session path", async () =>
     mkdirSync(home);
     mkdirSync(workspace);
 
+    const profile = join(fixture.home, ".junket");
+    const before = readdirSync(profile, { recursive: true }).map(String).sort();
     client = await AcpClient.create({
       cwd: realpathSync(workspace),
       env: {
         ...fixture.env,
         HOME: realpathSync(home),
-        JUNKET_HOME: join(fixture.home, ".junket"),
+        JUNKET_HOME: profile,
         JUNKET_TEST_FAIL_ON_DURABLE_MUTATION: "1",
       },
     });
@@ -141,6 +148,7 @@ test("durable mutation sentinel terminates a writable session path", async () =>
     });
     expect(await client.waitForExit()).toBe(86);
     expect(existsSync(join(home, ".junket"))).toBe(false);
+    expect(readdirSync(profile, { recursive: true }).map(String).sort()).toEqual(before);
   } finally {
     await client?.close();
     fixture.close();
@@ -280,6 +288,18 @@ test("session load replays completed assistant execution before the final answer
     expect(replayedText).toEqual([
       "ACP load replay complete.",
     ]);
+    // The execution replay precedes the final answer, not the other way round.
+    const updateIndex = (sessionUpdate: string, predicate: (update: any) => boolean) =>
+      loadMessages.findIndex((message) =>
+        message.method === "session/update" &&
+        message.params?.update?.sessionUpdate === sessionUpdate &&
+        predicate(message.params.update));
+    const callAt = updateIndex("tool_call", (update) => update.toolCallId === "history_read_1");
+    const resultAt = updateIndex("tool_call_update", (update) => update.toolCallId === "history_read_1");
+    const answerAt = updateIndex("agent_message_chunk", (update) => update.content?.text === "ACP load replay complete.");
+    expect(callAt).toBeGreaterThanOrEqual(0);
+    expect(resultAt).toBeGreaterThan(callAt);
+    expect(answerAt).toBeGreaterThan(resultAt);
     expect(JSON.stringify(loadMessages)).not.toContain("Previous tool execution:");
     expect(client.stderr).toBe("");
   } finally {
