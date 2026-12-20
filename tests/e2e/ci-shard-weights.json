@@ -136,5 +136,6 @@
   { "file": "acp-session-edges.test.ts", "weight": 1 },
   { "file": "acp-shell-notes.test.ts", "weight": 1 },
   { "file": "acp-mcp-stdio-cancel.test.ts", "weight": 1 },
-  { "file": "acp-mcp-deny-rule.test.ts", "weight": 1 }
+  { "file": "acp-mcp-deny-rule.test.ts", "weight": 1 },
+  { "file": "acp-context-limits.test.ts", "weight": 1 }
 ]
