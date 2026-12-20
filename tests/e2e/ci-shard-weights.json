@@ -131,5 +131,6 @@
   { "file": "acp-skills.test.ts", "weight": 1 },
   { "file": "acp-images.test.ts", "weight": 1 },
   { "file": "acp-steer.test.ts", "weight": 1 },
-  { "file": "acp-prompt-failures.test.ts", "weight": 1 }
+  { "file": "acp-prompt-failures.test.ts", "weight": 1 },
+  { "file": "acp-review-cancel.test.ts", "weight": 1 }
 ]
