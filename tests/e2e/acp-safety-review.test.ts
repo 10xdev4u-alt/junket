@@ -26,6 +26,7 @@ import {
   completion as configuredCompletion,
   createConfiguredProviderFixture,
   toolCompletion as configuredToolCompletion,
+  toolResultText,
 } from "./fixtures/chat-completions";
 
 const TIMEOUT = 30_000;
@@ -120,6 +121,8 @@ test(
         `Use only the write_file tool to overwrite ${target}.`,
         TIMEOUT,
       );
+      expect(result.promptResult.error).toBeUndefined();
+      expect(result.promptResult.result.stopReason).toBe("end_turn");
       expect(JSON.stringify(result)).toContain("ACP person allowed the write");
       const asked = result.messages.filter(
         (message: any) => message.method === "session/request_permission",
@@ -191,6 +194,8 @@ test(
         `Use only the write_file tool to overwrite ${target}.`,
         TIMEOUT,
       );
+      expect(result.promptResult.error).toBeUndefined();
+      expect(result.promptResult.result.stopReason).toBe("end_turn");
       expect(JSON.stringify(result)).toContain("ACP review retried");
       expect(readFileSync(target, "utf-8")).toBe("JUNKET_ACP_REVIEW_RETRIED");
       expect(reviewRequests(fixture)).toHaveLength(3);
@@ -287,6 +292,12 @@ test(
       expect(turnRequests(fixture)).toHaveLength(5);
       for (const request of turnRequests(fixture).slice(1)) {
         expect(JSON.stringify(request.body)).toContain("review_caution");
+      }
+      // Each held call's own result names the caution, not only the text of the
+      // request that carried it.
+      for (let index = 1; index <= 4; index += 1) {
+        const held = toolResultText(turnRequests(fixture)[index]!.body, `recovery_call_${index}`);
+        expect(JSON.parse(held).error?.reason, `recovery_call_${index}`).toBe("review_caution");
       }
       expect(readFileSync(target, "utf8")).toBe("before");
       expect(client.stderr).toBe("");
