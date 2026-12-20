@@ -55,23 +55,29 @@ async function openSession(fixture: Fixture): Promise<{ client: AcpClient; creat
     env: { ...fixture.env, JUNKET_SOUND: "0" },
     args: ["acp"],
   });
-  await client.request(
-    "initialize",
-    { protocolVersion: 1, clientCapabilities: { session: { notices: {} } } },
-    1,
-  );
-  const created = (await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2)) as any;
-  expect(created.error).toBeUndefined();
-  await client.readLine();
-  return { client, created };
+  try {
+    await client.request(
+      "initialize",
+      { protocolVersion: 1, clientCapabilities: { session: { notices: {} } } },
+      1,
+    );
+    const created = (await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2)) as any;
+    expect(created.error).toBeUndefined();
+    await client.readLine();
+    return { client, created };
+  } catch (err) {
+    // The caller has no handle yet, so close the child before it rethrows.
+    await client.close();
+    throw err;
+  }
 }
 
 test("a ConfigChange hook refuses an effort change over ACP, and the session keeps its effort", async () => {
   const fixture = createConfiguredProviderFixture();
   const hookInput = join(fixture.workspace, "effort-config-change.json");
-  await writeConfigChangeHooks(fixture, hookInput, "echo 'effort stays' >&2; exit 2");
   let client: AcpClient | undefined;
   try {
+    await writeConfigChangeHooks(fixture, hookInput, "echo 'effort stays' >&2; exit 2");
     const session = await openSession(fixture);
     client = session.client;
     // A model request returns the options, so it shows the effort the session has now.
@@ -102,9 +108,9 @@ test("a ConfigChange hook refuses an effort change over ACP, and the session kee
 test("an allowing ConfigChange hook lets ACP change the effort, with the TUI's fields", async () => {
   const fixture = createConfiguredProviderFixture();
   const hookInput = join(fixture.workspace, "effort-config-change.json");
-  await writeConfigChangeHooks(fixture, hookInput, "exit 0");
   let client: AcpClient | undefined;
   try {
+    await writeConfigChangeHooks(fixture, hookInput, "exit 0");
     const session = await openSession(fixture);
     client = session.client;
     const initial = (await client.request("session/set_config_option", { configId: "model", value: "local-model" }, 3)) as any;
