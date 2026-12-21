@@ -119,10 +119,26 @@ pub fn build_for(definition: *const definitions.Definition, alloc: Allocator, re
 /// How a connection's protocol reads a successful streamed reply.
 fn consumer(protocol: definitions.Protocol) transport.ConsumeFn {
     return switch (protocol) {
-        .@"openai-chat-completions" => consume,
+        .@"openai-chat-completions" => consume_configured,
         .@"openai-responses" => responses.consume,
         .@"anthropic-messages" => consume_messages,
     };
+}
+
+/// A Chat Completions reply the content filter blocked ends as a completed
+/// reply with `content_filter`, as the Gateway and Responses providers return
+/// it, so the agent loop resends a blocked reply and lets `junket acp` end
+/// the prompt as refused (`src/acp/prompt.zig:247`). The codec by itself
+/// reports `error.ContentFiltered`.
+fn content_filter_as_result(outcome: anyerror!streams.Result) anyerror!streams.Result {
+    return outcome catch |err| switch (err) {
+        error.ContentFiltered => .{ .completed = .{ .completion = .{ .finish_reason = .content_filter } } },
+        else => |failure| return failure,
+    };
+}
+
+fn consume_configured(alloc: Allocator, reader: *std.Io.Reader, request: streams.ModelRequest, progress: ?sse.Progress) anyerror!streams.Result {
+    return content_filter_as_result(consume(alloc, reader, request, progress));
 }
 
 /// Which replay parts a connection's protocol keeps for a later request.
@@ -603,4 +619,16 @@ test "eb03: ChatMessage.input_id leaves configured protocol request bodies byte-
         defer alloc.free(body_with);
         try std.testing.expectEqualStrings(body_without, body_with);
     }
+}
+
+test "a configured chat reply blocked by the content filter is a completed reply with content_filter" {
+    const alloc = std.testing.allocator;
+    var blocked = try content_filter_as_result(error.ContentFiltered);
+    defer blocked.deinit(alloc);
+    try std.testing.expectEqual(types.ProviderFinishReason.content_filter, blocked.completed.completion.finish_reason.?);
+    // Every other outcome passes through untouched.
+    var stopped = try content_filter_as_result(streams.Result{ .completed = .{ .completion = .{ .finish_reason = .stop } } });
+    defer stopped.deinit(alloc);
+    try std.testing.expectEqual(types.ProviderFinishReason.stop, stopped.completed.completion.finish_reason.?);
+    try std.testing.expectError(error.IncompleteStream, content_filter_as_result(error.IncompleteStream));
 }

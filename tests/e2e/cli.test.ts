@@ -8265,32 +8265,32 @@ describe("junket ask --model", () => {
 });
 
 describe("junket ask --json recovery", () => {
-  // A configured provider reports a filtered reply as a model error rather
-  // than a completion the recovery loop resends, so the turn ends at once.
-  // The public error name still matches the gateway route's ("ModelError"),
-  // and text the filter blocked stays in the output as a partial answer.
+  // A blocked reply reaches the recovery loop as a completed `content_filter`
+  // reply, so junket resends it a few times and then ends the turn with the
+  // recovery details and any blocked text kept as a partial answer.
   test(
-    "junket ask --json reports ModelError and keeps blocked text as partial",
+    "junket ask --json reports recovery.attempt and partial across content-filter outcomes",
     async () => {
-      const cases = [
-        { label: "blocked before any text", delta: undefined, output: "", partial: false },
-        { label: "blocked after text", delta: "FILTERED_PREVIEW ", output: "FILTERED_PREVIEW ", partial: true },
-      ];
-      for (const item of cases) {
+      const sseContentFilter = (partialText?: string) =>
+        fakeGatewaySse([
+          ...(partialText ? [{ type: "text-delta", id: "t_cf", delta: partialText }] : []),
+          { type: "finish", finishReason: { unified: "content-filter", raw: "content_filter" } },
+        ]);
+
+      // (a) blocked 4 times before output: attempt 4, no partial field
+      {
         const home = createIsolatedTestHome();
         const workspace = join(home, "workspace");
         mkdirSync(workspace, { recursive: true });
-        // Each ask is a fresh process, so give each one a fresh filtered reply
-        // rather than letting the JSON ask consume the only queued response.
-        const gateway = startFxDynamicGateway(async () =>
-          fakeGatewaySse([
-            ...(item.delta ? [{ type: "text-delta", id: "t_cf", delta: item.delta }] : []),
-            { type: "finish", finishReason: { unified: "content-filter", raw: "content_filter" } },
-          ]),
-        );
+        const gateway = startFxGateway([
+          sseContentFilter(),
+          sseContentFilter(),
+          sseContentFilter(),
+          sseContentFilter(),
+        ]);
         try {
           const env = {
-            AI_GATEWAY_API_KEY: `fake-cf-${item.partial ? "text" : "empty"}-key`,
+            AI_GATEWAY_API_KEY: "fake-cf-a-key",
             VERCEL_OIDC_TOKEN: undefined,
             HOME: home,
             JUNKET_MODEL: undefined,
@@ -8299,31 +8299,108 @@ describe("junket ask --json recovery", () => {
             JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
             JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
           };
-          const res = await runFx(["ask", "--json", "--no-save", "filtered reply"], {
-            cwd: workspace,
-            env,
-            timeoutMs: TIMEOUT,
-          });
-          expect(res.code, item.label).toBe(1);
+          const res = await runFx(["ask", "--json", "--no-save", "blocked 4x"], { cwd: workspace, env, timeoutMs: TIMEOUT });
+          expect(res.code).toBe(1);
           const json = JSON.parse(res.stdout);
           expect(json.exit_code).toBe(1);
-          expect(json.output).toBe(item.output);
+          expect(json.output).toBe("");
           expect(json.final_output).toBe("");
           expect(json.error).toBe("ModelError");
-          expect("partial" in json).toBe(item.partial);
-          expect("recovery" in json).toBe(false);
-          expect(gateway.requestCount(), item.label).toBe(1);
+          expect(json.recovery).toMatchObject({ state: "failed", attempt: 4, cause: "content_filter" });
+          expect("partial" in json).toBe(false);
+        } finally {
+          gateway.stop();
+          cleanupIsolatedTestHome(home);
+        }
+      }
 
-          const streamRes = await runFx(["ask", "--stream-events", "--no-save", "filtered reply"], {
-            cwd: workspace,
-            env,
-            timeoutMs: TIMEOUT,
-          });
-          expect(streamRes.code, item.label).toBe(1);
-          expect(gateway.requestCount(), item.label).toBe(2);
+      // (b) partial text on all 4: attempt 4, "partial": true, exit 1 (both --json and --stream-events)
+      {
+        const home = createIsolatedTestHome();
+        const workspace = join(home, "workspace");
+        mkdirSync(workspace, { recursive: true });
+        const gateway = startFxGateway([
+          sseContentFilter("PARTIAL_1 "),
+          sseContentFilter("PARTIAL_2 "),
+          sseContentFilter("PARTIAL_3 "),
+          sseContentFilter("PARTIAL_4"),
+          sseContentFilter("PARTIAL_1 "),
+          sseContentFilter("PARTIAL_2 "),
+          sseContentFilter("PARTIAL_3 "),
+          sseContentFilter("PARTIAL_4"),
+        ]);
+        try {
+          const env = {
+            AI_GATEWAY_API_KEY: "fake-cf-b-key",
+            VERCEL_OIDC_TOKEN: undefined,
+            HOME: home,
+            JUNKET_MODEL: undefined,
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          };
+          const res = await runFx(["ask", "--json", "--no-save", "partial 4x"], { cwd: workspace, env, timeoutMs: TIMEOUT });
+          expect(res.code).toBe(1);
+          const json = JSON.parse(res.stdout);
+          expect(json.exit_code).toBe(1);
+          expect(json.output).toBe("PARTIAL_4");
+          expect(json.final_output).toBe("");
+          expect(json.partial).toBe(true);
+          expect(json.error).toBe("ModelError");
+          expect(json.recovery).toMatchObject({ state: "failed", attempt: 4, cause: "content_filter" });
+
+          const streamRes = await runFx(["ask", "--stream-events", "--no-save", "partial 4x"], { cwd: workspace, env, timeoutMs: TIMEOUT });
+          expect(streamRes.code).toBe(1);
           const streamLines = streamRes.stdout.trimEnd().split("\n");
-          expect(streamLines, item.label).toHaveLength(2);
-          expect(`{${streamLines[1]!.slice('{"type":"result",'.length)}\n`).toBe(res.stdout);
+          expect(streamLines).toHaveLength(2);
+          expect(JSON.parse(streamLines[0]!).type).toBe("turn_start");
+          const resultLine = streamLines[1]!;
+          expect(resultLine.startsWith('{"type":"result",')).toBe(true);
+          expect(`{${resultLine.slice('{"type":"result",'.length)}\n`).toBe(res.stdout);
+          expect(JSON.parse(resultLine)).toMatchObject({
+            type: "result",
+            exit_code: 1,
+            output: "PARTIAL_4",
+            final_output: "",
+            partial: true,
+            error: "ModelError",
+            recovery: { state: "failed", attempt: 4, cause: "content_filter" },
+          });
+        } finally {
+          gateway.stop();
+          cleanupIsolatedTestHome(home);
+        }
+      }
+
+      // (c) partial then a good resend: exit 0, no partial field, recovery recovered
+      {
+        const home = createIsolatedTestHome();
+        const workspace = join(home, "workspace");
+        mkdirSync(workspace, { recursive: true });
+        const gateway = startFxGateway([
+          sseContentFilter("PARTIAL_BEFORE_RECOVERY "),
+          fakeGatewayFinalText("CLEAN_FINAL_ANSWER"),
+        ]);
+        try {
+          const env = {
+            AI_GATEWAY_API_KEY: "fake-cf-c-key",
+            VERCEL_OIDC_TOKEN: undefined,
+            HOME: home,
+            JUNKET_MODEL: undefined,
+            JUNKET_DISABLE_KEYCHAIN: "1",
+            JUNKET_GATEWAY_BASE_URL: gateway.baseUrl,
+            JUNKET_GATEWAY_CHAT_URL: gateway.chatUrl,
+            JUNKET_TEST_GATEWAY_MODELS_URL: `${gateway.baseUrl}/coding-agent/v1/models`,
+          };
+          const res = await runFx(["ask", "--json", "--no-save", "partial then recovered"], { cwd: workspace, env, timeoutMs: TIMEOUT });
+          expect(res.code, res.stderr).toBe(0);
+          const json = JSON.parse(res.stdout);
+          expect(json.exit_code).toBe(0);
+          expect(json.output).toBe("CLEAN_FINAL_ANSWER");
+          expect(json.final_output).toBe("CLEAN_FINAL_ANSWER");
+          expect("partial" in json).toBe(false);
+          expect(json.recovery).toMatchObject({ state: "recovered", attempt: 2, cause: "content_filter" });
         } finally {
           gateway.stop();
           cleanupIsolatedTestHome(home);
