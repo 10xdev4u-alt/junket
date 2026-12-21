@@ -3,15 +3,16 @@
 // target's nested rules, an attachment's folder note without moving the
 // instructions, non-workspace sources omitted with notices, a failed attempt
 // retried with the note once, an unreadable rule file reported in the note, and
-// a hundred-folder attachment bounded by the selection cap. `acp.test.ts` drove
-// these on the retired gateway route; every claim is about the context notes
-// junket builds, not the model's route (D-20).
+// a hundred-folder attachment bounded by the selection cap, a changed rule file
+// replaced once, and a kill mid-request followed by a single delivery.
+// `acp.test.ts` drove these on the retired gateway route; every claim is about
+// the context notes junket builds, not the model's route (D-20).
 import { expect, test } from "bun:test";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ignoresFileModes } from "./file-modes";
-import { AcpClient, runPrompt, runPromptBlocks } from "./fixtures/acp-client";
+import { AcpClient, runPrompt, runPromptBlocks, waitForCondition } from "./fixtures/acp-client";
 import {
   completion as configuredCompletion,
   conversationText,
@@ -31,7 +32,7 @@ const isReview = (body: any) =>
 
 /// One scripted reply per turn; the title carries the prompt alone and is
 /// answered without taking a step, and an auto-mode review is answered clear.
-function scripted(replies: Array<(model: string) => Response>) {
+function scripted(replies: Array<(model: string) => Response | Promise<Response>>) {
   let turn = 0;
   return (body: any) => {
     if (isReview(body)) {
@@ -468,6 +469,117 @@ test(
       expect(promptExtends(body, again)).toBe(true);
       expect(occurrenceCount(latestPromptText(again), "<scoped-rules from=")).toBeLessThanOrEqual(32);
       expect(latestPromptText(again).length).toBeLessThan(128 * 1024);
+      expect(client.stderr).toBe("");
+    } finally {
+      await client?.close();
+      fixture.close();
+    }
+  },
+  TIMEOUT * 2,
+);
+
+test(
+  "attached folder rules that changed between turns are sent again once, as replacing the earlier copy",
+  async () => {
+    const fixture = createConfiguredProviderFixture(scripted([
+      finalReply("ACP_CHANGED_ONE"),
+      finalReply("ACP_CHANGED_TWO"),
+      finalReply("ACP_CHANGED_THREE"),
+    ]));
+    const docs = join(fixture.workspace, "docs");
+    mkdirSync(docs, { recursive: true });
+    writeFileSync(join(docs, "AGENTS.md"), "ACP_CHANGED_RULE_ONE\n");
+    for (const name of ["a.md", "b.md"]) writeFileSync(join(docs, name), `${name}\n`);
+    const attach = (name: string) => ({
+      type: "resource",
+      resource: { uri: pathToFileURL(join(docs, name)).href, text: `ATTACHED_${name}` },
+    });
+    let client: AcpClient | undefined;
+    try {
+      client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+      await startAutoSession(client);
+      await runPrompt(client, "Hello.", TIMEOUT);
+      await runPromptBlocks(client, [{ type: "text", text: "First look." }, attach("a.md")], TIMEOUT);
+      writeFileSync(join(docs, "AGENTS.md"), "ACP_CHANGED_RULE_TWO, now longer\n");
+      await runPromptBlocks(client, [{ type: "text", text: "Second look." }, attach("b.md")], TIMEOUT);
+
+      const turns = turnRequests(fixture);
+      const [first, second, third] = turns.map((turn) => turn.body);
+      expect(instructionsText(third!)).toBe(instructionsText(first!));
+      expect(promptExtends(second!, third!)).toBe(true);
+      expect(occurrenceCount(JSON.stringify(third), "ACP_CHANGED_RULE_ONE")).toBe(1);
+      expect(occurrenceCount(JSON.stringify(third), "ACP_CHANGED_RULE_TWO")).toBe(1);
+      expect(latestPromptText(third!).trimEnd().endsWith(
+        "The rules below replace the earlier copy from the same file.\n\n" +
+          acpRulesBlock("docs", "ACP_CHANGED_RULE_TWO, now longer"),
+      )).toBe(true);
+      expect(client.stderr).toBe("");
+    } finally {
+      await client?.close();
+      fixture.close();
+    }
+  },
+  TIMEOUT,
+);
+
+test(
+  "after a kill during the request that carried the attached rules, the next attachment from the folder is delivered once",
+  async () => {
+    const fixture = createConfiguredProviderFixture(scripted([
+      finalReply("ACP_KILL_ONE"),
+      // The request that carries the note never gets an answer.
+      () => new Promise<Response>(() => {}),
+      finalReply("ACP_KILL_THREE"),
+      finalReply("ACP_KILL_FOUR"),
+    ]));
+    const docs = join(fixture.workspace, "docs");
+    mkdirSync(docs, { recursive: true });
+    writeFileSync(join(docs, "AGENTS.md"), "ACP_KILL_RULE\n");
+    for (const name of ["a.md", "b.md"]) writeFileSync(join(docs, name), `${name}\n`);
+    const attach = (name: string) => ({
+      type: "resource",
+      resource: { uri: pathToFileURL(join(docs, name)).href, text: `ATTACHED_${name}` },
+    });
+    let client: AcpClient | undefined;
+    try {
+      client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+      const sessionId = await startAutoSession(client);
+      await runPrompt(client, "Hello.", TIMEOUT);
+      client.send({
+        jsonrpc: "2.0",
+        id: 40,
+        method: "session/prompt",
+        params: { prompt: [{ type: "text", text: "Look at this." }, attach("a.md")] },
+      });
+      await waitForCondition(
+        "held request that carries the note",
+        () => turnRequests(fixture).length === 2,
+        TIMEOUT,
+      );
+      expect(occurrenceCount(JSON.stringify(turnRequests(fixture)[1]!.body), "ACP_KILL_RULE")).toBe(1);
+      const exited = client.waitForExit();
+      client.kill("SIGKILL");
+      await exited;
+      expect(client.signalCode).toBe("SIGKILL");
+      client = undefined;
+
+      client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+      await client.request("initialize", { protocolVersion: 1 }, 10);
+      client.send({
+        jsonrpc: "2.0",
+        id: 11,
+        method: "session/load",
+        params: { sessionId, cwd: fixture.workspace, mcpServers: [] },
+      });
+      while (((await client.readLine()) as any).id !== 11) { /* replayed history */ }
+      await client.request("session/set_mode", { modeId: "auto" }, 12);
+      await runPromptBlocks(client, [{ type: "text", text: "Try again." }, attach("b.md")], TIMEOUT);
+      const turns = turnRequests(fixture);
+      const last = turns.at(-1)!.body;
+      expect(instructionsText(last)).toBe(instructionsText(turns[0]!.body));
+      // The rules the killed turn never saved are not counted as delivered,
+      // and they are not sent twice.
+      expect(occurrenceCount(JSON.stringify(last), "ACP_KILL_RULE")).toBe(1);
       expect(client.stderr).toBe("");
     } finally {
       await client?.close();
