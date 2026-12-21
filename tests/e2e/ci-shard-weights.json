@@ -142,5 +142,6 @@
   { "file": "acp-config-hooks.test.ts", "weight": 1 },
   { "file": "acp-continue-recovery.test.ts", "weight": 1 },
   { "file": "acp-continue-recovery-save.test.ts", "weight": 1 },
-  { "file": "acp-legacy-elicitation.test.ts", "weight": 1 }
+  { "file": "acp-legacy-elicitation.test.ts", "weight": 1 },
+  { "file": "acp-safety-review.test.ts", "weight": 1 }
 ]
