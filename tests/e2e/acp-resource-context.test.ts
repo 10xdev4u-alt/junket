@@ -565,21 +565,31 @@ test(
 
       client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
       await client.request("initialize", { protocolVersion: 1 }, 10);
-      client.send({
-        jsonrpc: "2.0",
-        id: 11,
-        method: "session/load",
-        params: { sessionId, cwd: fixture.workspace, mcpServers: [] },
-      });
-      while (((await client.readLine()) as any).id !== 11) { /* replayed history */ }
+      const loaded = (await client.request(
+        "session/load",
+        { sessionId, cwd: fixture.workspace, mcpServers: [] },
+        11,
+      )) as any;
+      expect(loaded.error).toBeUndefined();
       await client.request("session/set_mode", { modeId: "auto" }, 12);
-      await runPromptBlocks(client, [{ type: "text", text: "Try again." }, attach("b.md")], TIMEOUT);
+      const retry = await runPromptBlocks(client, [{ type: "text", text: "Try again." }, attach("b.md")], TIMEOUT);
+      expect(retry.promptResult.error).toBeUndefined();
+      expect(retry.promptResult.result.stopReason).toBe("end_turn");
       const turns = turnRequests(fixture);
+      // The initial prompt, the killed turn, and this retry: a request that
+      // never reached the provider cannot stand in for the retry.
+      expect(turns).toHaveLength(3);
       const last = turns.at(-1)!.body;
       expect(instructionsText(last)).toBe(instructionsText(turns[0]!.body));
       // The rules the killed turn never saved are not counted as delivered,
-      // and they are not sent twice.
+      // and they are not sent twice: the saved turn keeps the rule text once,
+      // and the retry's own attachment to the same folder carries the reminder.
       expect(occurrenceCount(JSON.stringify(last), "ACP_KILL_RULE")).toBe(1);
+      const fresh = latestPromptText(last);
+      expect(fresh).toContain("ATTACHED_b.md");
+      expect(fresh.trimEnd().endsWith(
+        '<scoped-rules-reminder from="docs/AGENTS.md" scope="docs">The rules junket added earlier for this folder still apply.</scoped-rules-reminder>',
+      )).toBe(true);
       expect(client.stderr).toBe("");
     } finally {
       await client?.close();
