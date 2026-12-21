@@ -388,3 +388,41 @@ test(
   },
   TIMEOUT * 2,
 );
+
+test(
+  "ACP continueRecovery after a cancelled turn answers that there is no interrupted turn",
+  async () => {
+    const prompt = "ACP cancelled-turn prompt";
+    // The cancelled turn's own request is held, then the cancel ends the turn:
+    // nothing was interrupted, so the next continue is refused.
+    const fixture = createConfiguredProviderFixture(scripted((body, text) => {
+      if (text.includes(prompt)) return new Promise<Response>(() => {});
+      return configuredCompletion(body.model, "UNRELATED");
+    }));
+    let client: AcpClient | undefined;
+    try {
+      client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+      await startAutoSession(client);
+      sendPrompt(client, 40, prompt);
+      await waitForCondition("the first request", () => turnRequests(fixture).length === 1, TIMEOUT);
+      client.send({ jsonrpc: "2.0", id: 41, method: "session/cancel", params: {} });
+      const responses = new Map<number, any>();
+      while (responses.size < 2) {
+        const message = await client.readLine() as any;
+        if (message.id === 40 || message.id === 41) responses.set(message.id, message);
+      }
+      expect(responses.get(40)?.result?.stopReason).toBe("cancelled");
+
+      sendContinueRecovery(client, 42);
+      const refused = await readResponse(client, 42, TIMEOUT) as any;
+      expect(refused.error.code).toBe(-32602);
+      expect(refused.error.message).toBe("No interrupted turn to resume");
+      expect(turnRequests(fixture)).toHaveLength(1);
+      expect(client.stderr).toBe("");
+    } finally {
+      await client?.close();
+      fixture.close();
+    }
+  },
+  TIMEOUT,
+);
