@@ -258,7 +258,9 @@ test "chat completions error masking releases partial allocations" {
 }
 
 fn validate_arguments(alloc: Allocator, text: []const u8) Error!void {
-    try check_json_depth(text);
+    // classifyFunctionInput applies the stringify depth bound (256 levels),
+    // so a valid 65+-deep call stays replayable and a deeper one is refused
+    // as malformed JSON like the Responses provider does.
     if (try types.ToolArgumentIntegrity.classifyFunctionInput(alloc, text) != .valid) return error.InvalidToolArguments;
 }
 
@@ -990,10 +992,13 @@ pub const Reducer = struct {
         }
         // Unadvertised names and invalid arguments are returned as sent. The tool
         // loop decides whether such a call runs and answers the rest, and the
-        // permission reviewer retries a malformed decision.
+        // permission reviewer retries a malformed decision. Arguments nested
+        // past the stringify bound are not rejected here: the tool loop's
+        // `ToolArgumentIntegrity.classifySerialized` marks them malformed JSON
+        // and fails that call, as the Responses provider does
+        // (`src/core/shared/types.zig:1058`).
         for (self.tools.items) |tool| {
             try function_tools.validate_name(tool.name.items);
-            try check_json_depth(tool.arguments.items);
         }
         try self.assign_tool_ids();
         const provider_state = self.reasoning_state() catch |err| switch (err) {
@@ -3271,4 +3276,33 @@ test "chat completions prose resembling a call stays prose and cancellation afte
     try test_accept(&cancelled, test_stop);
     try test_accept(&cancelled, "[DONE]");
     try std.testing.expectError(error.Cancelled, cancelled.finish(true));
+}
+
+test "chat completions returns deeply nested tool arguments as sent and replays valid history up to the stringify bound" {
+    const alloc = std.testing.allocator;
+    // A model can emit arguments nested past the 64-level parse limit; the
+    // codec returns them as sent so the tool loop marks that call malformed
+    // JSON and the turn goes on, as the Responses provider does.
+    const deep_arguments = text_utils.repeat("[", 600) ++ text_utils.repeat("]", 600);
+    const deep_chunk = "{\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call-deep\",\"type\":\"function\",\"function\":{\"name\":\"read_file\",\"arguments\":\"" ++ deep_arguments ++ "\"}}]}}]}";
+    var reducer = try Reducer.init(alloc, test_tool_request(), .{});
+    defer reducer.deinit();
+    try test_accept(&reducer, deep_chunk);
+    var result = try test_finish(&reducer, test_tools_finish);
+    defer result.deinit(alloc);
+    try std.testing.expectEqual(@as(usize, 1), result.completed.completion.tool_calls.len);
+    try std.testing.expectEqualStrings(deep_arguments, result.completed.completion.tool_calls[0].arguments_json);
+    // History replay accepts a valid call nested past the 64-level parse limit
+    // but within the 256-level stringify bound.
+    const history_arguments = "{\"pad\":" ++ text_utils.repeat("[", 100) ++ text_utils.repeat("]", 100) ++ "}";
+    const call: types.ToolCall = .{ .id = "call-deep", .name = "read_file", .arguments_json = history_arguments };
+    var request = test_tool_request();
+    const messages = [_]types.ChatMessage{
+        .{ .role = .assistant, .tool_calls = &.{call} },
+        .{ .role = .tool, .tool_call_id = call.id, .tool_name = call.name, .content = "result" },
+    };
+    request.messages = &messages;
+    const body = try build_request(alloc, request, .{});
+    defer alloc.free(body);
+    try std.testing.expect(std.mem.find(u8, body, "\\\"pad\\\":[[[[") != null);
 }
