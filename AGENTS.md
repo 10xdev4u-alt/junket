@@ -330,6 +330,7 @@ cd tests/e2e && bun test acp-mcp-load-replay.test.ts     # a loaded session repl
 cd tests/e2e && bun test acp-steer-kill.test.ts         # a held steer across a kill, delivered or withdrawn (in CI)
 cd tests/e2e && bun test acp-mcp-titles.test.ts         # an MCP call's title, trimmed or the name (in CI)
 cd tests/e2e && bun test acp-mcp-http-auth.test.ts      # MCP auth guidance and bearer headers (in CI)
+cd tests/e2e && bun test acp-shell-tty.test.ts        # a managed shell TTY command runs through ACP (in CI)
 cd tests/e2e && bun test acp-client.test.ts          # the ACP test client's reader (in CI)
 cd tests/e2e && bun test acp-modes.test.ts           # the ACP permission-mode surface (in CI)
 cd tests/e2e && bun test acp-frames.test.ts          # the ACP frame boundary (in CI)
