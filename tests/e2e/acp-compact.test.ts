@@ -169,11 +169,11 @@ test(
       (model) => configuredCompletion(model, "Second reply."),
       (model) => configuredCompletion(model, "Condensed notes from reading notes.txt."),
     ]));
-    writeFileSync(join(fixture.workspace, "notes.txt"), "ACP_COMPACT_TRACE_LINE\n".repeat(3_500));
-    (fixture.settings.providers.local.model_metadata as Record<string, any>)["local-model"].context_window = 128_000;
-    fixture.save();
     let client: AcpClient | undefined;
     try {
+      writeFileSync(join(fixture.workspace, "notes.txt"), "ACP_COMPACT_TRACE_LINE\n".repeat(3_500));
+      (fixture.settings.providers.local.model_metadata as Record<string, any>)["local-model"].context_window = 128_000;
+      fixture.save();
       client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
       await startAutoSession(client);
       expect((await runPrompt(client, "Read notes.txt.", TIMEOUT)).promptResult.result.stopReason).toBe("end_turn");
@@ -260,10 +260,10 @@ for (const { model, notices } of [
         (replyModel) => configuredCompletion(replyModel, "Condensed notes from reading notes.txt."),
         (replyModel) => configuredCompletion(replyModel, "ACP_AFTER_COMPACT_NOTE"),
       ]));
-      writeFileSync(join(fixture.workspace, "notes.txt"), "ACP_MANUAL_COMPACT_NOTE_LINE\n".repeat(3_500));
-      useModel(fixture, model);
       let client: AcpClient | undefined;
       try {
+        writeFileSync(join(fixture.workspace, "notes.txt"), "ACP_MANUAL_COMPACT_NOTE_LINE\n".repeat(3_500));
+        useModel(fixture, model);
         client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
         await startNoticeSession(client, fixture.workspace, notices ? { session: { notices: {} } } : {});
         expect((await noticeTurn(client, "Read notes.txt.")).stopReason).toBe("end_turn");
@@ -361,13 +361,13 @@ test(
       }
       return configuredCompletion(body.model, "Post-cancel follow-up.");
     });
-    writeFileSync(join(fixture.workspace, "big.txt"), "ACP_CANCEL_COMPACT_LINE\n".repeat(4_000));
-    // The saved-thinking note names OpenAI and Anthropic models
-    // (`src/gateway/vercel_model_policy.zig:85-100`), so the session runs on
-    // the OpenAI id the source used.
-    useModel(fixture, FAKE_GATEWAY_MODEL);
     let client: AcpClient | undefined;
     try {
+      writeFileSync(join(fixture.workspace, "big.txt"), "ACP_CANCEL_COMPACT_LINE\n".repeat(4_000));
+      // The saved-thinking note names OpenAI and Anthropic models
+      // (`src/gateway/vercel_model_policy.zig:85-100`), so the session runs on
+      // the OpenAI id the source used.
+      useModel(fixture, FAKE_GATEWAY_MODEL);
       client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
       const sessionId = await startAutoSession(client);
 
@@ -463,13 +463,13 @@ test(
       (model) => configuredCompletion(model, "Second reply."),
       (model) => configuredCompletion(model, "ACP_AFTER_BLOCKED_COMPACT"),
     ]));
-    writeFileSync(join(fixture.workspace, "big.txt"), "ACP_COMPACT_HOOK_BLOCK_LINE\n".repeat(4_000));
     const prePayload = join(fixture.home, "pre-compact.json");
-    await trustCompactHooks(fixture, {
-      PreCompact: [{ hooks: [{ type: "command", command: `cat > '${prePayload}'; echo 'Blocked by policy' >&2; exit 2` }] }],
-    });
     let client: AcpClient | undefined;
     try {
+      writeFileSync(join(fixture.workspace, "big.txt"), "ACP_COMPACT_HOOK_BLOCK_LINE\n".repeat(4_000));
+      await trustCompactHooks(fixture, {
+        PreCompact: [{ hooks: [{ type: "command", command: `cat > '${prePayload}'; echo 'Blocked by policy' >&2; exit 2` }] }],
+      });
       client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
       await startNoticeSession(client, fixture.workspace, { session: { notices: {} } });
       expect((await noticeTurn(client, "Read big.txt.")).stopReason).toBe("end_turn");
@@ -518,13 +518,13 @@ test(
       (model) => configuredCompletion(model, "Condensed notes from reading big.txt."),
       (model) => configuredCompletion(model, "ACP_AFTER_POST_COMPACT"),
     ]));
-    writeFileSync(join(fixture.workspace, "big.txt"), "ACP_COMPACT_POST_HOOK_LINE\n".repeat(4_000));
     const postPayload = join(fixture.home, "post-compact.json");
-    await trustCompactHooks(fixture, {
-      PostCompact: [{ hooks: [{ type: "command", command: `cat > '${postPayload}'` }] }],
-    });
     let client: AcpClient | undefined;
     try {
+      writeFileSync(join(fixture.workspace, "big.txt"), "ACP_COMPACT_POST_HOOK_LINE\n".repeat(4_000));
+      await trustCompactHooks(fixture, {
+        PostCompact: [{ hooks: [{ type: "command", command: `cat > '${postPayload}'` }] }],
+      });
       client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
       await startAutoSession(client);
       expect((await runPrompt(client, "Read big.txt.", TIMEOUT)).promptResult.result.stopReason).toBe("end_turn");
@@ -583,9 +583,9 @@ test(
       if (turnRequestsSeen === 3) return configuredCompletion(body.model, "Second reply.");
       return configuredCompletion(body.model, "ACP_AFTER_FAILED_COMPACT");
     });
-    writeFileSync(join(fixture.workspace, "big.txt"), "ACP_COMPACT_PROVIDER_ERROR_LINE\n".repeat(4_000));
     let client: AcpClient | undefined;
     try {
+      writeFileSync(join(fixture.workspace, "big.txt"), "ACP_COMPACT_PROVIDER_ERROR_LINE\n".repeat(4_000));
       client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
       await startAutoSession(client);
       expect((await runPrompt(client, "Read big.txt.", TIMEOUT)).promptResult.result.stopReason).toBe("end_turn");
