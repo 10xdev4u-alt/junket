@@ -335,10 +335,8 @@ describe("Ctrl+O full detail", () => {
   // Chat Completions codec reports a stream that stops before its
   // `finish_reason` as `IncompleteStream` (src/gateway/chat_completions_protocol.zig:695,977),
   // which is neither an unreadable reply nor a network failure
-  // (src/gateway/client.zig:114-121), so no resend is made. The block that
-  // finished this turn before the port is a stream error too
-  // (src/gateway/chat_completions_protocol.zig:980). What both keep is the
-  // text they sent, shown above the turn's error, live and after a resume.
+  // (src/gateway/client.zig:114-121), so no resend is made. What it keeps is
+  // the text it sent, shown above the turn's error, live and after a resume.
   test.skipIf(!tmuxAvailable())("a cut-off reply ends the turn after the text it sent, live and after a resume", async () => {
     // Some text, then the stream ends without its finish.
     const cutOff = fakeGatewaySse([{ type: "text-delta", id: "answer_1", delta: "CUT_OFF_PART" }]);
@@ -445,10 +443,7 @@ describe("Ctrl+O full detail", () => {
     }
   }, 120_000);
 
-  // The block ends the turn instead of asking, for the reason above the
-  // previous test: a configured connection's block is a stream error, so the
-  // text it kept stays above that error, live and after a resume.
-  test.skipIf(!tmuxAvailable())("a blocked reply that kept its text shows under that text and above the turn's error, live and after a resume", async () => {
+  test.skipIf(!tmuxAvailable())("a blocked reply that kept its text shows under that text and above the turn's end, live and after a resume", async () => {
     const blocked = () =>
       fakeGatewaySse([
         { type: "text-delta", id: "answer_1", delta: "KEPT_BLOCKED_PART" },
@@ -459,23 +454,23 @@ describe("Ctrl+O full detail", () => {
     try {
       session = await start(shellQuote(binary), env.workspace, env.env);
       await session.sendText("Block me four times");
-      await session.waitForText("Request failed", TIMEOUT);
+      await session.waitForText("press Esc and rephrase", TIMEOUT);
+      // At junket's question, one Esc ends the turn.
+      await session.sendKeys("Escape");
+      await session.waitForText("What can junket do differently?", TIMEOUT);
       await session.waitForComposer(TIMEOUT);
       const live = await fullDetail(session);
       expectInOrder(live, [
         ["┃ Block me four times"],
+        ["Blocked by the content filter · retrying (try 4)"],
         ["KEPT_BLOCKED_PART"],
-        ["Error ·", "ContentFiltered"],
+        ["Error ·", "content filter"],
         [`    local · ${MODEL} · no gen ID returned`],
-        ["Error ·", "Request failed: content filtered"],
+        ["▪ Cancelled"],
       ]);
       await session.kill();
       session = await start(`${shellQuote(binary)} --resume ${onlySessionId(env.home)}`, env.workspace, env.env);
-      const resumed = await fullDetail(session);
-      // The call's rows and the text it kept are the same; the turn's end says
-      // what a resumed turn says (`Error · Failed`), not the live turn's words.
-      expect(resumed.filter((row) => row.includes("ContentFiltered"))).toEqual(live.filter((row) => row.includes("ContentFiltered")));
-      expectInOrder(resumed, [["KEPT_BLOCKED_PART"], ["Error ·", "ContentFiltered"], ["Error ·", "Failed"]]);
+      expect(turnEndRows(await fullDetail(session))).toEqual(turnEndRows(live));
     } finally {
       await session?.kill();
       env.cleanup();

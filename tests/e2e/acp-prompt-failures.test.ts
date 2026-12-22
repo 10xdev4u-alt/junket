@@ -7,16 +7,17 @@
 // nested past the stringify limit fails as invalid JSON does. `acp.test.ts`
 // drove these on the retired gateway route; every claim is about the prompt's
 // outcome, not the model's route (D-20). A Chat Completions stream throws on an
-// error chunk (`src/gateway/chat_completions_protocol.zig:709`), on a
-// content_filter finish (`src/gateway/chat_completions_protocol.zig:980`), and on
-// tool arguments past 64 levels (`src/gateway/chat_completions_protocol.zig:996`),
-// so the failure, filter and deep-arguments cases use an openai-responses
-// connection instead: its error event finishes provider_error
-// (`src/gateway/responses_protocol.zig:1101-1105`) with non_retryable for a code
-// other than server_error or rate_limit_exceeded
-// (`src/gateway/responses_protocol.zig:1197-1212`), its incomplete content_filter
-// reason maps to the content_filter finish (`src/gateway/responses_protocol.zig:2649-2656`),
-// and its event depth check skips brackets inside a JSON string
+// error chunk (`src/gateway/chat_completions_protocol.zig:709`), so the
+// non-retryable failure case uses an openai-responses connection: its error
+// event finishes provider_error (`src/gateway/responses_protocol.zig:1101-1105`)
+// with non_retryable for a code other than server_error or rate_limit_exceeded
+// (`src/gateway/responses_protocol.zig:1197-1212`). The content-filter case
+// stays on openai-chat-completions: the configured consumer turns the codec's
+// ContentFiltered error into a completed content_filter reply
+// (`src/gateway/chat_completions.zig:128-142`), so the resend loop and refusal
+// path (`src/acp/prompt.zig:247-249`) run as on the gateway route. The
+// deep-arguments case uses openai-responses: its event depth check skips
+// brackets inside a JSON string
 // (`src/gateway/responses_protocol.zig:935`, `src/core/shared/json_depth.zig:29-33`)
 // so the tool loop classifies arguments past the stringify limit as malformed
 // (`src/core/shared/types.zig:1058-1059`). The length cases stay on
@@ -230,26 +231,6 @@ function responsesSerializedToolCall(
   return responsesReply(model, items);
 }
 
-function responsesIncomplete(model: string, reason: string) {
-  return responsesSse([
-    {
-      type: "response.created",
-      response: { id: "resp-local", object: "response", status: "in_progress", model, output: [] },
-    },
-    {
-      type: "response.incomplete",
-      response: {
-        id: "resp-local",
-        object: "response",
-        status: "incomplete",
-        incomplete_details: { reason },
-        model,
-        output: [],
-      },
-    },
-  ]);
-}
-
 function responsesError(code: string, message: string) {
   return responsesSse([{ type: "error", code, message }]);
 }
@@ -379,18 +360,13 @@ test(
 test(
   "content filter that blocks every resend ends the prompt as refused and leaves the server usable",
   async () => {
-    // A Chat Completions content_filter finish throws ContentFiltered
-    // (chat_completions_protocol.zig:980), so the resend loop and refusal path
-    // (orchestrator.zig:12413-12414,12432-12434; acp/prompt.zig:247-249) need a
-    // protocol that reports it as a finish: Responses maps incomplete reason
-    // content_filter to it (responses_protocol.zig:2649-2656).
+    // The configured consumer turns a Chat Completions content_filter finish
+    // into a completed content_filter reply, so the resend loop and refusal
+    // path (orchestrator.zig:12413-12414,12432-12434; acp/prompt.zig:247-249)
+    // run as they do on the gateway route.
     const replies = Array.from({ length: 4 }, () => (model: string) =>
-      responsesIncomplete(model, "content_filter"));
-    const fixture = createConfiguredProviderFixture(undefined, {
-      "/v1/responses": scripted(replies),
-    });
-    fixture.settings.providers.local.protocol = "openai-responses";
-    fixture.save();
+      chatSse(model, [{ delta: {}, finish_reason: "content_filter" }]));
+    const fixture = createConfiguredProviderFixture(scripted(replies));
     let client: AcpClient | undefined;
     try {
       client = await AcpClient.create({
