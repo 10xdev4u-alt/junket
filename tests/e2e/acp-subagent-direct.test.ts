@@ -440,7 +440,7 @@ for (const after of ["while the prompt runs", "after session/cancel"] as const) 
         }
         if (isTitle(body)) return configuredCompletion(body.model, "Fixture session");
         if (!JSON.stringify(body).includes('"name":"subagent"')) {
-          return shellCall("stdin_close_shell", `echo $$ > '${started}.tmp' && mv '${started}.tmp' '${started}'; sleep 30`)(body.model);
+          return shellCall("stdin_close_shell", `echo $$ > '${started}.tmp' && mv '${started}.tmp' '${started}'; sleep 600`)(body.model);
         }
         if (JSON.stringify(body).includes("stdin_close_call")) {
           return configuredCompletion(body.model, "ACP_STDIN_CLOSE_PARENT_DONE");
@@ -456,6 +456,7 @@ for (const after of ["while the prompt runs", "after session/cancel"] as const) 
       const childOutcomes = (sessionId: string): string[] => outcomesIn(logLines(fixture.home, sessionId) as any[]);
       const endedChildOutcomes = (sessionId: string): string[] => outcomesIn(endedLogLines(fixture.home, sessionId));
       let client: AcpClient | undefined;
+      const shellPids: number[] = [];
       try {
         client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
         const sessionId = await startAutoSessionWithHooks(client);
@@ -471,6 +472,7 @@ for (const after of ["while the prompt runs", "after session/cancel"] as const) 
         }
 
         const shellPid = Number(readFileSync(started, "utf8").trim());
+        shellPids.push(shellPid);
         client.endStdin();
         const code = await client.waitForExit(TIMEOUT);
         // The exit code and stderr together, so a failure shows what the process said.
@@ -480,8 +482,13 @@ for (const after of ["while the prompt runs", "after session/cancel"] as const) 
         // does not outlive junket. After session/cancel no prompt runs, and junket
         // stops the subagent as before.
         expect(endedChildOutcomes(sessionId)).toEqual(after === "while the prompt runs" ? [] : ["interrupted"]);
-        await waitForCondition("the subagent's command to end", () => !processAlive(shellPid), TIMEOUT);
+        await waitForCondition("the subagent's command to end", () => !processAlive(shellPid), 5_000);
       } finally {
+        for (const pid of shellPids) {
+          if (processAlive(pid)) {
+            try { process.kill(pid, "SIGKILL"); } catch {}
+          }
+        }
         await client?.close();
         fixture.close();
       }
@@ -505,8 +512,8 @@ test(
       if (isTitle(body)) return configuredCompletion(body.model, "Fixture session");
       if (!JSON.stringify(body).includes('"name":"subagent"')) {
         return promptText(body).includes("RUN_COMMAND_ONE")
-          ? shellCall("two_close_shell_one", `echo $$ > '${startedOne}.tmp' && mv '${startedOne}.tmp' '${startedOne}'; sleep 30`)(body.model)
-          : shellCall("two_close_shell_two", `trap '' TERM; echo $$ > '${startedTwo}.tmp' && mv '${startedTwo}.tmp' '${startedTwo}'; sleep 30`)(body.model);
+          ? shellCall("two_close_shell_one", `echo $$ > '${startedOne}.tmp' && mv '${startedOne}.tmp' '${startedOne}'; sleep 600`)(body.model)
+          : shellCall("two_close_shell_two", `trap '' TERM; echo $$ > '${startedTwo}.tmp' && mv '${startedTwo}.tmp' '${startedTwo}'; sleep 600`)(body.model);
       }
       if (JSON.stringify(body).includes("two_close_call_two")) {
         return configuredCompletion(body.model, "ACP_TWO_CLOSE_PARENT_DONE");
@@ -528,6 +535,7 @@ test(
         .filter((line) => line.kind === "child_finished")
         .map((line) => line.outcome);
     let client: AcpClient | undefined;
+    const shellPids: number[] = [];
     try {
       client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
       const sessionId = await startAutoSessionWithHooks(client);
@@ -536,7 +544,7 @@ test(
       await waitForPath(startedOne, TIMEOUT);
       await waitForPath(startedTwo, TIMEOUT);
 
-      const shellPids = [startedOne, startedTwo].map((path) => Number(readFileSync(path, "utf8").trim()));
+      shellPids.push(...[startedOne, startedTwo].map((path) => Number(readFileSync(path, "utf8").trim())));
       client.endStdin();
       const code = await client.waitForExit(TIMEOUT);
       // The exit code and stderr together, so a failure shows what the process said.
@@ -545,8 +553,13 @@ test(
       // work stays open for the next launch to repair, and neither command,
       // the one that ignores SIGTERM too, outlives junket.
       expect(childOutcomes(sessionId)).toEqual([]);
-      await waitForCondition("both commands to end", () => shellPids.every((pid) => !processAlive(pid)), TIMEOUT);
+      await waitForCondition("both commands to end", () => shellPids.every((pid) => !processAlive(pid)), 5_000);
     } finally {
+      for (const pid of shellPids) {
+        if (processAlive(pid)) {
+          try { process.kill(pid, "SIGKILL"); } catch {}
+        }
+      }
       await client?.close();
       fixture.close();
     }
