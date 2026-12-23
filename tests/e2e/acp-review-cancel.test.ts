@@ -1,8 +1,10 @@
 // e2e-matrix
 // A cancelled prompt aborts its held automatic review and leaves the ACP server
-// usable, and stdin EOF cancels a pending permission request without writing.
-// `acp.test.ts` drove both on the retired gateway route; the claims are about
-// cancellation and shutdown, not the model's route (D-20).
+// usable, stdin EOF cancels a pending permission request without writing, and a
+// cancel that stops two shell calls finishes the running one failed and the
+// queued one failed with `Cancelled`. `acp.test.ts` drove these on the retired
+// gateway route; the claims are about cancellation and shutdown, not the
+// model's route (D-20).
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -199,3 +201,105 @@ test("stdin shutdown cancels a pending permission request", async () => {
     fixture.close();
   }
 }, TIMEOUT);
+
+/// A Chat Completions stream sent as given: one data chunk per entry.
+function chatSse(model: string, choices: Array<Record<string, unknown>>) {
+  const chunks = choices.map((choice) => ({
+    id: "chat-local",
+    model,
+    choices: [{ index: 0, ...choice }],
+  }));
+  return new Response(
+    chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n",
+    { headers: { "content-type": "text/event-stream" } },
+  );
+}
+
+function contentText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) return content.map(contentText).join("");
+  if (content && typeof content === "object") {
+    const value = content as Record<string, unknown>;
+    return [
+      contentText(value.text),
+      contentText(value.value),
+      contentText(value.content),
+    ].join("");
+  }
+  return "";
+}
+
+test("ACP finishes tool calls that a cancel stopped before they ran", async () => {
+  const fixture = createConfiguredProviderFixture((body) => {
+    if (isReview(body)) {
+      return configuredToolCompletion(body.model, "permission_decision", {
+        decision: "clear",
+        rationale: "fixture review",
+      });
+    }
+    if (body.messages.length === 1) return configuredCompletion(body.model, "Fixture session");
+    return chatSse(body.model, [
+      {
+        delta: {
+          role: "assistant",
+          tool_calls: [
+            {
+              index: 0,
+              id: "call_slow",
+              type: "function",
+              function: {
+                name: "shell",
+                arguments: JSON.stringify({
+                  request: { action: "run", yield_time_ms: 30_000, command: "sleep 5; echo slow" },
+                }),
+              },
+            },
+            {
+              index: 1,
+              id: "call_skipped",
+              type: "function",
+              function: {
+                name: "shell",
+                arguments: JSON.stringify({
+                  request: { action: "run", command: "echo skipped" },
+                }),
+              },
+            },
+          ],
+        },
+        finish_reason: null,
+      },
+      { delta: {}, finish_reason: "tool_calls" },
+    ]);
+  });
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2) as any;
+    if (created.error) throw new Error(JSON.stringify(created));
+    await client.request("session/set_mode", { modeId: "full-access" }, 3);
+    sendPrompt(client, 4, "Run both commands.");
+    await waitForCondition(
+      "slow command running",
+      () => client!.rawLines.some(line => line.includes("\"call_slow\"") && line.includes("\"in_progress\"")),
+      10_000,
+    );
+    client.send({ jsonrpc: "2.0", method: "session/cancel", params: {} });
+    const response = await readResponse(client, 4);
+    expect(response.result.stopReason).toBe("cancelled");
+    const updates = (id: string) => client!.rawLines
+      .map(line => JSON.parse(line))
+      .filter((message: any) => message.method === "session/update" && message.params?.update?.toolCallId === id)
+      .map((message: any) => message.params.update);
+    const slowFinals = updates("call_slow").filter((update: any) => update.status === "completed" || update.status === "failed");
+    expect(slowFinals.map((update: any) => update.status)).toEqual(["failed"]);
+    const skipped = updates("call_skipped");
+    expect(skipped.map((update: any) => update.status)).toEqual(["pending", "failed"]);
+    expect(contentText(skipped[1].content)).toBe("Cancelled");
+    expect(client.stderr).toBe("");
+  } finally {
+    await client?.close();
+    fixture.close();
+  }
+}, 45000);
