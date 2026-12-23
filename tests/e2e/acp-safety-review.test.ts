@@ -1,12 +1,15 @@
 // e2e-matrix
-// Three ACP auto-mode safety-review cases on a configured provider connection
+// ACP auto-mode safety-review cases on a configured provider connection
 // (D-20): a reviewer that refuses with HTTP 401 puts the action to the person
 // with the reason, a malformed answer followed by a 503 reports its wait and
-// resend with the try its message names, and repeated advisory cautions hold
-// only their actions, never the session. `acp.test.ts:12501-12790` drove these
+// resend with the try its message names, repeated advisory cautions hold
+// only their actions, never the session, and the connection's `reviewer_model`
+// picks the model its reviews use. `acp.test.ts:12501-12790` and 15460 drove these
 // on the retired gateway route; every claim is about junket's own review
 // transport, its retry status line, and its per-turn review cache, not the
-// route the model request takes. `ACP automatic ask returns to the agent before
+// route the model request takes (`acp.test.ts:15460` set the profile's
+// `review_model`, which on a configured connection is the connection's
+// `reviewer_model`, src/gateway/chat_completions.zig:425). `ACP automatic ask returns to the agent before
 // requesting permission` (`acp.test.ts:12616`) stays on the gateway route: it
 // asserts the gateway-only seeded `x-vercel-ai-gateway-team` header and
 // `Bearer ${SEEDED_GATEWAY_TOKEN}` (`acp.test.ts:12648-12654`), which a
@@ -300,6 +303,51 @@ test(
         expect(JSON.parse(held).error?.reason, `recovery_call_${index}`).toBe("review_caution");
       }
       expect(readFileSync(target, "utf8")).toBe("before");
+      expect(client.stderr).toBe("");
+    } finally {
+      await client?.close();
+      fixture.close();
+    }
+  },
+  TIMEOUT,
+);
+
+test(
+  "ACP reviews an action with the configured connection's reviewer_model",
+  async () => {
+    // On the retired gateway route the profile's `review_model` selected the
+    // reviewer; on a configured connection the connection's `reviewer_model`
+    // does (src/gateway/chat_completions.zig:425,
+    // tests/e2e/configured-providers.test.ts:1699), so the case sets it there.
+    let marker = "";
+    const fixture = createConfiguredProviderFixture((body) => {
+      if (isReview(body)) {
+        return configuredToolCompletion(body.model, "permission_decision", {
+          decision: "clear",
+          rationale: "fixture review",
+        }, "permission_decision_1");
+      }
+      if (body.messages.length === 1) return configuredCompletion(body.model, "Fixture session");
+      if ((body.messages as any[]).some((message: any) => message.role === "tool")) {
+        return configuredCompletion(body.model, "ACP_REVIEW_MODEL_DONE");
+      }
+      return configuredToolCompletion(body.model, "shell", {
+        request: { action: "run", yield_time_ms: 30_000, command: `printf reviewed > ${JSON.stringify(marker)}` },
+      }, "acp_review_model_command");
+    });
+    marker = join(fixture.workspace, "reviewed.txt");
+    (fixture.settings.providers.local as any).reviewer_model = "openai/test-review-model";
+    fixture.save();
+    let client: AcpClient | undefined;
+    try {
+      client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+      await startAutoSession(client);
+      const result = await runPrompt(client, "Run the reviewed command.", TIMEOUT);
+      expect(result.promptResult.result.stopReason).toBe("end_turn");
+      const reviews = reviewRequests(fixture);
+      expect(reviews).toHaveLength(1);
+      expect(reviews[0]!.body.model).toBe("openai/test-review-model");
+      expect(readFileSync(marker, "utf8")).toBe("reviewed");
       expect(client.stderr).toBe("");
     } finally {
       await client?.close();
