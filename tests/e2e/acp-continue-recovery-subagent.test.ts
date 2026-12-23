@@ -41,9 +41,12 @@ const isReview = (body: any) =>
 /// The compactor's summary request: its system prompt is its own, and it asks
 /// no tool (`src/core/compactor/summarize.zig:181`).
 function isSummary(body: any) {
+  // After the conversation a chat-completions summary request appends the
+  // compactor's prompt as the final user message
+  // (`src/core/compactor/summarize.zig:677-690`); a written-out summary
+  // request carries it as the system prompt instead.
   return (body.messages as any[]).some((message: any) =>
-    message.role === "system"
-    && typeof message.content === "string"
+    typeof message.content === "string"
     && message.content.startsWith(COMPACTION_SYSTEM_PROMPT));
 }
 
