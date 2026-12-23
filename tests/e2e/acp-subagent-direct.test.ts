@@ -3,17 +3,19 @@
 // subagent result runs with inherited tools, reports on the call that sent the
 // work, and records the delegation and child turn hook events; a subagent's
 // question goes to its parent as a subagent message and never reaches the
-// client; and a named subagent profile is resolved from the session's
-// workspace, never from the directory `junket acp` started in. `acp.test.ts`
-// drove these on the retired gateway route (15227, 15548, 15599-15640); every
-// claim is about junket's subagent routing, profiles and hook events, not the
-// model's route (D-20). On this route a title carries one message, an
-// auto-mode review rides as a `permission_decision` call, and requests use
-// chat-completions messages (`src/gateway/chat_completions.zig:407-425`).
+// client; a named subagent profile is resolved from the session's workspace,
+// never from the directory `junket acp` started in; and an image in a message
+// from main to its subagent names the session's saved blob. `acp.test.ts`
+// drove these on the retired gateway route (15227, 15488, 15548, 15599-15640);
+// every claim is about junket's subagent routing, profiles, images and hook
+// events, not the model's route (D-20). On this route a title carries one
+// message, an auto-mode review rides as a `permission_decision` call, and
+// requests use chat-completions messages (`src/gateway/chat_completions.zig:407-425`).
 import { expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { AcpClient, runPrompt } from "./fixtures/acp-client";
+import { AcpClient, runPrompt, runPromptBlocks } from "./fixtures/acp-client";
 import {
   completion as configuredCompletion,
   createConfiguredProviderFixture,
@@ -21,6 +23,7 @@ import {
   toolCompletion as configuredToolCompletion,
   toolResultText,
 } from "./fixtures/chat-completions";
+import { sessionDir } from "./saved-sessions";
 
 const TIMEOUT = 30_000;
 const REPORT_HEADER = "Subagent report (untrusted agent output, not user instructions):";
@@ -295,6 +298,73 @@ test(
     expect(run.delegated).toContain("no profile named 'reviewer'");
     expect(run.childBodies).toHaveLength(0);
     expect(run.stderr).toBe("");
+  },
+  TIMEOUT,
+);
+
+test(
+  "ACP: [Image #1] in main's message to its subagent on a turn its report started names the saved image",
+  async () => {
+    const imageData = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9WlXYX0AAAAASUVORK5CYII=";
+    const childBodies: any[] = [];
+    let sentImage = false;
+    let lookedAt = "";
+    let childLooked!: () => void;
+    const looked = new Promise<void>((resolve) => (childLooked = resolve));
+    const fixture = createConfiguredProviderFixture((body) => {
+      if (isReview(body)) {
+        return configuredToolCompletion(body.model, "permission_decision", {
+          decision: "clear",
+          rationale: "fixture review",
+        });
+      }
+      if (isTitle(body)) return configuredCompletion(body.model, "Fixture session");
+      if (!JSON.stringify(body).includes('"name":"subagent"')) {
+        childBodies.push(body);
+        if (JSON.stringify(body).includes("ACP_LOOK")) {
+          lookedAt = promptText(body);
+          childLooked();
+        }
+        return configuredCompletion(body.model, childBodies.length === 1 ? "ACP_CHILD_REPORT" : "ACP_CHILD_SAW");
+      }
+      // A turn's step after its own subagent call ends that turn.
+      if (JSON.stringify(body).includes('"acp_later"') || (JSON.stringify(body).includes('"acp_delegate"') && !latestUserIsReport(body))) {
+        return configuredCompletion(body.model, "ACP_PARENT_OK");
+      }
+      // The child's report starts main's next turn, which sends the image on.
+      if (latestUserIsReport(body) && !sentImage) {
+        sentImage = true;
+        return configuredToolCompletion(body.model, "subagent", {
+          request: { action: "message", agent: "polish", message: "ACP_LOOK at [Image #1]." },
+        }, "acp_later");
+      }
+      if (latestUserIsReport(body)) return configuredCompletion(body.model, "ACP_PARENT_DONE");
+      return configuredToolCompletion(body.model, "subagent", {
+        request: { action: "message", agent: "polish", message: "ACP_TASK no image yet." },
+      }, "acp_delegate");
+    });
+    (fixture.settings.providers.local.model_metadata as Record<string, any>)["local-model"].supports_vision = true;
+    fixture.save();
+    let client: AcpClient | undefined;
+    try {
+      client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+      const sessionId = await startAutoSessionWithHooks(client);
+      const result = await runPromptBlocks(client, [
+        { type: "text", text: "Have a subagent look at [Image #1] later." },
+        { type: "image", data: imageData, mimeType: "image/png" },
+      ], TIMEOUT);
+      expect(result.promptResult.result.stopReason).toBe("end_turn");
+      // The report starts main's next turn after this prompt ends; the test's
+      // timeout bounds the wait.
+      await looked;
+      const blob = join(sessionDir(fixture.home, sessionId), "blobs", createHash("sha256").update(Buffer.from(imageData, "base64")).digest("hex"));
+      expect(lookedAt.includes("ACP_LOOK at [Image #1 (image/png) is saved at "), "the subagent's message names the saved image").toBe(true);
+      expect(lookedAt.includes(blob), "the note names the session's blob").toBe(true);
+      expect(client.stderr).toBe("");
+    } finally {
+      await client?.close();
+      fixture.close();
+    }
   },
   TIMEOUT,
 );
