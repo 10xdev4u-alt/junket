@@ -690,7 +690,7 @@ test("ACP session/load sends the toolbox menu the session sent first and notes a
     expect(JSON.stringify(requests[0].messages)).not.toContain("menu-added");
     const noted = JSON.stringify(requests[1].messages.at(-1));
     expect(noted).toContain(changeNote);
-    expect(noted).toContain("menu-added");
+    expect(noted.split("menu-added").length - 1).toBe(1);
     expect(JSON.stringify(requests[2].messages).split(changeNote).length - 1).toBe(1);
   } finally {
     await client?.close();
