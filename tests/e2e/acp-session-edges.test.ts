@@ -14,7 +14,12 @@
 // case keeps JUNKET_HOME for the profile while a symlinked `sessions` folder
 // keeps the store closed (`src/core/session/session_adapter.zig:293-305`). The
 // load replay moved to the connection a user configures, since its claims are
-// about the replay, not the model's route (D-20).
+// about the replay, not the model's route (D-20). Four tool-display cases from
+// the end of `acp.test.ts` (FXC-2245, FXC-2576, FXC-2938, FXC-2598) joined the
+// same connection: live `tool_call`/`tool_call_update` frames and
+// `session/load` replay show plain failure text while the saved `tool_result`
+// and model request keep the scalar-encoded bytes, and a web_fetch URL's
+// secrets are hidden in both live and replayed tool calls.
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,6 +30,7 @@ import {
   createConfiguredProviderFixture,
   toolCompletion as configuredToolCompletion,
 } from "./fixtures/chat-completions";
+import { endedLogLines } from "./saved-sessions";
 
 const TIMEOUT = 30_000;
 
@@ -47,6 +53,54 @@ function scripted(replies: Array<(model: string) => Response>) {
     turn += 1;
     return reply ? reply(body.model) : configuredCompletion(body.model, "done");
   };
+}
+
+/// The conversation's requests: the prompt's and one after each tool call. A
+/// title carries one message, and a review rides as a `permission_decision`
+/// call, so neither is here.
+function turnRequests(fixture: ReturnType<typeof createConfiguredProviderFixture>) {
+  return fixture.requests.filter(entry =>
+    (entry.body?.messages?.length ?? 0) > 1 && !isReview(entry.body));
+}
+
+/// A Chat Completions stream sent as given: one data chunk per entry.
+function chatSse(model: string, choices: Array<Record<string, unknown>>) {
+  const chunks = choices.map((choice) => ({
+    id: "chat-local",
+    model,
+    choices: [{ index: 0, ...choice }],
+  }));
+  return new Response(
+    chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n",
+    { headers: { "content-type": "text/event-stream" } },
+  );
+}
+
+async function startAutoSession(client: AcpClient): Promise<string> {
+  await client.request("initialize", { protocolVersion: 1 }, 1);
+  const created = await client.request("session/new", { mcpServers: [] }, 2) as any;
+  await client.readLine(); // consume the session/update notification
+  await client.request("session/set_mode", { modeId: "auto" }, 3);
+  const sessionId = created.result?.sessionId as string;
+  expect(sessionId).toBeTruthy();
+  return sessionId;
+}
+
+async function reloadSession(fixture: ReturnType<typeof createConfiguredProviderFixture>, sessionId: string) {
+  const client = await AcpClient.create({
+    cwd: fixture.workspace,
+    env: fixture.env,
+  });
+  await client.request("initialize", { protocolVersion: 1 }, 10);
+  client.send({
+    jsonrpc: "2.0",
+    id: 11,
+    method: "session/load",
+    params: { sessionId, cwd: fixture.workspace, mcpServers: [] },
+  });
+  const replay = await readUntilResponses(client, [11]);
+  expect(replay.responses.get(11)?.error).toBeUndefined();
+  return { client, messages: replay.messages };
 }
 
 async function readUntilResponses(
@@ -302,6 +356,263 @@ test("session load replays completed assistant execution before the final answer
     expect(answerAt).toBeGreaterThan(resultAt);
     expect(JSON.stringify(loadMessages)).not.toContain("Previous tool execution:");
     expect(client.stderr).toBe("");
+  } finally {
+    await client?.close();
+    fixture.close();
+  }
+}, TIMEOUT);
+
+test("FXC-2245: ACP live tool_call_update and session/load replay show plain failure text while model and tool_result stay unchanged", async () => {
+  const fixture = createConfiguredProviderFixture(scripted([
+    (model) => configuredToolCompletion(model, "glob_files", { pattern: "*", path: 'nowhere"dir' }, "call_glob_quote"),
+    (model) => configuredCompletion(model, "FXC2245_ACP_DONE"),
+  ]));
+  let client: AcpClient | undefined;
+  let reloaded: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    const sessionId = await startAutoSession(client);
+
+    const live = await runPrompt(client, 'Search nowhere"dir for files.', TIMEOUT);
+    expect(live.promptResult.result.stopReason).toBe("end_turn");
+
+    const liveUpdates = live.messages
+      .filter((n: any) => n.params?.update?.sessionUpdate === "tool_call_update" && n.params?.update?.toolCallId === "call_glob_quote")
+      .map((n: any) => JSON.stringify(n.params.update));
+    expect(liveUpdates.some((u: string) => u.includes('Path not found: nowhere\\"dir'))).toBe(true);
+    expect(liveUpdates.some((u: string) => u.includes("nowhere&quot;dir"))).toBe(false);
+
+    // Model still sees scalar-encoded failure text byte for byte.
+    const turns = turnRequests(fixture);
+    expect(turns.length).toBeGreaterThanOrEqual(2);
+    const followUp = JSON.stringify(turns[1]!.body);
+    expect(followUp).toContain("Path not found: nowhere&quot;dir");
+    expect(followUp).not.toContain('Path not found: nowhere\\"dir');
+
+    client.endStdin();
+    expect(await client.waitForExit()).toBe(0);
+    client = undefined;
+
+    // Saved tool_result piece keeps main's exact bytes (no display_output field);
+    // tool_display_output item is written beside it, with the plain text.
+    // junket exited on its own, so the log is read strictly: a torn or blank line fails here.
+    const records = endedLogLines(fixture.home, sessionId) as any[];
+    const toolResults = records.filter((record) => record.type === "tool_result");
+    expect(toolResults.length).toBeGreaterThanOrEqual(1);
+    for (const record of toolResults) {
+      expect(JSON.stringify(record)).not.toContain('"display_output":');
+    }
+    const displays = records.filter((record) => record.kind === "item" && record.type === "tool_display_output");
+    expect(displays.map((record) => record.data?.call_id)).toEqual(["call_glob_quote"]);
+    expect(displays[0].data.display_output).toContain('Path not found: nowhere"dir');
+    expect(displays[0].data.display_output).not.toContain("nowhere&quot;dir");
+
+    // ACP session/load replays plain text as well.
+    const replay = await reloadSession(fixture, sessionId);
+    reloaded = replay.client;
+    const replayedUpdates = replay.messages
+      .filter((n: any) => n.params?.update?.sessionUpdate === "tool_call_update" && n.params?.update?.toolCallId === "call_glob_quote")
+      .map((n: any) => JSON.stringify(n.params.update));
+    expect(replayedUpdates.some((u: string) => u.includes('Path not found: nowhere\\"dir'))).toBe(true);
+    expect(replayedUpdates.some((u: string) => u.includes("nowhere&quot;dir"))).toBe(false);
+  } finally {
+    await client?.close();
+    await reloaded?.close();
+    fixture.close();
+  }
+}, TIMEOUT);
+
+test("FXC-2576: ACP live tool_call_update and session/load replay show web_fetch invalid field text plain, alone and in a parallel batch", async () => {
+  const fixture = createConfiguredProviderFixture(scripted([
+    (model) => configuredToolCompletion(model, "web_fetch", { url: "https://example.com", 'bad"field': 1 }, "call_fetch_quote"),
+    (model) => configuredCompletion(model, "FXC2576_ACP_DONE_2"),
+    (model) => chatSse(model, [
+      {
+        delta: {
+          role: "assistant",
+          tool_calls: [
+            { index: 0, id: "par_read", type: "function", function: { name: "read_file", arguments: JSON.stringify({ path: "a.txt" }) } },
+            { index: 1, id: "par_fetch", type: "function", function: { name: "web_fetch", arguments: JSON.stringify({ url: "https://example.com", 'bad"field': 1 }) } },
+          ],
+        },
+        finish_reason: null,
+      },
+      { delta: {}, finish_reason: "tool_calls" },
+    ]),
+    (model) => configuredCompletion(model, "FXC2576_ACP_DONE_4"),
+  ]));
+  writeFileSync(join(fixture.workspace, "a.txt"), "hello\n");
+  const plain = 'web_fetch field \\"bad\\"field\\" is not allowed';
+  const updatesFor = (messages: any[], id: string) =>
+    messages
+      .filter((n: any) => n.params?.update?.sessionUpdate === "tool_call_update" && n.params?.update?.toolCallId === id)
+      .map((n: any) => JSON.stringify(n.params.update));
+  const expectPlain = (updates: string[]) => {
+    expect(updates.some((u) => u.includes(plain))).toBe(true);
+    expect(updates.some((u) => u.includes("bad&quot;field"))).toBe(false);
+  };
+
+  let client: AcpClient | undefined;
+  let reloaded: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    const sessionId = await startAutoSession(client);
+
+    const alone = await runPrompt(client, "Fetch it.", TIMEOUT);
+    expect(alone.promptResult.result.stopReason).toBe("end_turn");
+    expectPlain(updatesFor(alone.messages, "call_fetch_quote"));
+
+    const batch = await runPrompt(client, "Read and fetch.", TIMEOUT);
+    expect(batch.promptResult.result.stopReason).toBe("end_turn");
+    expectPlain(updatesFor(batch.messages, "par_fetch"));
+
+    // The model still reads the scalar-encoded text.
+    const turns = turnRequests(fixture);
+    expect(turns).toHaveLength(4);
+    for (const index of [1, 3]) {
+      expect(JSON.stringify(turns[index]!.body)).toContain('web_fetch field \\"bad&quot;field\\" is not allowed');
+    }
+
+    client.endStdin();
+    expect(await client.waitForExit()).toBe(0);
+    client = undefined;
+
+    expect((endedLogLines(fixture.home, sessionId) as any[]).filter((record) => record.type === "tool_display_output")).toHaveLength(2);
+
+    const replay = await reloadSession(fixture, sessionId);
+    reloaded = replay.client;
+    expectPlain(updatesFor(replay.messages, "call_fetch_quote"));
+    expectPlain(updatesFor(replay.messages, "par_fetch"));
+  } finally {
+    await client?.close();
+    await reloaded?.close();
+    fixture.close();
+  }
+}, TIMEOUT);
+
+test("FXC-2938: ACP live tool_call and session/load replay hide the secrets of a web_fetch URL with a later :// and keep a valid @ path", async () => {
+  // A denied domain never reaches the network, and the tool call still shows its URL.
+  const fixture = createConfiguredProviderFixture(scripted([
+    (model) => chatSse(model, [
+      {
+        delta: {
+          role: "assistant",
+          tool_calls: [
+            { id: "call_cb", url: "user:SECRET@example.com/v1?cb=https://other.com" },
+            { id: "call_next", url: "https:/example.com/v1?token=SECRET&next=https://other.com" },
+            { id: "call_user", url: "user:SECRET://ss@example.com/v1" },
+            { id: "call_path", url: "https://example.com/@user/post" },
+            { id: "call_pass", url: "https://user:pass?token=x@host/" },
+          ].map((call, index) => ({
+            index,
+            id: call.id,
+            type: "function",
+            function: { name: "web_fetch", arguments: JSON.stringify({ url: call.url, prompt: "extract" }) },
+          })),
+        },
+        finish_reason: null,
+      },
+      { delta: {}, finish_reason: "tool_calls" },
+    ]),
+    (model) => configuredCompletion(model, "FXC2938_ACP_DONE"),
+  ]));
+  (fixture.settings as any).permission = {
+    web_fetch: { "domain:example.com": "deny", "domain:other.com": "deny" },
+  };
+  fixture.save();
+  const calls = [
+    { id: "call_cb", shown: "[redacted]@example.com/v1?cb=https://other.com" },
+    { id: "call_next", shown: "https:/example.com/v1?token=[redacted]" },
+    { id: "call_user", shown: "[redacted]@example.com/v1" },
+    { id: "call_path", shown: "https://example.com/@user/post" },
+    { id: "call_pass", shown: "https://user:[redacted]?token=[redacted]" },
+  ];
+  const toolCalls = (messages: any[]) =>
+    messages.filter((n: any) => n.params?.update?.sessionUpdate === "tool_call").map((n: any) => n.params.update);
+  const expectShown = (messages: any[]) => {
+    const updates = toolCalls(messages);
+    expect(JSON.stringify(updates)).not.toContain("SECRET");
+    for (const call of calls) {
+      const shown = updates.filter((update: any) => update.toolCallId === call.id).map((update: any) => update.rawInput?.url);
+      expect(shown).toContain(call.shown);
+    }
+  };
+
+  let client: AcpClient | undefined;
+  let reloaded: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    const sessionId = await startAutoSession(client);
+
+    const live = await runPrompt(client, "Fetch them all.", TIMEOUT);
+    expect(live.promptResult.result.stopReason).toBe("end_turn");
+    expectShown(live.messages);
+
+    client.endStdin();
+    expect(await client.waitForExit()).toBe(0);
+    client = undefined;
+
+    const replay = await reloadSession(fixture, sessionId);
+    reloaded = replay.client;
+    expectShown(replay.messages);
+  } finally {
+    await client?.close();
+    await reloaded?.close();
+    fixture.close();
+  }
+}, TIMEOUT);
+
+test("FXC-2598: ACP live tool_call_update of a parallel batch's truncated invalid field shows the prepared text, not the plain cut", async () => {
+  const fixture = createConfiguredProviderFixture(scripted([
+    (model) => chatSse(model, [
+      {
+        delta: {
+          role: "assistant",
+          tool_calls: [
+            { index: 0, id: "par_read", type: "function", function: { name: "read_file", arguments: JSON.stringify({ path: "a.txt" }) } },
+            {
+              index: 1,
+              id: "par_fetch",
+              type: "function",
+              function: {
+                name: "web_fetch",
+                arguments: JSON.stringify({ url: "https://example.com", [`bad"field${"x".repeat(1400)}`]: 1 }),
+              },
+            },
+          ],
+        },
+        finish_reason: null,
+      },
+      { delta: {}, finish_reason: "tool_calls" },
+    ]),
+    (model) => configuredCompletion(model, "FXC2598_ACP_DONE_2"),
+  ]));
+  // The smallest profile cap, so the failure text is cut as the prepared path cuts it.
+  (fixture.settings as any).max_tool_result_bytes = 1024;
+  fixture.save();
+  writeFileSync(join(fixture.workspace, "a.txt"), "hello\n");
+  const updatesFor = (messages: any[], id: string) =>
+    messages
+      .filter((n: any) => n.params?.update?.sessionUpdate === "tool_call_update" && n.params?.update?.toolCallId === id)
+      .map((n: any) => JSON.stringify(n.params.update));
+
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await startAutoSession(client);
+
+    const batch = await runPrompt(client, "Read and fetch.", TIMEOUT);
+    expect(batch.promptResult.result.stopReason).toBe("end_turn");
+
+    // The live update is the prepared text, the model's scalar-encoded
+    // preview, as the sequential path sends it; the plain cut is not shown.
+    const updates = updatesFor(batch.messages, "par_fetch");
+    expect(updates.some((u) => u.includes("&quot;"))).toBe(true);
+    expect(updates.some((u) => u.includes('bad\\"field'))).toBe(false);
+    // The model still reads the scalar-encoded text.
+    const turns = turnRequests(fixture);
+    expect(turns).toHaveLength(2);
+    expect(JSON.stringify(turns[1]!.body)).toContain("bad&quot;field");
   } finally {
     await client?.close();
     fixture.close();
