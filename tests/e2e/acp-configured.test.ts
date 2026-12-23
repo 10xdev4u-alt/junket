@@ -2639,3 +2639,213 @@ test("ACP session/new calls a supplied modern HTTP MCP server", async () => {
     expect(client.stderr).toBe("");
   } finally { await client.close(); fixture.close(); httpFixture.stop(); }
 }, 120_000);
+
+// Model identity in the turn context and model switches from acp.test.ts:19260,19323.
+
+const modelIdentityIsReview = (body: any) =>
+  body.tools?.some((tool: any) => tool.function?.name === "permission_decision");
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function modelIdentityTurnRequests(fixture: ReturnType<typeof createConfiguredProviderFixture>) {
+  return fixture.requests.filter(entry =>
+    (entry.body?.messages?.length ?? 0) > 1 && !modelIdentityIsReview(entry.body));
+}
+
+function modelIdentityContentText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content.map((part: any) => {
+      if (typeof part === "string") return part;
+      if (part?.type === "text") return part.text ?? "";
+      return modelIdentityContentText(part?.content ?? "");
+    }).join("");
+  }
+  return "";
+}
+
+function modelIdentitySystemText(body: any): string {
+  return (body.messages as any[])
+    .filter((message: any) => message.role === "system")
+    .map((message: any) => modelIdentityContentText(message.content))
+    .join("\n");
+}
+
+function modelIdentityLatestUserText(body: any): string {
+  const users = (body.messages as any[]).filter((message: any) => message.role === "user");
+  return modelIdentityContentText(users.at(-1)?.content ?? "");
+}
+
+test(
+  "ACP names the model in turn context and carries model switches via session/set_config_option in <fx-context-update>",
+  async () => {
+    const modelB = "openai/gpt-5.4";
+    const answers = ["ACP_MODEL_TURN_1", "ACP_MODEL_TURN_2", "ACP_MODEL_TURN_3"];
+    let turn = 0;
+    const fixture = createConfiguredProviderFixture((body) => {
+      if (modelIdentityIsReview(body)) {
+        return configuredToolCompletion(body.model, "permission_decision", {
+          decision: "clear",
+          rationale: "fixture review",
+        });
+      }
+      if (body.messages.length === 1) return configuredCompletion(body.model, "Fixture session");
+      const answer = answers[turn] ?? "done";
+      turn += 1;
+      return configuredCompletion(body.model, answer);
+    });
+    (fixture.settings.providers.local.model_metadata as Record<string, any>)[modelB] = {
+      context_window: 262_144,
+      max_output_tokens: 8_192,
+      supports_tool_use: true,
+    };
+    fixture.save();
+    let client: AcpClient | undefined;
+    try {
+      client = await AcpClient.create({
+        cwd: fixture.workspace,
+        env: fixture.env,
+      });
+      await client.request("initialize", { protocolVersion: 1 }, 1);
+      await client.request("session/new", { mcpServers: [] }, 2);
+      await client.readLine(); // consume session/update notification
+
+      await runPrompt(client, "First ACP turn.", TIMEOUT);
+      const setModel = await client.request("session/set_config_option", {
+        configId: "model",
+        value: modelB,
+      }, 3) as any;
+      expect(setModel.result.configOptions.find((o: any) => o.id === "model")?.currentValue).toBe(modelB);
+
+      await runPrompt(client, "Second ACP turn.", TIMEOUT);
+      await runPrompt(client, "Third ACP turn.", TIMEOUT);
+
+      const turns = modelIdentityTurnRequests(fixture);
+      expect(turns).toHaveLength(3);
+      const firstBody = turns[0]!.body;
+      const secondBody = turns[1]!.body;
+      const thirdBody = turns[2]!.body;
+
+      const firstInstr = modelIdentitySystemText(firstBody);
+      expect(firstInstr).toMatch(new RegExp(`date_utc: \\d{4}-\\d{2}-\\d{2}\\nmodel: local-model\\n`));
+      expect(JSON.stringify(instructionsText(secondBody))).toBe(JSON.stringify(instructionsText(firstBody)));
+      expect(JSON.stringify(instructionsText(thirdBody))).toBe(JSON.stringify(instructionsText(firstBody)));
+
+      const secondUser = modelIdentityLatestUserText(secondBody);
+      expect(secondUser.split("<fx-context-update>").length - 1).toBe(1);
+      expect(secondUser).toMatch(new RegExp(`date_utc: \\d{4}-\\d{2}-\\d{2}\\nmodel: ${escapeRegExp(modelB)}\\n`));
+
+      const thirdUser = modelIdentityLatestUserText(thirdBody);
+      expect(thirdUser).not.toContain("<fx-context-update>");
+    } finally {
+      await client?.close();
+      fixture.close();
+    }
+  },
+  TIMEOUT,
+);
+
+test(
+  "ACP held turn keeps naming the model it sends when session/set_config_option changes the session model mid-turn",
+  async () => {
+    const modelB = "openai/gpt-5.4";
+    const expectedChildModel = "local-model";
+    let resolveHeld!: (response: Response) => void;
+    const held = new Promise<Response>((resolve) => (resolveHeld = resolve));
+    let childSteps = 0;
+    const isChild = (body: any) => JSON.stringify(body).includes("You are the subagent");
+    const fixture = createConfiguredProviderFixture((body) => {
+      if (modelIdentityIsReview(body)) {
+        return configuredToolCompletion(body.model, "permission_decision", {
+          decision: "clear",
+          rationale: "fixture review",
+        });
+      }
+      if (body.messages.length === 1) return configuredCompletion(body.model, "Fixture session");
+      if (isChild(body)) {
+        childSteps += 1;
+        if (childSteps === 1) {
+          expect(body.model).toBe(expectedChildModel);
+          return held;
+        }
+        return configuredCompletion(body.model, "HELD_CHILD_DONE");
+      }
+      if (JSON.stringify(body).includes("held_subagent_call")) {
+        return configuredCompletion(body.model, "HELD_PARENT_DONE");
+      }
+      return configuredToolCompletion(body.model, "subagent", {
+        request: { action: "message", agent: "worker", message: "Read note.txt and report." },
+      }, "held_subagent_call");
+    });
+    writeFileSync(join(fixture.workspace, "note.txt"), "held turn note\n");
+    (fixture.settings.providers.local.model_metadata as Record<string, any>)[modelB] = {
+      context_window: 262_144,
+      max_output_tokens: 8_192,
+      supports_tool_use: true,
+    };
+    fixture.save();
+    let client: AcpClient | undefined;
+    try {
+      client = await AcpClient.create({
+        cwd: fixture.workspace,
+        env: fixture.env,
+      });
+      await client.request("initialize", { protocolVersion: 1 }, 1);
+      const created = await client.request("session/new", { mcpServers: [] }, 2) as any;
+      expect(created.error).toBeUndefined();
+      await client.readLine();
+      await client.request("session/set_mode", { modeId: "auto" }, 3);
+
+      sendPrompt(client, 9101, "Start the worker subagent.");
+      await waitForCondition("the subagent's first model request", () => childSteps === 1, TIMEOUT);
+
+      // End the parent prompt so session/set_config_option can change the session
+      // model while the subagent's turn is still running on its held request.
+      client.send({ jsonrpc: "2.0", id: 9102, method: "session/cancel", params: {} });
+      const ended = await readUntilResponses(client, [9101], TIMEOUT);
+      expect(ended.responses.get(9101).result.stopReason).toBe("cancelled");
+
+      const switched = await client.request("session/set_config_option", {
+        configId: "model",
+        value: modelB,
+      }, 9103) as any;
+      expect(switched.result.configOptions.find((o: any) => o.id === "model")?.currentValue).toBe(modelB);
+
+      // Resolve the held step with a tool call so the subagent sends a second request in the same turn.
+      resolveHeld(configuredToolCompletion(expectedChildModel, "read_file", { path: "note.txt" }, "held_child_read"));
+      await waitForCondition(
+        "the subagent's second model request",
+        () => childSteps === 2,
+        TIMEOUT,
+      );
+
+      const childReqs = modelIdentityTurnRequests(fixture).filter((r) => isChild(r.body));
+      expect(childReqs).toHaveLength(2);
+      for (const req of childReqs) {
+        expect(req.body.model).toBe(expectedChildModel);
+      }
+      const secondChildInstrText = modelIdentitySystemText(childReqs[1]!.body);
+      expect(secondChildInstrText).toMatch(new RegExp(`date_utc: \\d{4}-\\d{2}-\\d{2}\\nmodel: ${escapeRegExp(expectedChildModel)}\\n`));
+      expect(secondChildInstrText).not.toContain(`model: ${modelB}`);
+      expect(conversationText(childReqs[1]!.body)).not.toContain("<fx-context-update>");
+
+      // The next prompt on the session uses the new model and announces it once.
+      const followUp = await runPrompt(client, "Follow up after model switch.", TIMEOUT);
+      expect(followUp.promptResult.result.stopReason).toBe("end_turn");
+      const followUpReq = modelIdentityTurnRequests(fixture).find((r) =>
+        modelIdentityLatestUserText(r.body).includes("Follow up after model switch."));
+      expect(followUpReq).toBeDefined();
+      expect(followUpReq!.body.model).toBe(modelB);
+      const followUpUser = modelIdentityLatestUserText(followUpReq!.body);
+      expect(followUpUser.split("<fx-context-update>").length - 1).toBe(1);
+      expect(followUpUser).toMatch(new RegExp(`date_utc: \\d{4}-\\d{2}-\\d{2}\\nmodel: ${escapeRegExp(modelB)}\\n`));
+    } finally {
+      resolveHeld(configuredCompletion("local-model", "held cleanup"));
+      await client?.close();
+      fixture.close();
+    }
+  },
+  TIMEOUT * 2,
+);
