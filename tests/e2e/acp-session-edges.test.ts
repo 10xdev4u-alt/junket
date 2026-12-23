@@ -19,7 +19,11 @@
 // same connection: live `tool_call`/`tool_call_update` frames and
 // `session/load` replay show plain failure text while the saved `tool_result`
 // and model request keep the scalar-encoded bytes, and a web_fetch URL's
-// secrets are hidden in both live and replayed tool calls.
+// secrets are hidden in both live and replayed tool calls. The source's
+// toolbox-menu load case (`acp.test.ts:724`) also joined: a reloaded session
+// sends the same toolbox menu as its first request, a skill added since is
+// noted once at the end of the next turn, and requests keep the conversation
+// prefix before it (`tests/tla/toolbox/Toolbox.tla` MenuFixed and Informed).
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -618,3 +622,78 @@ test("FXC-2598: ACP live tool_call_update of a parallel batch's truncated invali
     fixture.close();
   }
 }, TIMEOUT);
+
+// A loaded session sends the toolbox menu its first request sent, so each
+// request still starts with the whole request before it, and a skill added
+// since arrives as a change note at the end of the turn
+// (tests/tla/toolbox/Toolbox.tla MenuFixed and Informed).
+test("ACP session/load sends the toolbox menu the session sent first and notes a skill added since", async () => {
+  const answers = ["ACP_MENU_FIRST", "ACP_MENU_SECOND", "ACP_MENU_THIRD"];
+  let turn = 0;
+  const fixture = createConfiguredProviderFixture((body) => {
+    if (isReview(body)) {
+      return configuredToolCompletion(body.model, "permission_decision", {
+        decision: "clear",
+        rationale: "fixture review",
+      });
+    }
+    if (body.messages.length === 1) return configuredCompletion(body.model, "Fixture session");
+    return configuredCompletion(body.model, answers[turn] ?? "done");
+  });
+  const changeNote = "The toolbox now holds something other than the toolbox menu above lists.";
+  const writeSkill = (name: string) => {
+    const dir = join(fixture.home, ".junket", "skills", name);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "SKILL.md"), `---\nname: ${name}\ndescription: The ${name} steps.\n---\n\n# ${name}\n`);
+  };
+  const withoutProviderOptions = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(withoutProviderOptions);
+    if (value && typeof value === "object") {
+      return Object.fromEntries(Object.entries(value).filter(([key]) => key !== "providerOptions").map(([key, item]) => [key, withoutProviderOptions(item)]));
+    }
+    return value;
+  };
+  writeSkill("menu-first");
+  let sessionId = "";
+  let client: AcpClient | undefined;
+  try {
+    for (const [index, prompt] of ["First question.", "Second question.", "Third question."].entries()) {
+      turn = index;
+      if (index === 1) writeSkill("menu-added");
+      client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+      await client.request("initialize", { protocolVersion: 1 }, 1);
+      if (index === 0) {
+        const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2) as any;
+        if (created.error) throw new Error(JSON.stringify(created));
+        sessionId = created.result.sessionId;
+      } else {
+        const loaded = await client.request("session/load", { sessionId, cwd: fixture.workspace, mcpServers: [] }, 2) as any;
+        if (loaded.error) throw new Error(JSON.stringify(loaded));
+      }
+      const answered = await runPrompt(client, prompt, TIMEOUT);
+      expect(answered.promptResult.result.stopReason).toBe("end_turn");
+      expect(client.stderr).toBe("");
+      client.endStdin();
+      expect(await client.waitForExit()).toBe(0);
+      await client.close();
+      client = undefined;
+    }
+
+    const requests = turnRequests(fixture).map((request) => request.body);
+    expect(requests).toHaveLength(3);
+    for (let i = 1; i < requests.length; i++) {
+      expect(JSON.stringify(requests[i].tools)).toBe(JSON.stringify(requests[i - 1].tools));
+      const earlier = requests[i - 1].messages.map((message: unknown) => JSON.stringify(withoutProviderOptions(message)));
+      const later = requests[i].messages.slice(0, earlier.length).map((message: unknown) => JSON.stringify(withoutProviderOptions(message)));
+      expect(later).toEqual(earlier);
+    }
+    expect(JSON.stringify(requests[0].messages)).not.toContain("menu-added");
+    const noted = JSON.stringify(requests[1].messages.at(-1));
+    expect(noted).toContain(changeNote);
+    expect(noted.split("menu-added").length - 1).toBe(1);
+    expect(JSON.stringify(requests[2].messages).split(changeNote).length - 1).toBe(1);
+  } finally {
+    await client?.close();
+    fixture.close();
+  }
+}, 90000);
