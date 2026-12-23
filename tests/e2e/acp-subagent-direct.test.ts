@@ -3,12 +3,16 @@
 // subagent result runs with inherited tools, reports on the call that sent the
 // work, and records the delegation and child turn hook events; a subagent's
 // question goes to its parent as a subagent message and never reaches the
-// client. `acp.test.ts` drove these on the retired gateway route; every claim
-// is about junket's subagent routing and hook events, not the model's route
-// (D-20). On this route a title carries one message, an auto-mode review rides
-// as a `permission_decision` call, and requests use chat-completions messages
-// (`src/gateway/chat_completions.zig:407-425`).
+// client; and a named subagent profile is resolved from the session's
+// workspace, never from the directory `junket acp` started in. `acp.test.ts`
+// drove these on the retired gateway route (15227, 15548, 15599-15640); every
+// claim is about junket's subagent routing, profiles and hook events, not the
+// model's route (D-20). On this route a title carries one message, an
+// auto-mode review rides as a `permission_decision` call, and requests use
+// chat-completions messages (`src/gateway/chat_completions.zig:407-425`).
 import { expect, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { AcpClient, runPrompt } from "./fixtures/acp-client";
 import {
   completion as configuredCompletion,
@@ -184,6 +188,113 @@ test(
       await client?.close();
       fixture.close();
     }
+  },
+  TIMEOUT,
+);
+
+function writeAcpProfile(workspace: string, name: string, settings: Record<string, unknown>) {
+  const folder = join(workspace, ".junket", "agents", name);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "profile.json"), JSON.stringify(settings));
+}
+
+function offeredTools(body: any): string[] {
+  return (body.tools as any[]).map((tool: any) => tool.function?.name ?? tool.name);
+}
+
+/// Starts `junket acp` in the fixture workspace, opens a session whose `cwd`
+/// is `external`, and has the model ask for a subagent in the profile
+/// `reviewer`. The caller writes the profile files for the process directory
+/// and the session workspace. Returns what the subagent's requests offered and
+/// what the parent's call returned.
+async function askForReviewerFromSessionWorkspace(
+  setupProfiles: (workspace: string, external: string) => void,
+): Promise<{ childBodies: any[]; delegated: string; stderr: string }> {
+  const createId = "acp_session_profile_child";
+  const childBodies: any[] = [];
+  const fixture = createConfiguredProviderFixture((body) => {
+    if (isReview(body)) {
+      return configuredToolCompletion(body.model, "permission_decision", {
+        decision: "clear",
+        rationale: "fixture review",
+      });
+    }
+    if (isTitle(body)) return configuredCompletion(body.model, "Fixture session");
+    if (!JSON.stringify(body).includes('"name":"subagent"')) {
+      childBodies.push(body);
+      return configuredCompletion(body.model, "session review done");
+    }
+    if (latestUserIsReport(body)) return configuredCompletion(body.model, "ACP_SESSION_PROFILE_DONE");
+    if (JSON.stringify(body).includes(createId)) return configuredCompletion(body.model, "ACP_SESSION_PROFILE_TURN_DONE");
+    return configuredToolCompletion(body.model, "subagent", {
+      request: { action: "message", agent: "reviewer", message: "Review the workspace.", profile: "reviewer" },
+    }, createId);
+  });
+  const external = join(fixture.home, "external");
+  mkdirSync(external, { recursive: true });
+  setupProfiles(fixture.workspace, external);
+  let acp: AcpClient | undefined;
+  try {
+    acp = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await acp.request("initialize", { protocolVersion: 1 }, 1);
+    const created = await acp.request("session/new", { cwd: external, mcpServers: [] }, 2) as any;
+    expect(created.error).toBeUndefined();
+    await acp.readLine();
+    const result = await runPrompt(acp, "Delegate a review.", TIMEOUT);
+    expect(result.promptResult.result.stopReason).toBe("end_turn");
+    const afterCall = turnRequests(fixture).find((entry) => JSON.stringify(entry.body).includes(createId))!;
+    return { childBodies, delegated: toolResultText(afterCall.body, createId), stderr: acp.stderr };
+  } finally {
+    await acp?.close();
+    fixture.close();
+  }
+}
+
+test(
+  "ACP starts a subagent in the profile its session's workspace has, not the one in the directory junket acp started in",
+  async () => {
+    const run = await askForReviewerFromSessionWorkspace((workspace, external) => {
+      // The directory junket acp started in has a `reviewer` that searches; the
+      // session's workspace has one that reads.
+      writeAcpProfile(workspace, "reviewer", { description: "Searches the process directory", tools: ["glob_files"] });
+      writeAcpProfile(external, "reviewer", { description: "Reads the session workspace", tools: ["read_file"] });
+    });
+    expect(run.delegated).toContain("Sent to reviewer");
+    expect(run.childBodies).toHaveLength(1);
+    const offered = offeredTools(run.childBodies[0]);
+    expect(offered).toContain("read_file");
+    expect(offered).not.toContain("glob_files");
+    expect(run.stderr).toBe("");
+  },
+  TIMEOUT,
+);
+
+test(
+  "ACP starts a subagent in a profile only its session's workspace has",
+  async () => {
+    const run = await askForReviewerFromSessionWorkspace((_workspace, external) => {
+      writeAcpProfile(external, "reviewer", { description: "Reads the session workspace", tools: ["read_file"] });
+    });
+    expect(run.delegated).toContain("Sent to reviewer");
+    expect(run.childBodies).toHaveLength(1);
+    expect(offeredTools(run.childBodies[0])).toContain("read_file");
+    expect(run.stderr).toBe("");
+  },
+  TIMEOUT,
+);
+
+test(
+  "ACP refuses a subagent profile that only the directory junket acp started in has, and names it",
+  async () => {
+    const run = await askForReviewerFromSessionWorkspace((workspace) => {
+      writeAcpProfile(workspace, "reviewer", { description: "Searches the process directory", tools: ["glob_files"] });
+    });
+    // The session's workspace has no `reviewer`, so no subagent starts in
+    // another directory's.
+    expect(run.delegated).toContain("profile_unavailable");
+    expect(run.delegated).toContain("no profile named 'reviewer'");
+    expect(run.childBodies).toHaveLength(0);
+    expect(run.stderr).toBe("");
   },
   TIMEOUT,
 );
