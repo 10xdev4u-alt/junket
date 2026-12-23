@@ -16,12 +16,12 @@
 // ContentFiltered error into a completed content_filter reply
 // (`src/gateway/chat_completions.zig:128-142`), so the resend loop and refusal
 // path (`src/acp/prompt.zig:247-249`) run as on the gateway route. The
-// deep-arguments case uses openai-responses: its event depth check skips
-// brackets inside a JSON string
-// (`src/gateway/responses_protocol.zig:935`, `src/core/shared/json_depth.zig:29-33`)
-// so the tool loop classifies arguments past the stringify limit as malformed
-// (`src/core/shared/types.zig:1058-1059`). The length cases stay on
-// openai-chat-completions, whose output limit is `max_tokens` when
+// deep-arguments case stays on openai-chat-completions too: the codec returns
+// arguments nested past the parse limit as sent
+// (`src/gateway/chat_completions_protocol.zig:993-999`), so the tool loop
+// classifies arguments past the stringify bound as malformed JSON
+// (`src/core/shared/types.zig:1054-1063`) and fails just that call. The length
+// cases stay on openai-chat-completions, whose output limit is `max_tokens` when
 // output_limit_field is unset (`src/core/config/configured_provider.zig:127-128`,
 // `src/gateway/chat_completions.zig:99`).
 import { expect, test } from "bun:test";
@@ -217,18 +217,6 @@ function responsesToolCompletion(model: string, name: string, args: unknown, cal
   return responsesReply(model, [
     responsesFunctionCallItem(name, JSON.stringify(args), callId, 0),
   ]);
-}
-
-function responsesSerializedToolCall(
-  model: string,
-  name: string,
-  argumentsJson: string,
-  callId: string,
-  commentary?: string,
-) {
-  const items = commentary === undefined ? [] : [responsesTextItem(commentary, 0)];
-  items.push(responsesFunctionCallItem(name, argumentsJson, callId, items.length));
-  return responsesReply(model, items);
 }
 
 function responsesError(code: string, message: string) {
@@ -504,21 +492,25 @@ test(
     let target = "";
     const deepArguments = () =>
       `{"path":${JSON.stringify(target)},"content":"x","pad":${deepPad}}`;
-    const fixture = createConfiguredProviderFixture(undefined, {
-      "/v1/responses": scripted([
-        (model) => responsesSerializedToolCall(
-          model,
-          "write_file",
-          deepArguments(),
-          deepCallId,
-          "ACP needs one detail.",
-        ),
-        (model) => responsesCompletion(model, "ACP recovered normally."),
+    const fixture = createConfiguredProviderFixture(scripted([
+      (model) => chatSse(model, [
+        { delta: { role: "assistant", content: "ACP needs one detail." }, finish_reason: null },
+        {
+          delta: {
+            tool_calls: [{
+              index: 0,
+              id: deepCallId,
+              type: "function",
+              function: { name: "write_file", arguments: deepArguments() },
+            }],
+          },
+          finish_reason: null,
+        },
+        { delta: {}, finish_reason: "tool_calls" },
       ]),
-    });
+      (model) => configuredCompletion(model, "ACP recovered normally."),
+    ]));
     target = join(fixture.workspace, "never-written.txt");
-    fixture.settings.providers.local.protocol = "openai-responses";
-    fixture.save();
     let client: AcpClient | undefined;
     try {
       client = await AcpClient.create({
@@ -541,11 +533,13 @@ test(
       const turns = turnRequests(fixture);
       expect(turns).toHaveLength(2);
       const followUp = JSON.stringify(turns[1]!.body);
-      // Responses sends the call as a function_call item with call_id and an
-      // arguments string, and its result as function_call_output
-      // (responses_protocol.zig:151-164); the malformed call's arguments are
-      // `{}` so the deep pad never reaches the next request.
-      expect(followUp).toContain(`"call_id":"${deepCallId}"`);
+      // Chat Completions replays the call in the assistant message's tool_calls
+      // with its id and an arguments string, and its result in a tool message
+      // with tool_call_id (`chat_completions_protocol.zig:529-538`); the
+      // malformed call's arguments are `{}` so the deep pad never reaches the
+      // next request.
+      expect(followUp).toContain(`"id":"${deepCallId}"`);
+      expect(followUp).toContain(`"tool_call_id":"${deepCallId}"`);
       expect(followUp).toContain('"arguments":"{}"');
       expect(followUp).toContain("tool_execution_failed");
       expect(followUp).not.toContain(deepPad);
