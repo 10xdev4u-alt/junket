@@ -1,12 +1,16 @@
 // e2e-matrix
 // Where notices go on a configured connection: context notices (an editor that
 // advertises ACP v1 session notices reads them as `notice` updates, and one
-// that does not reads them as agent text, as before), and startup warnings
+// that does not reads them as agent text, as before), startup warnings
 // (a refused JUNKET_GATEWAY_BASE_URL and an ignored socks5 HTTPS_PROXY are
 // named once on the first session when the client takes notices, and never to
-// a client that does not). `acp.test.ts` drove these on the retired gateway
-// route; every claim is about junket's own notices, so none depends on the
-// model's route (D-20).
+// a client that does not), and response-language streaming (a Hangul reply to
+// a mixed-script request stays, a drifted Han reply is hidden until its retry,
+// an English reply streams its first chunk across byte 4096 before finishing,
+// and a turn-ending language failure reaches the editor as one agent message
+// and not a notice). `acp.test.ts` drove these on the retired gateway route;
+// every claim is about junket's own notices and response-language handling,
+// so none depends on the model's route (D-20).
 import { expect, test } from "bun:test";
 import { AcpClient, runPrompt } from "./fixtures/acp-client";
 import { createConfiguredProviderFixture, completion as configuredCompletion, toolCompletion as configuredToolCompletion } from "./fixtures/chat-completions";
@@ -272,3 +276,232 @@ test("ACP sends the ignored proxy note and the refused JUNKET_GATEWAY_BASE_URL w
     fixture.close();
   }
 }, 60_000);
+
+// Response-language and streaming cases from acp.test.ts:6966-7130.
+
+const isReview = (body: any) =>
+  body.tools?.some((tool: any) => tool.function?.name === "permission_decision");
+
+/// One scripted reply per conversation turn; the title carries the prompt
+/// alone and is answered without taking a step, and an auto-mode review is
+/// answered clear.
+function scripted(replies: Array<(model: string) => Response>) {
+  let turn = 0;
+  return (body: any) => {
+    if (isReview(body)) {
+      return configuredToolCompletion(body.model, "permission_decision", {
+        decision: "clear",
+        rationale: "fixture review",
+      });
+    }
+    if (body.messages.length === 1) return configuredCompletion(body.model, "Fixture session");
+    const reply = replies[turn];
+    turn += 1;
+    return reply ? reply(body.model) : configuredCompletion(body.model, "done");
+  };
+}
+
+function turnRequests(fixture: ReturnType<typeof createConfiguredProviderFixture>) {
+  return fixture.requests.filter(entry =>
+    (entry.body?.messages?.length ?? 0) > 1 && !isReview(entry.body));
+}
+
+/// A Chat Completions stream with the given text pieces, no usage trailer.
+function sseText(model: string, parts: string[]): Response {
+  const chunks = [
+    ...parts.map((part) => ({
+      id: "chat-local",
+      model,
+      choices: [{ index: 0, delta: { role: "assistant", content: part }, finish_reason: null }],
+    })),
+    { id: "chat-local", model, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] },
+  ];
+  return new Response(
+    chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n",
+    { headers: { "content-type": "text/event-stream" } },
+  );
+}
+
+async function startNoticeSession(client: AcpClient) {
+  const init = await client.request("initialize", {
+    protocolVersion: 1,
+    clientCapabilities: { session: { notices: {} } },
+  }, 1) as any;
+  expect(init.error).toBeUndefined();
+  const created = await client.request("session/new", { mcpServers: [] }, 2) as any;
+  expect(created.error).toBeUndefined();
+  await client.readLine(); // consume the session/update notification
+  await client.request("session/set_mode", { modeId: "auto" }, 3);
+}
+
+function noticeUpdates(messages: any[]) {
+  const updates = messages.map((message) => message.params?.update).filter(Boolean);
+  return {
+    messages: updates
+      .filter((update) => update.sessionUpdate === "agent_message_chunk")
+      .map((update) => ({ text: update.content?.text as string, messageId: update.messageId as string })),
+    notices: updates
+      .filter((update) => update.sessionUpdate === "notice")
+      .map((update) => ({ severity: update.severity, title: update.title })),
+  };
+}
+
+async function noticeTurn(client: AcpClient, text: string) {
+  const { promptResult, messages } = await runPrompt(client, text, TIMEOUT);
+  expect(promptResult.error).toBeUndefined();
+  return { stopReason: promptResult.result.stopReason as string, ...noticeUpdates(messages) };
+}
+
+async function noticeFailedTurn(client: AcpClient, text: string) {
+  const { promptResult, messages } = await runPrompt(client, text, TIMEOUT);
+  expect(promptResult.result).toBeUndefined();
+  return { error: promptResult.error as { code: number; message: string }, ...noticeUpdates(messages) };
+}
+
+test("an ACP turn keeps a Hangul reply when the request has an invalid word before an English clause", async () => {
+  const hangul = "잠금 파일이 다시 손상되었습니다. 즉시 확인하겠습니다.";
+  const fixture = createConfiguredProviderFixture(scripted([
+    (model) => sseText(model, [hangul]),
+  ]));
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await startNoticeSession(client);
+    const turn = await noticeTurn(client, "Bunu 1and Korece yaz. The lockfile is broken again.");
+    expect(turn.stopReason).toBe("end_turn");
+    expect(turn.notices).toEqual([]);
+    expect(turn.messages.map((message) => message.text).join("")).toBe(hangul);
+    expect(turnRequests(fixture)).toHaveLength(1);
+    expect(JSON.stringify(turnRequests(fixture)[0]!.body)).not.toContain("The previous candidate used a different language");
+    expect(client.stderr).toBe("");
+  } finally {
+    await client?.close();
+    fixture.close();
+  }
+}, TIMEOUT);
+
+test("a long CJK reply in the history keeps a drifted reply's Han text from the client until its retry", async () => {
+  const fixture = createConfiguredProviderFixture(scripted([
+    // 4500 bytes of Han, so the 4096-byte probe cut falls inside a character.
+    (model) => sseText(model, ["中文".repeat(750)]),
+    // The English request's first answer: a Latin label, then Han text.
+    (model) => sseText(model, ["notes.txt: ", "我会先检查锁文件和依赖清单。接下来我将检查项目中的锁文件及其对应的清单文件。"]),
+    (model) => sseText(model, ["The file holds Chinese text."]),
+  ]));
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await startNoticeSession(client);
+    const long = await noticeTurn(client, "请写一段很长的中文说明。");
+    expect(long.stopReason).toBe("end_turn");
+
+    const drifted = await noticeTurn(client, "What does this file say?");
+    expect(drifted.stopReason).toBe("end_turn");
+    expect(drifted.messages.map((message) => message.text).join("")).toBe("The file holds Chinese text.");
+    expect(turnRequests(fixture)).toHaveLength(3);
+    expect(JSON.stringify(turnRequests(fixture)[2]!.body)).toContain("The previous candidate used a different language");
+    expect(client.stderr).toBe("");
+  } finally {
+    await client?.close();
+    fixture.close();
+  }
+}, TIMEOUT);
+
+test("an English reply with a character across byte 4096 streams its first chunk before the reply completes", async () => {
+  // A 4089-byte code block, then a 3-byte dash that byte 4096 cuts through.
+  const firstChunk = "```\n" + "x".repeat(4080) + "\n```\nHello—" + " More English prose arrives early.";
+  let firstChunkSeen!: () => void;
+  const seen = new Promise<void>((resolve) => (firstChunkSeen = resolve));
+  const fixture = createConfiguredProviderFixture((body) => {
+    if (isReview(body)) {
+      return configuredToolCompletion(body.model, "permission_decision", {
+        decision: "clear",
+        rationale: "fixture review",
+      });
+    }
+    if (body.messages.length === 1) return configuredCompletion(body.model, "Fixture session");
+    const encoder = new TextEncoder();
+    const chunk = (content: string | null, finish: string | null) => ({
+      id: "chat-local",
+      model: body.model,
+      choices: [{ index: 0, delta: content === null ? {} : { role: "assistant", content }, finish_reason: finish }],
+    });
+    return new Response(new ReadableStream({
+      async start(controller) {
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify(chunk(firstChunk, null))}\n\n`));
+        // The rest waits until the client has the first chunk, so a reply held
+        // until completion never finishes.
+        await seen;
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify(chunk(" Final chunk after the first.", null))}\n\n`));
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify(chunk(null, "stop"))}\n\n`));
+        controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+        controller.close();
+      },
+    }), { headers: { "content-type": "text/event-stream" } });
+  });
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await startNoticeSession(client);
+    const promptId = 4242;
+    client.send({
+      jsonrpc: "2.0",
+      id: promptId,
+      method: "session/prompt",
+      params: { prompt: [{ type: "text", text: "The lockfile is broken again." }] },
+    });
+    const chunks: string[] = [];
+    let promptResult: any = null;
+    const deadline = Date.now() + TIMEOUT;
+    while (promptResult === null && Date.now() < deadline) {
+      const message = await client.readLine(Math.min(10_000, Math.max(1_000, deadline - Date.now()))) as any;
+      if (message.id === promptId) {
+        promptResult = message;
+      } else if (message.method === "session/update" && message.params?.update?.sessionUpdate === "agent_message_chunk") {
+        chunks.push(String(message.params.update.content?.text ?? ""));
+        firstChunkSeen();
+      }
+    }
+    expect(promptResult?.result?.stopReason).toBe("end_turn");
+    expect(chunks.length).toBeGreaterThanOrEqual(2);
+    expect(chunks.join("")).toContain("Hello—");
+    expect(chunks.join("")).toContain("Final chunk after the first.");
+    expect(client.stderr).toBe("");
+  } finally {
+    await client?.close();
+    fixture.close();
+  }
+}, TIMEOUT);
+
+test("a turn-ending response-language failure reaches an editor that shows notices as an agent message, not a notice", async () => {
+  const wrongLanguage = (model: string) => sseText(model, ["我会先检查锁文件和依赖清单。"]);
+  const fixture = createConfiguredProviderFixture(scripted([
+    wrongLanguage,
+    wrongLanguage,
+    // The correction works the second time: nothing ends the turn.
+    wrongLanguage,
+    (model) => sseText(model, ["ACP corrected reply"]),
+  ]));
+  const LANGUAGE_FAILURE_TEXT = "The model answered in a different language.\n└ Retry, or name the language in your message.";
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await startNoticeSession(client);
+    const failed = await noticeFailedTurn(client, "The lockfile is broken again.");
+    expect(failed.error).toBeDefined();
+    expect(failed.notices).toEqual([]);
+    expect(failed.messages.map((message) => message.text)).toEqual([LANGUAGE_FAILURE_TEXT]);
+    // One correction request, then the failure.
+    expect(turnRequests(fixture)).toHaveLength(2);
+
+    const corrected = await noticeTurn(client, "Check the lockfile once more.");
+    expect(corrected.stopReason).toBe("end_turn");
+    expect(corrected.notices).toEqual([]);
+    expect(corrected.messages.map((message) => message.text).join("")).toBe("ACP corrected reply");
+    expect(turnRequests(fixture)).toHaveLength(4);
+    expect(client.stderr).toBe("");
+  } finally {
+    await client?.close();
+    fixture.close();
+  }
+}, TIMEOUT);
