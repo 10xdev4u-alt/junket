@@ -332,6 +332,7 @@ cd tests/e2e && bun test acp-mcp-titles.test.ts         # an MCP call's title, t
 cd tests/e2e && bun test acp-mcp-http-auth.test.ts      # MCP auth guidance and bearer headers (in CI)
 cd tests/e2e && bun test acp-shell-tty.test.ts        # a managed shell TTY command runs through ACP (in CI)
 cd tests/e2e && bun test acp-compact.test.ts          # ACP /compact: summary, notices, hooks, cancel, failures (in CI)
+cd tests/e2e && bun test acp-subagent-direct.test.ts  # direct subagent result, inherited tools, and its question to the parent (in CI)
 cd tests/e2e && bun test acp-client.test.ts          # the ACP test client's reader (in CI)
 cd tests/e2e && bun test acp-modes.test.ts           # the ACP permission-mode surface (in CI)
 cd tests/e2e && bun test acp-frames.test.ts          # the ACP frame boundary (in CI)

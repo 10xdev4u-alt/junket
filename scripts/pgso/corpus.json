@@ -129,6 +129,7 @@
     {"name": "e2e-acp-safety-review", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-safety-review.test.ts"], "test_file": "acp-safety-review.test.ts"},
     {"name": "e2e-acp-shell-tty", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-shell-tty.test.ts"], "test_file": "acp-shell-tty.test.ts"},
     {"name": "e2e-acp-compact", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-compact.test.ts"], "test_file": "acp-compact.test.ts"},
+    {"name": "e2e-acp-subagent-direct", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-subagent-direct.test.ts"], "test_file": "acp-subagent-direct.test.ts"},
     {"name": "e2e-mcp-http", "argv": ["bun", "test", "--max-concurrency", "1", "./mcp-http.test.ts"], "test_file": "mcp-http.test.ts"},
     {"name": "e2e-mcp-legacy-remote", "argv": ["bun", "test", "--max-concurrency", "1", "./mcp-legacy-remote.test.ts"], "test_file": "mcp-legacy-remote.test.ts"},
     {"name": "e2e-mcp-stdio", "argv": ["bun", "test", "--max-concurrency", "1", "./mcp-stdio.test.ts"], "test_file": "mcp-stdio.test.ts"},
