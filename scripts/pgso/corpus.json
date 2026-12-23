@@ -210,6 +210,7 @@
     {"name": "verify-acp-session-title", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-session-title.test.ts"], "test_file": "acp-session-title.test.ts", "requires_tmux": false},
     {"name": "verify-acp-continue-recovery-save", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-continue-recovery-save.test.ts"], "test_file": "acp-continue-recovery-save.test.ts", "requires_tmux": false},
     {"name": "verify-acp-retry-restart", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-retry-restart.test.ts"], "test_file": "acp-retry-restart.test.ts", "requires_tmux": false},
-    {"name": "verify-acp-continue-recovery-subagent", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-continue-recovery-subagent.test.ts"], "test_file": "acp-continue-recovery-subagent.test.ts", "requires_tmux": false}
+    {"name": "verify-acp-continue-recovery-subagent", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-continue-recovery-subagent.test.ts"], "test_file": "acp-continue-recovery-subagent.test.ts", "requires_tmux": false},
+    {"name": "verify-acp-subagent-approval", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-subagent-approval.test.ts"], "test_file": "acp-subagent-approval.test.ts", "requires_tmux": false}
   ]
 }
