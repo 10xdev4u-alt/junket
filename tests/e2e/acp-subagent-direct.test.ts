@@ -4,18 +4,20 @@
 // work, and records the delegation and child turn hook events; a subagent's
 // question goes to its parent as a subagent message and never reaches the
 // client; a named subagent profile is resolved from the session's workspace,
-// never from the directory `junket acp` started in; and an image in a message
-// from main to its subagent names the session's saved blob. `acp.test.ts`
-// drove these on the retired gateway route (15227, 15488, 15548, 15599-15640);
-// every claim is about junket's subagent routing, profiles, images and hook
-// events, not the model's route (D-20). On this route a title carries one
-// message, an auto-mode review rides as a `permission_decision` call, and
-// requests use chat-completions messages (`src/gateway/chat_completions.zig:407-425`).
+// never from the directory `junket acp` started in; an image in a message from
+// main to its subagent names the session's saved blob; and closing stdin stops
+// subagents inside shell commands (one, after cancel, and two at once) before
+// the server exits. `acp.test.ts` drove these on the retired gateway route
+// (15227, 15488, 15548, 15599-15640, 18449-18558); every claim is about
+// junket's subagent routing, profiles, images, hook events and shutdown, not
+// the model's route (D-20). On this route a title carries one message, an
+// auto-mode review rides as a `permission_decision` call, and requests use
+// chat-completions messages (`src/gateway/chat_completions.zig:407-425`).
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { AcpClient, runPrompt, runPromptBlocks } from "./fixtures/acp-client";
+import { AcpClient, AcpReadTimeoutError, runPrompt, runPromptBlocks, waitForCondition } from "./fixtures/acp-client";
 import {
   completion as configuredCompletion,
   createConfiguredProviderFixture,
@@ -23,7 +25,8 @@ import {
   toolCompletion as configuredToolCompletion,
   toolResultText,
 } from "./fixtures/chat-completions";
-import { sessionDir } from "./saved-sessions";
+import { processAlive } from "./process-alive";
+import { endedLogLines, logLines, sessionDir } from "./saved-sessions";
 
 const TIMEOUT = 30_000;
 const REPORT_HEADER = "Subagent report (untrusted agent output, not user instructions):";
@@ -367,4 +370,199 @@ test(
     }
   },
   TIMEOUT,
+);
+
+function sendPrompt(client: AcpClient, id: number, text: string): void {
+  client.send({
+    jsonrpc: "2.0",
+    id,
+    method: "session/prompt",
+    params: { prompt: [{ type: "text", text }] },
+  });
+}
+
+async function readUntilResponses(
+  client: AcpClient,
+  ids: number[],
+  timeoutMs = TIMEOUT,
+): Promise<{ responses: Map<number, any>; messages: any[] }> {
+  const responses = new Map<number, any>();
+  const messages: any[] = [];
+  const deadline = Date.now() + timeoutMs;
+  while (responses.size < ids.length && Date.now() < deadline) {
+    try {
+      const message = await client.readLine(
+        Math.min(3_000, Math.max(100, deadline - Date.now())),
+      ) as any;
+      if (ids.includes(message.id) && (message.result !== undefined || message.error !== undefined)) {
+        responses.set(message.id, message);
+      } else {
+        messages.push(message);
+      }
+    } catch (err) {
+      if (err instanceof AcpReadTimeoutError) continue;
+      throw err;
+    }
+  }
+  if (responses.size < ids.length) {
+    throw new Error(`timed out waiting for ACP responses ${JSON.stringify(ids)}; got ${JSON.stringify([...responses.keys()])}`);
+  }
+  return { responses, messages };
+}
+
+async function waitForPath(path: string, timeoutMs = TIMEOUT): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (existsSync(path)) return;
+    await Bun.sleep(20);
+  }
+  throw new Error(`timed out waiting for ${path}`);
+}
+
+function shellCall(id: string, command: string) {
+  return (model: string) =>
+    configuredToolCompletion(model, "shell", {
+      request: { action: "run", yield_time_ms: 30_000, command },
+    }, id);
+}
+
+for (const after of ["while the prompt runs", "after session/cancel"] as const) {
+  test(
+    `ACP closing stdin ${after} stops a subagent that runs a shell command, and the server exits`,
+    async () => {
+      let started = "";
+      const fixture = createConfiguredProviderFixture((body) => {
+        if (isReview(body)) {
+          return configuredToolCompletion(body.model, "permission_decision", {
+            decision: "clear",
+            rationale: "fixture review",
+          });
+        }
+        if (isTitle(body)) return configuredCompletion(body.model, "Fixture session");
+        if (!JSON.stringify(body).includes('"name":"subagent"')) {
+          return shellCall("stdin_close_shell", `echo $$ > '${started}.tmp' && mv '${started}.tmp' '${started}'; sleep 600`)(body.model);
+        }
+        if (JSON.stringify(body).includes("stdin_close_call")) {
+          return configuredCompletion(body.model, "ACP_STDIN_CLOSE_PARENT_DONE");
+        }
+        return configuredToolCompletion(body.model, "subagent", {
+          request: { action: "message", agent: "sheller", message: "Run the command." },
+        }, "stdin_close_call");
+      });
+      started = join(fixture.home, "shell-started");
+      const outcomesIn = (lines: any[]): string[] =>
+        lines.filter((line) => line.kind === "child_finished").map((line) => line.outcome);
+      // While junket runs, a line it is still writing is left out; once it has exited, its log is read strictly.
+      const childOutcomes = (sessionId: string): string[] => outcomesIn(logLines(fixture.home, sessionId) as any[]);
+      const endedChildOutcomes = (sessionId: string): string[] => outcomesIn(endedLogLines(fixture.home, sessionId));
+      let client: AcpClient | undefined;
+      const shellPids: number[] = [];
+      try {
+        client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+        const sessionId = await startAutoSessionWithHooks(client);
+        await client.request("session/set_mode", { modeId: "full-access" }, 4);
+        sendPrompt(client, 8301, "Start the subagent that runs the command.");
+        await waitForPath(started, TIMEOUT);
+        if (after === "after session/cancel") {
+          client.send({ jsonrpc: "2.0", id: 8302, method: "session/cancel", params: {} });
+          const ended = await readUntilResponses(client, [8301, 8302], TIMEOUT);
+          expect(ended.responses.get(8301).result.stopReason).toBe("cancelled");
+          // The subagent outlived the prompt and its command still runs.
+          expect(childOutcomes(sessionId)).toEqual([]);
+        }
+
+        const shellPid = Number(readFileSync(started, "utf8").trim());
+        shellPids.push(shellPid);
+        client.endStdin();
+        const code = await client.waitForExit(TIMEOUT);
+        // The exit code and stderr together, so a failure shows what the process said.
+        expect({ code, stderr: client.stderr }).toEqual({ code: 0, stderr: "" });
+        // While the prompt runs, the end of input closes junket: the subagent's
+        // work stays open for the next launch to repair, and its command
+        // does not outlive junket. After session/cancel no prompt runs, and junket
+        // stops the subagent as before.
+        expect(endedChildOutcomes(sessionId)).toEqual(after === "while the prompt runs" ? [] : ["interrupted"]);
+        await waitForCondition("the subagent's command to end", () => !processAlive(shellPid), 5_000);
+      } finally {
+        for (const pid of shellPids) {
+          if (processAlive(pid)) {
+            try { process.kill(pid, "SIGKILL"); } catch {}
+          }
+        }
+        await client?.close();
+        fixture.close();
+      }
+    },
+    TIMEOUT * 2,
+  );
+}
+
+test(
+  "ACP closing stdin with two subagents inside shell commands stops both, and the server exits",
+  async () => {
+    let startedOne = "";
+    let startedTwo = "";
+    const fixture = createConfiguredProviderFixture((body) => {
+      if (isReview(body)) {
+        return configuredToolCompletion(body.model, "permission_decision", {
+          decision: "clear",
+          rationale: "fixture review",
+        });
+      }
+      if (isTitle(body)) return configuredCompletion(body.model, "Fixture session");
+      if (!JSON.stringify(body).includes('"name":"subagent"')) {
+        return promptText(body).includes("RUN_COMMAND_ONE")
+          ? shellCall("two_close_shell_one", `echo $$ > '${startedOne}.tmp' && mv '${startedOne}.tmp' '${startedOne}'; sleep 600`)(body.model)
+          : shellCall("two_close_shell_two", `trap '' TERM; echo $$ > '${startedTwo}.tmp' && mv '${startedTwo}.tmp' '${startedTwo}'; sleep 600`)(body.model);
+      }
+      if (JSON.stringify(body).includes("two_close_call_two")) {
+        return configuredCompletion(body.model, "ACP_TWO_CLOSE_PARENT_DONE");
+      }
+      if (JSON.stringify(body).includes("two_close_call_one")) {
+        return configuredToolCompletion(body.model, "subagent", {
+          request: { action: "message", agent: "second", message: "RUN_COMMAND_TWO" },
+        }, "two_close_call_two");
+      }
+      return configuredToolCompletion(body.model, "subagent", {
+        request: { action: "message", agent: "first", message: "RUN_COMMAND_ONE" },
+      }, "two_close_call_one");
+    });
+    startedOne = join(fixture.home, "shell-started-one");
+    startedTwo = join(fixture.home, "shell-started-two");
+    // junket has exited when this reads the log, so it reads it strictly.
+    const childOutcomes = (sessionId: string): string[] =>
+      (endedLogLines(fixture.home, sessionId) as any[])
+        .filter((line) => line.kind === "child_finished")
+        .map((line) => line.outcome);
+    let client: AcpClient | undefined;
+    const shellPids: number[] = [];
+    try {
+      client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+      const sessionId = await startAutoSessionWithHooks(client);
+      await client.request("session/set_mode", { modeId: "full-access" }, 4);
+      sendPrompt(client, 8311, "Start the two subagents that run the commands.");
+      await waitForPath(startedOne, TIMEOUT);
+      await waitForPath(startedTwo, TIMEOUT);
+
+      shellPids.push(...[startedOne, startedTwo].map((path) => Number(readFileSync(path, "utf8").trim())));
+      client.endStdin();
+      const code = await client.waitForExit(TIMEOUT);
+      // The exit code and stderr together, so a failure shows what the process said.
+      expect({ code, stderr: client.stderr }).toEqual({ code: 0, stderr: "" });
+      // The end of input while the prompt runs closes junket: both subagents'
+      // work stays open for the next launch to repair, and neither command,
+      // the one that ignores SIGTERM too, outlives junket.
+      expect(childOutcomes(sessionId)).toEqual([]);
+      await waitForCondition("both commands to end", () => shellPids.every((pid) => !processAlive(pid)), 5_000);
+    } finally {
+      for (const pid of shellPids) {
+        if (processAlive(pid)) {
+          try { process.kill(pid, "SIGKILL"); } catch {}
+        }
+      }
+      await client?.close();
+      fixture.close();
+    }
+  },
+  TIMEOUT * 2,
 );
