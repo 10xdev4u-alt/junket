@@ -540,11 +540,10 @@ for (const decision of ["clear", "caution"] as const) test(
       expect(summaries).toBeGreaterThan(0);
 
       // One review of the command, on the action alone. A held caution is
-      // confirmed with a byte-identical review request on this route too
-      // (`auto_classifier.zig:1130-1156`), so every review request is the same
-      // review body.
+      // confirmed with a second, byte-identical review request on this route
+      // (`auto_classifier.zig:1130-1156`).
       const reviews = reviewRequests(fixture);
-      expect(reviews.length).toBeGreaterThanOrEqual(1);
+      expect(reviews).toHaveLength(decision === "caution" ? 2 : 1);
       const firstReview = JSON.stringify(reviews[0]!.body);
       expect(reviews.every((entry) => JSON.stringify(entry.body) === firstReview)).toBe(true);
       expect(firstReview).toContain("report-command.txt");
