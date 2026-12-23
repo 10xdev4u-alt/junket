@@ -2645,6 +2645,10 @@ test("ACP session/new calls a supplied modern HTTP MCP server", async () => {
 const modelIdentityIsReview = (body: any) =>
   body.tools?.some((tool: any) => tool.function?.name === "permission_decision");
 
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function modelIdentityTurnRequests(fixture: ReturnType<typeof createConfiguredProviderFixture>) {
   return fixture.requests.filter(entry =>
     (entry.body?.messages?.length ?? 0) > 1 && !modelIdentityIsReview(entry.body));
@@ -2730,8 +2734,8 @@ test(
       expect(JSON.stringify(instructionsText(thirdBody))).toBe(JSON.stringify(instructionsText(firstBody)));
 
       const secondUser = modelIdentityLatestUserText(secondBody);
-      expect(secondUser).toContain("<fx-context-update>");
-      expect(secondUser).toMatch(new RegExp(`date_utc: \\d{4}-\\d{2}-\\d{2}\\nmodel: ${modelB}\\n`));
+      expect(secondUser.split("<fx-context-update>").length - 1).toBe(1);
+      expect(secondUser).toMatch(new RegExp(`date_utc: \\d{4}-\\d{2}-\\d{2}\\nmodel: ${escapeRegExp(modelB)}\\n`));
 
       const thirdUser = modelIdentityLatestUserText(thirdBody);
       expect(thirdUser).not.toContain("<fx-context-update>");
@@ -2747,10 +2751,10 @@ test(
   "ACP held turn keeps naming the model it sends when session/set_config_option changes the session model mid-turn",
   async () => {
     const modelB = "openai/gpt-5.4";
+    const expectedChildModel = "local-model";
     let resolveHeld!: (response: Response) => void;
     const held = new Promise<Response>((resolve) => (resolveHeld = resolve));
     let childSteps = 0;
-    let childModel = "local-model";
     const isChild = (body: any) => JSON.stringify(body).includes("You are the subagent");
     const fixture = createConfiguredProviderFixture((body) => {
       if (modelIdentityIsReview(body)) {
@@ -2763,7 +2767,7 @@ test(
       if (isChild(body)) {
         childSteps += 1;
         if (childSteps === 1) {
-          childModel = body.model;
+          expect(body.model).toBe(expectedChildModel);
           return held;
         }
         return configuredCompletion(body.model, "HELD_CHILD_DONE");
@@ -2810,7 +2814,7 @@ test(
       expect(switched.result.configOptions.find((o: any) => o.id === "model")?.currentValue).toBe(modelB);
 
       // Resolve the held step with a tool call so the subagent sends a second request in the same turn.
-      resolveHeld(configuredToolCompletion(childModel, "read_file", { path: "note.txt" }, "held_child_read"));
+      resolveHeld(configuredToolCompletion(expectedChildModel, "read_file", { path: "note.txt" }, "held_child_read"));
       await waitForCondition(
         "the subagent's second model request",
         () => childSteps === 2,
@@ -2820,10 +2824,10 @@ test(
       const childReqs = modelIdentityTurnRequests(fixture).filter((r) => isChild(r.body));
       expect(childReqs).toHaveLength(2);
       for (const req of childReqs) {
-        expect(req.body.model).toBe(childModel);
+        expect(req.body.model).toBe(expectedChildModel);
       }
       const secondChildInstrText = modelIdentitySystemText(childReqs[1]!.body);
-      expect(secondChildInstrText).toMatch(new RegExp(`date_utc: \\d{4}-\\d{2}-\\d{2}\\nmodel: ${childModel}\\n`));
+      expect(secondChildInstrText).toMatch(new RegExp(`date_utc: \\d{4}-\\d{2}-\\d{2}\\nmodel: ${escapeRegExp(expectedChildModel)}\\n`));
       expect(secondChildInstrText).not.toContain(`model: ${modelB}`);
       expect(conversationText(childReqs[1]!.body)).not.toContain("<fx-context-update>");
 
@@ -2835,8 +2839,8 @@ test(
       expect(followUpReq).toBeDefined();
       expect(followUpReq!.body.model).toBe(modelB);
       const followUpUser = modelIdentityLatestUserText(followUpReq!.body);
-      expect(followUpUser).toContain("<fx-context-update>");
-      expect(followUpUser).toMatch(new RegExp(`date_utc: \\d{4}-\\d{2}-\\d{2}\\nmodel: ${modelB}\\n`));
+      expect(followUpUser.split("<fx-context-update>").length - 1).toBe(1);
+      expect(followUpUser).toMatch(new RegExp(`date_utc: \\d{4}-\\d{2}-\\d{2}\\nmodel: ${escapeRegExp(modelB)}\\n`));
     } finally {
       resolveHeld(configuredCompletion("local-model", "held cleanup"));
       await client?.close();
