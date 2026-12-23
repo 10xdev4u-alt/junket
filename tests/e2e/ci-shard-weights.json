@@ -145,5 +145,6 @@
   { "file": "acp-legacy-elicitation.test.ts", "weight": 1 },
   { "file": "acp-safety-review.test.ts", "weight": 1 },
   { "file": "acp-shell-tty.test.ts", "weight": 1 },
-  { "file": "acp-compact.test.ts", "weight": 1 }
+  { "file": "acp-compact.test.ts", "weight": 1 },
+  { "file": "acp-retry-restart.test.ts", "weight": 1 }
 ]
