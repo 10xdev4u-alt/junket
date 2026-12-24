@@ -29,6 +29,7 @@ import {
   completion as configuredCompletion,
   createConfiguredProviderFixture,
   toolCompletion as configuredToolCompletion,
+  toolResultText,
 } from "./fixtures/chat-completions";
 
 const TIMEOUT = 30_000;
@@ -553,12 +554,14 @@ test(
 test(
   "ACP reuses allow_always on a second unanswered subagent shell command",
   async () => {
+    const childBodies: any[] = [];
     let childStep = 0;
     const fixture = createConfiguredProviderFixture(body => {
       if (isReview(body)) return clearReview(body);
       if (isTitle(body)) return configuredCompletion(body.model, "Fixture session");
       const raw = JSON.stringify(body);
       if (!raw.includes('"name":"subagent"')) {
+        childBodies.push(body);
         childStep++;
         if (childStep === 1) {
           return configuredToolCompletion(body.model, "shell", {
@@ -601,6 +604,12 @@ test(
       expect(permissions).toHaveLength(1);
       expect(permissions[0]!.params.toolCall.toolCallId).toBe("subagent:runner:sh1");
       expect(childStep).toBe(3);
+      // The reused grant ran the second shell call, not just skipped its prompt.
+      expect(childBodies).toHaveLength(3);
+      const sh2 = toolResultText(childBodies[2]!, "sh2");
+      expect(sh2).toContain('"state":"completed"');
+      expect(sh2).toContain('"exit_code":0');
+      expect(sh2).toContain('"output_delta":"hello-always"');
       expect(client.stderr).toBe("");
     } finally {
       await client?.close();
@@ -616,6 +625,7 @@ test(
     let seedTarget = "";
     let childStep = 0;
     let mainReportShellCalled = false;
+    let mainReportBody: any = null;
     const fixture = createConfiguredProviderFixture(body => {
       if (isReview(body)) return clearReview(body);
       if (isTitle(body)) return configuredCompletion(body.model, "Fixture session");
@@ -643,6 +653,7 @@ test(
             request: { action: "run", command: "printf report-grant-test" },
           }, "sh_main_report");
         }
+        mainReportBody = body;
         return configuredCompletion(body.model, "REPORT_SHELL_DONE");
       }
       if (raw.includes("I wait for your approval to run")) {
@@ -677,6 +688,12 @@ test(
         "subagent:runner:sh_child",
       ]);
       expect(mainReportShellCalled).toBe(true);
+      // Main's report shell ran under the reused grant, not a stale deny.
+      expect(mainReportBody).not.toBeNull();
+      const shMain = toolResultText(mainReportBody, "sh_main_report");
+      expect(shMain).toContain('"state":"completed"');
+      expect(shMain).toContain('"exit_code":0');
+      expect(shMain).toContain('"output_delta":"report-grant-test"');
       expect(client.stderr).toBe("");
     } finally {
       await client?.close();
