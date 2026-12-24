@@ -334,6 +334,7 @@ cd tests/e2e && bun test acp-shell-tty.test.ts        # a managed shell TTY comm
 cd tests/e2e && bun test acp-compact.test.ts          # ACP /compact: summary, notices, hooks, cancel, failures (in CI)
 cd tests/e2e && bun test acp-subagent-direct.test.ts  # direct subagent result, inherited tools, and its question to the parent (in CI)
 cd tests/e2e && bun test acp-subagent-approval.test.ts  # a subagent's approval reaches the client through main (in CI)
+cd tests/e2e && bun test acp-subagent-reload.test.ts  # a resumed subagent keeps its profile, and session/load stops waiting children (in CI)
 cd tests/e2e && bun test acp-client.test.ts          # the ACP test client's reader (in CI)
 cd tests/e2e && bun test acp-modes.test.ts           # the ACP permission-mode surface (in CI)
 cd tests/e2e && bun test acp-frames.test.ts          # the ACP frame boundary (in CI)
