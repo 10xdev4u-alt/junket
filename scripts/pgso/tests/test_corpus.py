@@ -162,6 +162,7 @@ VERIFICATION_E2E_TESTS = (
     "acp-continue-recovery-save.test.ts",
     "acp-retry-restart.test.ts",
     "acp-continue-recovery-subagent.test.ts",
+    "acp-subagent-approval.test.ts",
 )
 
 EXCLUDED_E2E_TESTS = (
@@ -495,7 +496,7 @@ class PgsoCorpusTests(unittest.TestCase):
             tuple(test_file for test_file, _ in corpus.intentional_exclusions),
         )
         self.assertEqual(80, len(corpus.scenarios))
-        self.assertEqual(142, len(corpus.candidate_scenarios))
+        self.assertEqual(143, len(corpus.candidate_scenarios))
         self.assertEqual(
             {
                 "direct-help": 100,

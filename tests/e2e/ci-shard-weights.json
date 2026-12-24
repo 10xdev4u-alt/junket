@@ -148,5 +148,6 @@
   { "file": "acp-compact.test.ts", "weight": 1 },
   { "file": "acp-retry-restart.test.ts", "weight": 1 },
   { "file": "acp-continue-recovery-subagent.test.ts", "weight": 1 },
-  { "file": "acp-subagent-direct.test.ts", "weight": 1 }
+  { "file": "acp-subagent-direct.test.ts", "weight": 1 },
+  { "file": "acp-subagent-approval.test.ts", "weight": 1 }
 ]
