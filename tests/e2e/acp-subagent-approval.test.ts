@@ -8,14 +8,28 @@
 // child is requested through the subagent tool, its own request carries no
 // subagent tool, and the parent's approve call is a `subagent` tool call with
 // action `approve` (`src/gateway/chat_completions.zig:407-425`).
+//
+// Six later cases (`acp.test.ts:15809-16172`, D-20) cover an unanswered
+// approval that main's own check puts before the client: allowing it and
+// rejecting it, a safety review that refuses with HTTP 401, cancelling while
+// the child's approval waits, and allow_always reused on a second child shell
+// and in main's report turn. They ran on the retired gateway route; each keeps
+// its assertions on the same configured connection. On this route a review is
+// a `permission_decision` tool call (`src/gateway/chat_completions.zig:440`,
+// `src/core/permissions/auto_classifier.zig:2674-2678`), a 401 is a permanent
+// failure (`src/core/permissions/review_retry.zig:73-84`) whose reason goes to
+// the person (`src/core/tooling/tool_admission.zig:1293-1302`), title requests
+// carry one message, and shell calls carry the `request` wrapper
+// (`src/core/tooling/tool_args.zig:57`) every configured ACP suite uses.
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { AcpClient, runPrompt } from "./fixtures/acp-client";
+import { AcpClient, AcpReadTimeoutError, runPrompt } from "./fixtures/acp-client";
 import {
   completion as configuredCompletion,
   createConfiguredProviderFixture,
   toolCompletion as configuredToolCompletion,
+  toolResultText,
 } from "./fixtures/chat-completions";
 
 const TIMEOUT = 30_000;
@@ -109,6 +123,98 @@ function approvalRespond(target: string, reject: boolean, childBodies: any[]) {
       request: { action: "message", agent: "writer", message: "Write the file." },
     }, "main_delegate");
   };
+}
+
+function clearReview(body: any) {
+  return configuredToolCompletion(body.model, "permission_decision", {
+    decision: "clear",
+    rationale: "fixture review",
+  });
+}
+
+/// A parent that delegates a write to `writer`, ends the turn reporting the
+/// child's waiting approval without answering it, and finishes the prompt when
+/// the child's report arrives. `childReply` answers the child after its write.
+function unansweredApprovalRespond(
+  target: string,
+  writeContent: string,
+  childBodies: any[],
+  childReply: (body: any) => Response,
+) {
+  return (body: any) => {
+    if (isReview(body)) return clearReview(body);
+    if (isTitle(body)) return configuredCompletion(body.model, "Fixture session");
+    const raw = JSON.stringify(body);
+    if (!raw.includes('"name":"subagent"')) {
+      childBodies.push(body);
+      if (childBodies.length === 1) {
+        return configuredToolCompletion(body.model, "write_file", {
+          path: target,
+          content: writeContent,
+        }, "child_write");
+      }
+      return childReply(body);
+    }
+    if (latestUserIsReport(body)) return configuredCompletion(body.model, "PARENT_DONE");
+    if (raw.includes("I wait for your approval to run")) {
+      return configuredCompletion(body.model, "MAIN_LEFT_UNANSWERED");
+    }
+    if (raw.includes("main_delegate")) return configuredCompletion(body.model, "MAIN_SENT");
+    return configuredToolCompletion(body.model, "subagent", {
+      request: { action: "message", agent: "writer", message: "Write the file." },
+    }, "main_delegate");
+  };
+}
+
+function sendPrompt(client: AcpClient, id: number, text: string): void {
+  client.send({
+    jsonrpc: "2.0",
+    id,
+    method: "session/prompt",
+    params: { prompt: [{ type: "text", text }] },
+  });
+}
+
+async function readUntilResponses(
+  client: AcpClient,
+  ids: number[],
+  timeoutMs = TIMEOUT,
+): Promise<{ responses: Map<number, any>; messages: any[] }> {
+  const responses = new Map<number, any>();
+  const messages: any[] = [];
+  const deadline = Date.now() + timeoutMs;
+  while (responses.size < ids.length && Date.now() < deadline) {
+    try {
+      const message = await client.readLine(
+        Math.min(3_000, Math.max(100, deadline - Date.now())),
+      ) as any;
+      if (ids.includes(message.id) && (message.result !== undefined || message.error !== undefined)) {
+        responses.set(message.id, message);
+      } else {
+        messages.push(message);
+      }
+    } catch (err) {
+      if (err instanceof AcpReadTimeoutError) continue;
+      throw err;
+    }
+  }
+  if (responses.size < ids.length) {
+    throw new Error(`timed out waiting for ACP responses ${JSON.stringify(ids)}; got ${JSON.stringify([...responses.keys()])}`);
+  }
+  return { responses, messages };
+}
+
+/// Opens a session in `auto` mode, and in `ask` mode too when `askMode` is set.
+async function startSession(client: AcpClient, fixture: Fixture, askMode: boolean) {
+  await client.request("initialize", { protocolVersion: 1 }, 1);
+  const created = await client.request("session/new", {
+    cwd: fixture.workspace,
+    mcpServers: [],
+  }, 2) as any;
+  expect(created.error).toBeUndefined();
+  await client.readLine();
+  await client.request("session/set_mode", { modeId: "auto" }, 3);
+  if (askMode) await client.request("session/set_mode", { modeId: "ask" }, 4);
 }
 
 test(
@@ -207,6 +313,387 @@ test(
       expect(childBodies).toHaveLength(2);
       // The child reads the client's refusal as its action's result.
       expect(JSON.stringify(childBodies[1])).toContain("Permission denied by user");
+      expect(client.stderr).toBe("");
+    } finally {
+      await client?.close();
+      fixture.close();
+    }
+  },
+  TIMEOUT,
+);
+
+test(
+  "ACP asks the client when the parent ends its turn without answering a subagent's approval",
+  async () => {
+    let target = "";
+    const childBodies: any[] = [];
+    const fixture = createConfiguredProviderFixture(body => unansweredApprovalRespond(
+      target,
+      "ACP_UNANSWERED_ALLOWED\n",
+      childBodies,
+      (childBody) => configuredCompletion(childBody.model, "CHILD_WROTE"),
+    )(body));
+    target = join(fixture.workspace, "unanswered-allowed.txt");
+    writeAcpProfile(fixture.workspace, "writer", {
+      description: "Writes one file",
+      tools: ["write_file"],
+      permission_mode: "ask",
+    });
+    let client: AcpClient | undefined;
+    try {
+      client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+      await startSession(client, fixture, true);
+      client.setPermissionOption("allow_once");
+
+      const run = await runPrompt(client, "Delegate the write.", 5_000);
+
+      expect(run.promptResult.result.stopReason).toBe("end_turn");
+      const permissions = run.messages.filter(
+        (message: any) => message.method === "session/request_permission",
+      );
+      expect(permissions).toHaveLength(1);
+      expect(permissions[0]!.params.toolCall.toolCallId).toBe("subagent:writer:child_write");
+      expect(permissions[0]!.params.toolCall.name).toBe("write_file");
+      expect(permissions[0]!.params.toolCall.rawInput).toEqual({
+        path: target,
+        content: "ACP_UNANSWERED_ALLOWED\n",
+      });
+      expect(readFileSync(target, "utf8")).toBe("ACP_UNANSWERED_ALLOWED\n");
+      expect(childBodies).toHaveLength(2);
+      expect(client.stderr).toBe("");
+    } finally {
+      await client?.close();
+      fixture.close();
+    }
+  },
+  TIMEOUT,
+);
+
+// A subagent's safety review that gives no decision goes to main as an
+// approval request, never a silent hold. Main's turn leaves it unanswered,
+// so junket runs the call through main's own check, whose review gives no
+// decision either, and the client sees one prompt
+// (`tests/tla/auto_classifier/ReviewWait.tla` NoSilentHold).
+test(
+  "ACP asks the client once when a subagent's safety review gives no decision",
+  async () => {
+    let marker = "";
+    const childBodies: any[] = [];
+    const reviewerRefuses = () => new Response(
+      JSON.stringify({ error: { message: "unauthorized" } }),
+      { status: 401, headers: { "content-type": "application/json" } },
+    );
+    const fixture = createConfiguredProviderFixture(body => {
+      if (isReview(body)) return reviewerRefuses();
+      if (isTitle(body)) return configuredCompletion(body.model, "Fixture session");
+      const raw = JSON.stringify(body);
+      if (!raw.includes('"name":"subagent"')) {
+        childBodies.push(body);
+        if (childBodies.length === 1) {
+          return configuredToolCompletion(body.model, "shell", {
+            request: { action: "run", command: `printf ran > ${JSON.stringify(marker)}` },
+          }, "child_command");
+        }
+        return configuredCompletion(body.model, "CHILD_DONE");
+      }
+      if (latestUserIsReport(body)) return configuredCompletion(body.model, "PARENT_DONE");
+      if (raw.includes("I wait for your approval to run")) {
+        return configuredCompletion(body.model, "MAIN_LEFT_UNANSWERED");
+      }
+      if (raw.includes("main_delegate")) return configuredCompletion(body.model, "MAIN_SENT");
+      return configuredToolCompletion(body.model, "subagent", {
+        request: { action: "message", agent: "worker", message: "Run the command." },
+      }, "main_delegate");
+    });
+    marker = join(fixture.workspace, "child-review-unavailable.txt");
+    writeAcpProfile(fixture.workspace, "worker", {
+      description: "Runs one command",
+      tools: ["shell"],
+    });
+    let client: AcpClient | undefined;
+    try {
+      client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+      await startSession(client, fixture, false);
+      client.setPermissionOption("allow_once");
+
+      const run = await runPrompt(client, "Delegate the command.", TIMEOUT);
+
+      expect(run.promptResult.result.stopReason).toBe("end_turn");
+      const permissions = run.messages.filter(
+        (message: any) => message.method === "session/request_permission",
+      );
+      expect(permissions).toHaveLength(1);
+      expect(permissions[0]!.params.toolCall.toolCallId).toBe("subagent:worker:child_command");
+      expect(permissions[0]!.params.toolCall.content).toEqual([{
+        type: "content",
+        content: {
+          type: "text",
+          text: "Safety review unavailable: the reviewer refused the request (HTTP 401). Allow or reject this action yourself.",
+        },
+      }]);
+      // The child's review and main's check each asked the reviewer once.
+      expect(fixture.requests.filter((entry) => isReview(entry.body))).toHaveLength(2);
+      expect(readFileSync(marker, "utf8")).toBe("ran");
+      expect(childBodies).toHaveLength(2);
+      expect(JSON.stringify(childBodies[1]!)).not.toContain("review_unavailable");
+      expect(client.stderr).toBe("");
+    } finally {
+      await client?.close();
+      fixture.close();
+    }
+  },
+  TIMEOUT,
+);
+
+test(
+  "ACP denies an unanswered subagent approval when the client rejects the request",
+  async () => {
+    let target = "";
+    const childBodies: any[] = [];
+    const fixture = createConfiguredProviderFixture(body => unansweredApprovalRespond(
+      target,
+      "ACP_UNANSWERED_REJECTED\n",
+      childBodies,
+      (childBody) => configuredCompletion(
+        childBody.model,
+        JSON.stringify(childBody).includes("Permission denied by user")
+          ? "CHILD_SAW_DENY"
+          : "CHILD_NO_DENY",
+      ),
+    )(body));
+    target = join(fixture.workspace, "unanswered-rejected.txt");
+    writeAcpProfile(fixture.workspace, "writer", {
+      description: "Writes one file",
+      tools: ["write_file"],
+      permission_mode: "ask",
+    });
+    let client: AcpClient | undefined;
+    try {
+      client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+      await startSession(client, fixture, true);
+      client.setPermissionOption("reject_once");
+
+      const run = await runPrompt(client, "Delegate the write.", 5_000);
+
+      expect(run.promptResult.result.stopReason).toBe("end_turn");
+      const permissions = run.messages.filter(
+        (message: any) => message.method === "session/request_permission",
+      );
+      expect(permissions).toHaveLength(1);
+      expect(permissions[0]!.params.toolCall.toolCallId).toBe("subagent:writer:child_write");
+      expect(existsSync(target)).toBe(false);
+      expect(childBodies).toHaveLength(2);
+      expect(JSON.stringify(childBodies[1]!)).toContain("Permission denied by user");
+      expect(client.stderr).toBe("");
+    } finally {
+      await client?.close();
+      fixture.close();
+    }
+  },
+  TIMEOUT,
+);
+
+test(
+  "ACP ends a prompt as cancelled when session/cancel arrives while an unanswered subagent approval waits",
+  async () => {
+    let target = "";
+    const childBodies: any[] = [];
+    const fixture = createConfiguredProviderFixture(body => unansweredApprovalRespond(
+      target,
+      "ACP_UNANSWERED_CANCELLED\n",
+      childBodies,
+      (childBody) => configuredCompletion(childBody.model, "CHILD_AFTER_CANCEL"),
+    )(body));
+    target = join(fixture.workspace, "unanswered-cancelled.txt");
+    writeAcpProfile(fixture.workspace, "writer", {
+      description: "Writes one file",
+      tools: ["write_file"],
+      permission_mode: "ask",
+    });
+    let client: AcpClient | undefined;
+    try {
+      client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+      await startSession(client, fixture, true);
+      client.setHoldPermissionRequests(true);
+
+      sendPrompt(client, 9001, "Delegate the write.");
+      let permissionReq: any = null;
+      const deadline = Date.now() + 5_000;
+      while (Date.now() < deadline) {
+        const remaining = Math.max(100, deadline - Date.now());
+        const msg = await client.readLine(remaining).catch((err) => {
+          if (err instanceof AcpReadTimeoutError) {
+            throw new Error("Timed out waiting for session/request_permission on unanswered subagent approval");
+          }
+          throw err;
+        }) as any;
+        if (msg.method === "session/request_permission") {
+          permissionReq = msg;
+          break;
+        }
+      }
+      expect(permissionReq).not.toBeNull();
+      expect(permissionReq.params.toolCall.toolCallId).toBe("subagent:writer:child_write");
+
+      client.send({ jsonrpc: "2.0", id: 9002, method: "session/cancel", params: {} });
+      const ended = await readUntilResponses(client, [9001, 9002], 5_000);
+      expect(ended.responses.get(9001).result.stopReason).toBe("cancelled");
+      expect(ended.responses.get(9002).error).toBeUndefined();
+      expect(existsSync(target)).toBe(false);
+      client.endStdin();
+      expect(await client.waitForExit(5_000)).toBe(0);
+      expect(client.stderr).toBe("");
+    } finally {
+      await client?.close();
+      fixture.close();
+    }
+  },
+  TIMEOUT,
+);
+
+test(
+  "ACP reuses allow_always on a second unanswered subagent shell command",
+  async () => {
+    const childBodies: any[] = [];
+    let childStep = 0;
+    const fixture = createConfiguredProviderFixture(body => {
+      if (isReview(body)) return clearReview(body);
+      if (isTitle(body)) return configuredCompletion(body.model, "Fixture session");
+      const raw = JSON.stringify(body);
+      if (!raw.includes('"name":"subagent"')) {
+        childBodies.push(body);
+        childStep++;
+        if (childStep === 1) {
+          return configuredToolCompletion(body.model, "shell", {
+            request: { action: "run", command: "printf hello-always" },
+          }, "sh1");
+        }
+        if (childStep === 2) {
+          return configuredToolCompletion(body.model, "shell", {
+            request: { action: "run", command: "printf hello-always" },
+          }, "sh2");
+        }
+        return configuredCompletion(body.model, "CHILD_SHELL_DONE");
+      }
+      if (latestUserIsReport(body)) return configuredCompletion(body.model, "PARENT_DONE");
+      if (raw.includes("I wait for your approval to run")) {
+        return configuredCompletion(body.model, "LEFT_UNANSWERED");
+      }
+      if (raw.includes("m_sh")) return configuredCompletion(body.model, "SENT");
+      return configuredToolCompletion(body.model, "subagent", {
+        request: { action: "message", agent: "runner", message: "Run the shell command twice." },
+      }, "m_sh");
+    });
+    writeAcpProfile(fixture.workspace, "runner", {
+      description: "Runs shell commands",
+      tools: ["shell"],
+      permission_mode: "ask",
+    });
+    let client: AcpClient | undefined;
+    try {
+      client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+      await startSession(client, fixture, true);
+      client.setPermissionOption("allow_always");
+
+      const run = await runPrompt(client, "Delegate two shell runs.", 8_000);
+
+      expect(run.promptResult.result.stopReason).toBe("end_turn");
+      const permissions = run.messages.filter(
+        (message: any) => message.method === "session/request_permission",
+      );
+      expect(permissions).toHaveLength(1);
+      expect(permissions[0]!.params.toolCall.toolCallId).toBe("subagent:runner:sh1");
+      expect(childStep).toBe(3);
+      // The reused grant ran the second shell call, not just skipped its prompt.
+      expect(childBodies).toHaveLength(3);
+      const sh2 = toolResultText(childBodies[2]!, "sh2");
+      expect(sh2).toContain('"state":"completed"');
+      expect(sh2).toContain('"exit_code":0');
+      expect(sh2).toContain('"output_delta":"hello-always"');
+      expect(client.stderr).toBe("");
+    } finally {
+      await client?.close();
+      fixture.close();
+    }
+  },
+  TIMEOUT,
+);
+
+test(
+  "ACP reuses unanswered subagent allow_always grant in main's report turn without stale pointer",
+  async () => {
+    let seedTarget = "";
+    let childStep = 0;
+    let mainReportShellCalled = false;
+    let mainReportBody: any = null;
+    const fixture = createConfiguredProviderFixture(body => {
+      if (isReview(body)) return clearReview(body);
+      if (isTitle(body)) return configuredCompletion(body.model, "Fixture session");
+      const raw = JSON.stringify(body);
+      if (!raw.includes('"name":"subagent"')) {
+        childStep++;
+        if (childStep === 1) {
+          return configuredToolCompletion(body.model, "shell", {
+            request: { action: "run", command: "printf report-grant-test" },
+          }, "sh_child");
+        }
+        return configuredCompletion(body.model, "CHILD_DONE");
+      }
+      if (raw.includes("SEED_GRANT") && !raw.includes("DELEGATE_SHELL")) {
+        if (raw.includes("seed_write")) return configuredCompletion(body.model, "SEEDED");
+        return configuredToolCompletion(body.model, "write_file", {
+          path: seedTarget,
+          content: "seed\n",
+        }, "seed_write");
+      }
+      if (latestUserIsReport(body)) {
+        if (!mainReportShellCalled) {
+          mainReportShellCalled = true;
+          return configuredToolCompletion(body.model, "shell", {
+            request: { action: "run", command: "printf report-grant-test" },
+          }, "sh_main_report");
+        }
+        mainReportBody = body;
+        return configuredCompletion(body.model, "REPORT_SHELL_DONE");
+      }
+      if (raw.includes("I wait for your approval to run")) {
+        return configuredCompletion(body.model, "LEFT_UNANSWERED");
+      }
+      if (raw.includes("m_sh")) return configuredCompletion(body.model, "SENT");
+      return configuredToolCompletion(body.model, "subagent", {
+        request: { action: "message", agent: "runner", message: "Run the shell command." },
+      }, "m_sh");
+    });
+    seedTarget = join(fixture.workspace, "seed.txt");
+    writeAcpProfile(fixture.workspace, "runner", {
+      description: "Runs shell commands",
+      tools: ["shell"],
+      permission_mode: "ask",
+    });
+    let client: AcpClient | undefined;
+    try {
+      client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+      await startSession(client, fixture, true);
+      client.setPermissionOption("allow_always");
+
+      const first = await runPrompt(client, "SEED_GRANT", 8_000);
+      expect(first.promptResult.result.stopReason).toBe("end_turn");
+
+      const second = await runPrompt(client, "DELEGATE_SHELL", 8_000);
+      expect(second.promptResult.result.stopReason).toBe("end_turn");
+      const permissions = second.messages.filter(
+        (message: any) => message.method === "session/request_permission",
+      );
+      expect(permissions.map((message: any) => message.params.toolCall.toolCallId)).toEqual([
+        "subagent:runner:sh_child",
+      ]);
+      expect(mainReportShellCalled).toBe(true);
+      // Main's report shell ran under the reused grant, not a stale deny.
+      expect(mainReportBody).not.toBeNull();
+      const shMain = toolResultText(mainReportBody, "sh_main_report");
+      expect(shMain).toContain('"state":"completed"');
+      expect(shMain).toContain('"exit_code":0');
+      expect(shMain).toContain('"output_delta":"report-grant-test"');
       expect(client.stderr).toBe("");
     } finally {
       await client?.close();
