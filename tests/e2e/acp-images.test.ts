@@ -462,7 +462,10 @@ test("image prompt reaches the configured connection and replays from saved hist
     const replay: any[] = [];
     while (true) {
       const message = await client.readLine() as any;
-      if (message.id === 96) break;
+      if (message.id === 96) {
+        expect(message.error).toBeUndefined();
+        break;
+      }
       replay.push(message);
     }
     const userChunks = replay.filter((message) =>
