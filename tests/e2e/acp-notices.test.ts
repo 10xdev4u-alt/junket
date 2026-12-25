@@ -15,7 +15,13 @@
 // depends on the model's route (D-20). The configured provider declares
 // `max_output_tokens` up front (`src/core/config/configured_provider.zig:124`),
 // so the length-cut case sets the fixture's limit to 32000 and every note
-// names it; the gateway case's first count-less note is unreachable.
+// names it; the gateway case's first count-less note is unreachable. Two
+// turn-ending failure cases (`acp.test.ts:6941-7130`) run on an
+// openai-responses connection, whose error event finishes `provider_error`
+// (`src/gateway/responses_protocol.zig:1101-1105`) and whose completed turns
+// carry text for the language guard: a provider error reaches a notices editor
+// as one agent message, not a notice, and a plain editor gets a provider error
+// and a language failure as one agent message each.
 import { expect, test } from "bun:test";
 import { AcpClient, runPrompt } from "./fixtures/acp-client";
 import { createConfiguredProviderFixture, completion as configuredCompletion, toolCompletion as configuredToolCompletion } from "./fixtures/chat-completions";
@@ -327,10 +333,10 @@ function sseText(model: string, parts: string[]): Response {
   );
 }
 
-async function startNoticeSession(client: AcpClient) {
+async function startNoticeSession(client: AcpClient, notices = true) {
   const init = await client.request("initialize", {
     protocolVersion: 1,
-    clientCapabilities: { session: { notices: {} } },
+    clientCapabilities: notices ? { session: { notices: {} } } : {},
   }, 1) as any;
   expect(init.error).toBeUndefined();
   const created = await client.request("session/new", { mcpServers: [] }, 2) as any;
@@ -570,6 +576,95 @@ test("an editor that shows notices gets the third output limit cut in a row as a
     );
 
     expect(turnRequests(fixture)).toHaveLength(3);
+    expect(client.stderr).toBe("");
+  } finally {
+    await client?.close();
+    fixture.close();
+  }
+}, TIMEOUT);
+
+/// A Responses stream sent as given, with a sequence number on each event.
+function responsesSse(events: Array<Record<string, unknown>>) {
+  const body = events
+    .map((event, index) =>
+      `event: ${event.type}\ndata: ${JSON.stringify({ ...event, sequence_number: index })}\n\n`
+    )
+    .join("");
+  return new Response(body, { headers: { "content-type": "text/event-stream" } });
+}
+
+function responsesError(code: string, message: string) {
+  return responsesSse([{ type: "error", code, message }]);
+}
+
+function responsesText(model: string, text: string) {
+  const id = "msg-local";
+  const part = { type: "output_text", text, annotations: [] };
+  const item = { id, type: "message", role: "assistant", status: "completed", content: [part] };
+  const at = { item_id: id, output_index: 0, content_index: 0 };
+  return responsesSse([
+    { type: "response.output_item.added", output_index: 0, item: { ...item, status: "in_progress", content: [] } },
+    { type: "response.content_part.added", ...at, part: { ...part, text: "" } },
+    { type: "response.output_text.delta", ...at, delta: text },
+    { type: "response.output_text.done", ...at, text },
+    { type: "response.content_part.done", ...at, part },
+    { type: "response.output_item.done", output_index: 0, item },
+    { type: "response.completed", response: { id: "resp-local", object: "response", status: "completed", model, output: [item] } },
+  ]);
+}
+
+test("a turn-ending provider error reaches an editor that shows notices as an agent message, not a notice", async () => {
+  const fixture = createConfiguredProviderFixture(undefined, {
+    "/v1/responses": () => responsesError("invalid_request_error", "ACP_TURN_ENDING_PROVIDER_ERROR"),
+  });
+  fixture.settings.providers.local.protocol = "openai-responses";
+  fixture.save();
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await startNoticeSession(client);
+
+    const failed = await noticeFailedTurn(client, "Fail on a provider error.");
+    expect(failed.error).toBeDefined();
+    expect(failed.notices).toEqual([]);
+    expect(failed.messages.map((message) => message.text)).toEqual(["invalid_request_error: ACP_TURN_ENDING_PROVIDER_ERROR"]);
+    expect(fixture.requests).toHaveLength(1);
+    expect(client.stderr).toBe("");
+  } finally {
+    await client?.close();
+    fixture.close();
+  }
+}, TIMEOUT);
+
+test("an editor without notices gets a turn-ending provider error and language failure as one agent message each, as before", async () => {
+  const replies = [
+    () => responsesError("invalid_request_error", "ACP_TURN_ENDING_PROVIDER_ERROR"),
+    (model: string) => responsesText(model, "我会先检查锁文件和依赖清单。"),
+    (model: string) => responsesText(model, "我会先检查锁文件和依赖清单。"),
+  ];
+  let reply = 0;
+  const fixture = createConfiguredProviderFixture(undefined, {
+    "/v1/responses": (body: any) => replies[reply++]!(body.model ?? "local-model"),
+  });
+  fixture.settings.providers.local.protocol = "openai-responses";
+  fixture.save();
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await startNoticeSession(client, false);
+
+    // No chunk follows the text, such as a line break.
+    const provider = await noticeFailedTurn(client, "Fail on a provider error.");
+    expect(provider.notices).toEqual([]);
+    expect(provider.messages.map((message) => message.text)).toEqual(["invalid_request_error: ACP_TURN_ENDING_PROVIDER_ERROR"]);
+
+    const language = await noticeFailedTurn(client, "The lockfile is broken again.");
+    expect(language.notices).toEqual([]);
+    expect(language.messages.map((message) => message.text)).toEqual([
+      "The model answered in a different language.\n└ Retry, or name the language in your message.",
+    ]);
+
+    expect(fixture.requests).toHaveLength(3);
     expect(client.stderr).toBe("");
   } finally {
     await client?.close();
