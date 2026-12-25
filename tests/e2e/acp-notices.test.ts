@@ -21,9 +21,17 @@
 // (`src/gateway/responses_protocol.zig:1101-1105`) and whose completed turns
 // carry text for the language guard: a provider error reaches a notices editor
 // as one agent message, not a notice, and a plain editor gets a provider error
-// and a language failure as one agent message each.
+// and a language failure as one agent message each. The preview-cancellation
+// case (`acp.test.ts:2989`) retries a partial stream through the connection's
+// `timeouts.stall_ms` bound: a configured stream that closes before finish is
+// `IncompleteStream` without a resend (`src/gateway/client.zig:53-67`), while a
+// stalled stream is a retryable transport failure
+// (`src/core/agent/stream_provider.zig:136-147`, `configured_transport.zig:258-285`).
+// It synchronizes on the second request rather than the gateway client's
+// `event type=text-delta` trace (`src/gateway/client.zig:9694`), which the
+// configured transport does not emit.
 import { expect, test } from "bun:test";
-import { AcpClient, runPrompt } from "./fixtures/acp-client";
+import { AcpClient, runPrompt, waitForCondition } from "./fixtures/acp-client";
 import { createConfiguredProviderFixture, completion as configuredCompletion, toolCompletion as configuredToolCompletion } from "./fixtures/chat-completions";
 import { startModernMcpHttpFixture } from "./fixtures/mcp-modern-http";
 
@@ -343,6 +351,7 @@ async function startNoticeSession(client: AcpClient, notices = true) {
   expect(created.error).toBeUndefined();
   await client.readLine(); // consume the session/update notification
   await client.request("session/set_mode", { modeId: "auto" }, 3);
+  return created.result?.sessionId as string;
 }
 
 function noticeUpdates(messages: any[]) {
@@ -665,6 +674,105 @@ test("an editor without notices gets a turn-ending provider error and language f
     ]);
 
     expect(fixture.requests).toHaveLength(3);
+    expect(client.stderr).toBe("");
+  } finally {
+    await client?.close();
+    fixture.close();
+  }
+}, TIMEOUT);
+
+const occurrenceCount = (text: string, needle: string) => text.split(needle).length - 1;
+
+/// A Chat Completions stream that sends `text` and stays open, so the
+/// connection's `stall_ms` bound or the test's cancel ends it.
+function partialReplyStream(model: string, text: string, id: string): Response {
+  const chunk = {
+    id,
+    model,
+    choices: [{ index: 0, delta: { role: "assistant", content: text }, finish_reason: null }],
+  };
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(chunk)}\n\n`));
+    },
+  });
+  return new Response(stream, { headers: { "content-type": "text/event-stream" } });
+}
+
+test("ACP cancellation preserves earlier preview while replacement language is rejected", async () => {
+  const partialText = "The accepted English preview before the connection stopped.";
+  const rejectedText = "我会先检查锁文件和依赖清单。";
+  const laterText = "The later English answer is complete.";
+  let turns = 0;
+  const fixture = createConfiguredProviderFixture(body => {
+    if (isReview(body)) {
+      return configuredToolCompletion(body.model, "permission_decision", {
+        decision: "clear",
+        rationale: "fixture review",
+      });
+    }
+    if (body.messages.length === 1) return configuredCompletion(body.model, "Fixture session");
+    turns += 1;
+    if (turns === 1) return partialReplyStream(body.model, partialText, "chat-stall");
+    if (turns === 2) return partialReplyStream(body.model, rejectedText, "chat-replacement");
+    return configuredCompletion(body.model, laterText);
+  });
+  (fixture.settings.providers.local as any).timeouts = { stall_ms: 1_000 };
+  fixture.save();
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    const sessionId = await startNoticeSession(client);
+    client.send({
+      jsonrpc: "2.0",
+      id: 40,
+      method: "session/prompt",
+      params: { prompt: [{ type: "text", text: "Explain the repository findings in English without using tools." }] },
+    });
+    await waitForCondition("the replacement request", () => turnRequests(fixture).length === 2, TIMEOUT);
+    expect(client.rawLines.join("\n")).toContain(partialText);
+    expect(client.rawLines.join("\n")).not.toContain(rejectedText);
+    expect(JSON.stringify(turnRequests(fixture)[1]!.body)).not.toContain(partialText);
+
+    client.send({ jsonrpc: "2.0", id: 41, method: "session/cancel", params: {} });
+    const responses = new Map<number, any>();
+    while (responses.size < 2) {
+      const message = await client.readLine() as any;
+      if (message.id === 40 || message.id === 41) responses.set(message.id, message);
+    }
+    expect(responses.get(40)?.result?.stopReason).toBe("cancelled");
+    expect(responses.get(41)?.result).toBeNull();
+    expect(turnRequests(fixture)).toHaveLength(2);
+
+    await client.close();
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 50);
+    client.send({
+      jsonrpc: "2.0",
+      id: 51,
+      method: "session/load",
+      params: { sessionId, cwd: fixture.workspace, mcpServers: [] },
+    });
+    const loaded: any[] = [];
+    while (true) {
+      const message = await client.readLine() as any;
+      if (message.id === 51) {
+        expect(message.error).toBeUndefined();
+        break;
+      }
+      loaded.push(message);
+    }
+    expect(occurrenceCount(JSON.stringify(loaded), partialText)).toBe(1);
+    expect(JSON.stringify(loaded)).not.toContain(rejectedText);
+
+    const later = await runPrompt(client, "Return another English answer.", TIMEOUT);
+    expect(later.promptResult.result.stopReason).toBe("end_turn");
+    expect(JSON.stringify(later.messages)).toContain(laterText);
+    expect(JSON.stringify(later.messages)).not.toContain(partialText);
+    expect(turnRequests(fixture)).toHaveLength(3);
+    const lastBody = JSON.stringify(turnRequests(fixture)[2]!.body);
+    expect(lastBody).toContain(partialText);
+    expect(lastBody).not.toContain(rejectedText);
     expect(client.stderr).toBe("");
   } finally {
     await client?.close();
