@@ -5,13 +5,18 @@
 // inline image above the encoded limit is withheld and ACP stays usable, a
 // text-only selected model refuses images without a provider call or
 // images-dir snapshot, and a MIME mismatch is refused before any provider
-// request without an orphaned snapshot. `acp.test.ts` drove these cases on the
+// request without an orphaned snapshot. An image prompt with literal image
+// references reaches the provider and replays from saved history
+// (`tests/e2e/acp.test.ts:12036`). `acp.test.ts` drove these cases on the
 // retired gateway route; every claim is about junket's image handling, not the
-// model's route (D-20). On the configured route `supports_vision` in the connection's
-// model_metadata decides the image route (`src/gateway/chat_completions.zig:226`)
-// instead of a gateway catalog tag, inline images ride as OpenAI `image_url`
-// parts (`src/gateway/chat_completions_protocol.zig:398`), and prompt images
-// are saved as session blobs (`src/core/session/session_adapter.zig:3110`).
+// model's route (D-20). On the configured route `supports_vision` in the
+// connection's model_metadata decides the image route
+// (`src/gateway/chat_completions.zig:226`) instead of a gateway catalog tag,
+// inline images ride as OpenAI `image_url` parts
+// (`src/gateway/chat_completions_protocol.zig:398`), prompt images are saved
+// as session blobs (`src/core/session/session_adapter.zig:3110`), and
+// `turnRequests` is the conversation-request equivalent of the gateway's
+// request list.
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -393,6 +398,93 @@ test("image prompt MIME mismatch fails before the Gateway without an orphaned sn
     );
     expect(recovered.promptResult.result.stopReason).toBe("end_turn");
     expect(turnRequests(fixture)).toHaveLength(1);
+    expect(client.stderr).toBe("");
+  } finally {
+    await client?.close();
+    fixture.close();
+  }
+}, TIMEOUT);
+
+test("image prompt reaches the configured connection and replays from saved history", async () => {
+  const fixture = createConfiguredProviderFixture(scripted([
+    (model) => configuredCompletion(model, "image prompt complete"),
+  ]));
+  enableVision(fixture);
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    const sessionId = await startAutoSession(client);
+    client.send({
+      jsonrpc: "2.0",
+      id: 94,
+      method: "session/prompt",
+      params: {
+        prompt: [
+          { type: "text", text: "User literal [Image #1]." },
+          { type: "image", data: PNG_1X1_BASE64, mimeType: "image/png" },
+          { type: "text", text: "After image." },
+        ],
+      },
+    });
+
+    const completed = await readResponse(client, 94);
+    expect(completed.error).toBeUndefined();
+    expect(completed.result.stopReason).toBe("end_turn");
+    const turns = turnRequests(fixture);
+    expect(turns).toHaveLength(1);
+    const bodyText = JSON.stringify(turns[0]!.body);
+    expect(bodyText).toContain("image/png");
+    expect(bodyText).toContain(PNG_1X1_BASE64);
+    // The request names the session's blob of the image (D79).
+    const imageBytes = Buffer.from(PNG_1X1_BASE64, "base64");
+    const blob = join(sessionDir(fixture.home, sessionId), "blobs", createHash("sha256").update(imageBytes).digest("hex"));
+    expect(bodyText).toContain("[Image #1 (image/png) is saved at ");
+    expect(bodyText).toContain(blob);
+    expect(readFileSync(blob)).toEqual(imageBytes);
+
+    const detail = await runFx(["session", "--id", sessionId, "--json"], {
+      cwd: fixture.workspace,
+      env: { HOME: fixture.home },
+      timeoutMs: TIMEOUT,
+    });
+    expect(detail.code, detail.stdout + detail.stderr).toBe(0);
+    expect(JSON.parse(detail.stdout).history_len).toBe(1);
+    await client.close();
+
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await client.request("initialize", { protocolVersion: 1 }, 95);
+    client.send({
+      jsonrpc: "2.0",
+      id: 96,
+      method: "session/load",
+      params: { sessionId, cwd: fixture.workspace, mcpServers: [] },
+    });
+    const replay: any[] = [];
+    while (true) {
+      const message = await client.readLine() as any;
+      if (message.id === 96) break;
+      replay.push(message);
+    }
+    const userChunks = replay.filter((message) =>
+      message.params?.update?.sessionUpdate === "user_message_chunk"
+    );
+    const imageChunk = userChunks.find((message) =>
+      message.params?.update?.sessionUpdate === "user_message_chunk" &&
+      message.params?.update?.content?.type === "image"
+    );
+    expect(userChunks.map((message) => message.params.update.content.type)).toEqual([
+      "text",
+      "image",
+    ]);
+    expect(userChunks[0]?.params.update.content.text).toBe(
+      "User literal [Image #1].\n[Image #1]\nAfter image.",
+    );
+    expect(new Set(userChunks.map((message) => message.params.update.messageId)).size).toBe(1);
+    expect(imageChunk?.params.update.content).toMatchObject({
+      type: "image",
+      mimeType: "image/png",
+      data: PNG_1X1_BASE64,
+    });
     expect(client.stderr).toBe("");
   } finally {
     await client?.close();
