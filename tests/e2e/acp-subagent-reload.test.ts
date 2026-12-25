@@ -2,9 +2,10 @@
 // Configured-connection ports (D-20) of subagent session reload, queued
 // message/report, and shutdown cases from `acp.test.ts:16463-17830`. Every
 // claim is about junket's profile resolution from the session workspace, its
-// `session/load` stop of a child waiting for approval, its delivery of queued
-// messages and late reports, and its stdin-close shutdown of a running child,
-// not the provider route. On the configured route a review is a
+// `session/load` stop of a child waiting for approval or keeping a working
+// child whose report arrives once, its delivery of queued messages and late
+// reports, and its stdin-close shutdown of a running child, not the provider
+// route. On the configured route a review is a
 // `permission_decision` tool call (`src/gateway/chat_completions.zig:440`,
 // `src/core/permissions/auto_classifier.zig:2674-2678`), title requests carry
 // one message, and shell calls carry the `request` wrapper
@@ -814,3 +815,84 @@ test(
   },
   TIMEOUT,
 );
+
+for (const via of ["session/load", "session/resume"] as const) {
+  test(
+    `ACP ${via} of the active session keeps a working subagent, whose report arrives once it ends`,
+    async () => {
+      const reloadChildPrompt = "Remain active until the session is reloaded.";
+      const reloadCallId = "acp_reload_child";
+      const heldChild = deferred<Response>();
+      const fixture = createConfiguredProviderFixture(body => {
+        if (isReview(body)) return clearReview(body);
+        if (isTitle(body)) return configuredCompletion(body.model, "Fixture session");
+        const raw = JSON.stringify(body);
+        if (!raw.includes('"name":"subagent"')) return heldChild.promise;
+        if (latestUserIsReport(body)) return configuredCompletion(body.model, "ACP_RELOAD_REPORT_SEEN");
+        if (latestUserText(body).includes("Confirm the reloaded session")) {
+          return configuredCompletion(body.model, "ACP_RELOAD_FOLLOWUP_OK");
+        }
+        if (raw.includes(reloadCallId)) return configuredCompletion(body.model, "ACP_RELOAD_PARENT_DONE");
+        return configuredToolCompletion(body.model, "subagent", {
+          request: { action: "message", agent: "waiter", message: reloadChildPrompt },
+        }, reloadCallId);
+      });
+      let client: AcpClient | undefined;
+      try {
+        client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+        const sessionId = await startSession(client, fixture, "auto", true);
+        sendPrompt(client, 7301, "Start the subagent that outlives the reload.");
+        // The parent's call, its turn after the receipt, and the held child.
+        await waitForCondition(
+          "the parent's finished turn and the held child",
+          () => turnRequests(fixture).length === 3,
+          TIMEOUT,
+        );
+        await waitForAgentText(client, "ACP_RELOAD_PARENT_DONE");
+
+        // The reload names the client's hooks again, as a client that reloads does.
+        client.send({
+          jsonrpc: "2.0",
+          id: 7302,
+          method: via,
+          params: { sessionId, mcpServers: [], _meta: { fx: { hooks: { captureContent: true } } } },
+        });
+        const reloaded = await readUntilResponses(client, [7301, 7302], TIMEOUT);
+        expect(reloaded.responses.get(7302).error).toBeUndefined();
+        // The reload ends the parent's wait, as a cancel does, and not the child's work.
+        expect(reloaded.responses.get(7301).result.stopReason).toBe("cancelled");
+
+        heldChild.resolve(configuredCompletion("local-model", "late child completion"));
+        await waitForCondition(
+          "the child's finish",
+          () => reloadChildOutcomes(fixture.home, sessionId).length > 0,
+          TIMEOUT,
+        );
+        expect(reloadChildOutcomes(fixture.home, sessionId)).toEqual(["ok"]);
+
+        const followUp = await runPrompt(client, "Confirm the reloaded session is usable.", TIMEOUT);
+        expect(followUp.promptResult.result.stopReason).toBe("end_turn");
+        const bodies = turnRequests(fixture).map((entry) => entry.body);
+        // Nothing says junket stopped the child, and its report arrives once.
+        expect(bodies.some((body) => JSON.stringify(body).includes("junket stopped before it finished"))).toBe(false);
+        expect(bodies.filter((body) => latestUserIsReport(body))).toHaveLength(1);
+        expect(JSON.stringify(followUp)).toContain("ACP_RELOAD_FOLLOWUP_OK");
+        expect(JSON.stringify(followUp)).toContain("ACP_RELOAD_REPORT_SEEN");
+        // The report completes the call that sent the work.
+        expect(JSON.stringify(reportUpdatesFor(followUp.messages, reloadCallId).at(-1))).toContain("late child completion");
+        const phases = client.hookEvents
+          .filter((event) => event.type === "delegation" && event.data.callId === reloadCallId)
+          .map((event) => event.data.phase);
+        expect(phases).toContain("completed");
+        expect(phases).not.toContain("failed");
+        expect(phases).not.toContain("cancelled");
+        expect(client.stderr).toBe("");
+      } finally {
+        heldChild.resolve(configuredCompletion("local-model", "held child cleanup"));
+        await client?.close();
+        fixture.close();
+      }
+    },
+    TIMEOUT,
+  );
+}
