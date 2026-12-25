@@ -21,10 +21,18 @@
 // the person (`src/core/tooling/tool_admission.zig:1293-1302`), title requests
 // carry one message, and shell calls carry the `request` wrapper
 // (`src/core/tooling/tool_args.zig:57`) every configured ACP suite uses.
+//
+// Four more (`acp.test.ts:16175-16388`, D-20) cover an unanswered
+// always-loaded MCP tool, three children approved in one turn with
+// allow_always over two rounds, main reusing that grant for a shell call in
+// the same turn, and allow_always letting tty interact and stop run without
+// another prompt. Parallel tool calls ride one Chat Completions assistant
+// chunk with indexed `tool_calls` (`src/gateway/chat_completions_protocol.zig:884-908`).
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AcpClient, AcpReadTimeoutError, runPrompt } from "./fixtures/acp-client";
+import { MODERN_HTTP_TOOL_RESULT, startModernMcpHttpFixture } from "./fixtures/mcp-modern-http";
 import {
   completion as configuredCompletion,
   createConfiguredProviderFixture,
@@ -57,6 +65,43 @@ function contentText(content: unknown): string {
 function latestUserIsReport(body: any): boolean {
   const users = (body.messages as any[]).filter((message: any) => message.role === "user");
   return contentText(users.at(-1)?.content ?? "").includes(REPORT_HEADER);
+}
+
+function latestUserText(body: any): string {
+  const users = (body.messages as any[]).filter((message: any) => message.role === "user");
+  return contentText(users.at(-1)?.content ?? "");
+}
+
+/// A Chat Completions stream sent as given: one data chunk per entry.
+function chatSse(model: string, choices: Array<Record<string, unknown>>) {
+  const chunks = choices.map((choice) => ({
+    id: "chat-local",
+    model,
+    choices: [{ index: 0, ...choice }],
+  }));
+  return new Response(
+    chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n",
+    { headers: { "content-type": "text/event-stream" } },
+  );
+}
+
+/// A streamed assistant turn that calls several tools at once.
+function configuredToolCalls(model: string, calls: Array<{ id: string; name: string; args: unknown }>) {
+  return chatSse(model, [
+    {
+      delta: {
+        role: "assistant",
+        tool_calls: calls.map((call, index) => ({
+          index,
+          id: call.id,
+          type: "function",
+          function: { name: call.name, arguments: JSON.stringify(call.args) },
+        })),
+      },
+      finish_reason: null,
+    },
+    { delta: {}, finish_reason: "tool_calls" },
+  ]);
 }
 
 function writeAcpProfile(workspace: string, name: string, settings: Record<string, unknown>) {
@@ -694,6 +739,336 @@ test(
       expect(shMain).toContain('"state":"completed"');
       expect(shMain).toContain('"exit_code":0');
       expect(shMain).toContain('"output_delta":"report-grant-test"');
+      expect(client.stderr).toBe("");
+    } finally {
+      await client?.close();
+      fixture.close();
+    }
+  },
+  TIMEOUT,
+);
+
+test(
+  "ACP sends session/request_permission for an unanswered always-loaded MCP tool",
+  async () => {
+    const httpFixture = startModernMcpHttpFixture("json");
+    const childBodies: any[] = [];
+    const fixture = createConfiguredProviderFixture(body => {
+      if (isReview(body)) return clearReview(body);
+      if (isTitle(body)) return configuredCompletion(body.model, "Fixture session");
+      const raw = JSON.stringify(body);
+      if (!raw.includes('"name":"subagent"')) {
+        childBodies.push(body);
+        if (childBodies.length === 1) {
+          return configuredToolCompletion(body.model, "toolbox", {
+            run: "mcp_fixture_echo",
+            arguments: { text: "hello-mcp" },
+          }, "child_mcp_1");
+        }
+        return configuredCompletion(body.model, "CHILD_MCP_DONE");
+      }
+      if (latestUserIsReport(body)) return configuredCompletion(body.model, "PARENT_DONE");
+      if (raw.includes("I wait for your approval to run")) {
+        return configuredCompletion(body.model, "LEFT_UNANSWERED");
+      }
+      if (raw.includes("m_mcp")) return configuredCompletion(body.model, "SENT");
+      return configuredToolCompletion(body.model, "subagent", {
+        request: { action: "message", agent: "caller", message: "Call mcp_fixture_echo." },
+      }, "m_mcp");
+    });
+    writeAcpProfile(fixture.workspace, "caller", {
+      description: "Calls MCP tools",
+      permission_mode: "ask",
+    });
+    let client: AcpClient | undefined;
+    try {
+      client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+      await client.request("initialize", { protocolVersion: 1 }, 1);
+      const created = await client.request("session/new", {
+        cwd: fixture.workspace,
+        mcpServers: [{
+          type: "http",
+          name: "fixture",
+          url: httpFixture.url,
+          headers: [{ name: "X-Workspace", value: "acp" }],
+        }],
+      }, 2) as any;
+      expect(created.error).toBeUndefined();
+      await client.readLine();
+      await client.request("session/set_mode", { modeId: "ask" }, 3);
+      client.setPermissionOption("allow_once");
+
+      const run = await runPrompt(client, "Delegate MCP call.", 8_000);
+      expect(run.promptResult.result.stopReason).toBe("end_turn");
+      const permissions = run.messages.filter(
+        (message: any) => message.method === "session/request_permission",
+      );
+      expect(permissions).toHaveLength(1);
+      expect(permissions[0]!.params.toolCall.toolCallId).toBe("subagent:caller:child_mcp_1");
+      expect(childBodies).toHaveLength(2);
+      expect(JSON.stringify(childBodies[1]!)).toContain(MODERN_HTTP_TOOL_RESULT);
+      expect(client.stderr).toBe("");
+    } finally {
+      await client?.close();
+      fixture.close();
+      httpFixture.stop();
+    }
+  },
+  TIMEOUT,
+);
+
+test(
+  "2019_T1: parallel subagent approve with allow_always completes cleanly without race or crash",
+  async () => {
+    let w2Path = "";
+    let w3Path = "";
+    let round = 0;
+    const steps: Record<string, number> = { w1: 0, w2: 0, w3: 0 };
+    let notesSeen = 0;
+    let parallelApproved = false;
+    const fixture = createConfiguredProviderFixture(body => {
+      if (isReview(body)) return clearReview(body);
+      if (isTitle(body)) return configuredCompletion(body.model, "Fixture session");
+      const raw = JSON.stringify(body);
+      if (!raw.includes('"name":"subagent"')) {
+        if (raw.includes("TASK_W1_")) {
+          steps.w1++;
+          const r = round;
+          if (steps.w1 === r) {
+            return configuredToolCompletion(body.model, "shell", {
+              request: { action: "run", command: `printf uaf_${r}` },
+            }, `w1_sh_${r}`);
+          }
+          return configuredCompletion(body.model, "W1_DONE");
+        }
+        if (raw.includes("TASK_W2_")) {
+          steps.w2++;
+          const r = round;
+          if (steps.w2 === r) {
+            return configuredToolCompletion(body.model, "write_file", {
+              path: w2Path,
+              content: `w2_${r}\n`,
+            }, `w2_wr_${r}`);
+          }
+          return configuredCompletion(body.model, "W2_DONE");
+        }
+        steps.w3++;
+        const r = round;
+        if (steps.w3 === r) {
+          return configuredToolCompletion(body.model, "write_file", {
+            path: w3Path,
+            content: `w3_${r}\n`,
+          }, `w3_wr_${r}`);
+        }
+        return configuredCompletion(body.model, "W3_DONE");
+      }
+      if (raw.includes("SEED_SHELL") && !raw.includes("ROUND_")) {
+        if (raw.includes("seed_sh")) return configuredCompletion(body.model, "SEEDED");
+        return configuredToolCompletion(body.model, "shell", {
+          request: { action: "run", command: "printf seed_grant" },
+        }, "seed_sh");
+      }
+      if (latestUserIsReport(body)) return configuredCompletion(body.model, "REPORT_OK");
+      if (latestUserText(body).includes("I wait for your approval")) {
+        notesSeen++;
+        if (notesSeen >= 3 && !parallelApproved) {
+          parallelApproved = true;
+          return configuredToolCalls(body.model, [
+            { id: `app_w1_${round}`, name: "subagent", args: { request: { action: "approve", agent: "w1" } } },
+            { id: `app_w2_${round}`, name: "subagent", args: { request: { action: "approve", agent: "w2" } } },
+            { id: `app_w3_${round}`, name: "subagent", args: { request: { action: "approve", agent: "w3" } } },
+          ]);
+        }
+        return configuredCompletion(body.model, "WAITING_FOR_ALL_THREE");
+      }
+      if (raw.includes(`spawn_${round}_w1`)) return configuredCompletion(body.model, "SPAWNED");
+      return configuredToolCalls(body.model, [
+        {
+          id: `spawn_${round}_w1`,
+          name: "subagent",
+          args: { request: { action: "message", agent: "w1", message: `TASK_W1_${round}` } },
+        },
+        {
+          id: `spawn_${round}_w2`,
+          name: "subagent",
+          args: { request: { action: "message", agent: "w2", message: `TASK_W2_${round}` } },
+        },
+        {
+          id: `spawn_${round}_w3`,
+          name: "subagent",
+          args: { request: { action: "message", agent: "w3", message: `TASK_W3_${round}` } },
+        },
+      ]);
+    });
+    w2Path = join(fixture.workspace, "w2.txt");
+    const external = join(fixture.home, "external");
+    mkdirSync(external, { recursive: true });
+    w3Path = join(external, "w3.txt");
+    writeAcpProfile(fixture.workspace, "w1", { description: "Sheller", tools: ["shell"], permission_mode: "ask" });
+    writeAcpProfile(fixture.workspace, "w2", { description: "Writer 2", tools: ["write_file"], permission_mode: "ask" });
+    writeAcpProfile(fixture.workspace, "w3", { description: "Writer 3", tools: ["write_file"], permission_mode: "ask" });
+    let client: AcpClient | undefined;
+    try {
+      client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+      await startSession(client, fixture, true);
+      client.setPermissionOption("allow_always");
+
+      const seed = await runPrompt(client, "SEED_SHELL", 10_000);
+      expect(seed.promptResult.result.stopReason).toBe("end_turn");
+
+      for (let r = 1; r <= 2; r++) {
+        round = r;
+        notesSeen = 0;
+        parallelApproved = false;
+        const res = await runPrompt(client, `ROUND_${r}`, 15_000);
+        expect(res.promptResult.result.stopReason).toBe("end_turn");
+      }
+      expect(client.stderr).not.toContain("ThreadSanitizer");
+      expect(client.stderr).toBe("");
+    } finally {
+      await client?.close();
+      fixture.close();
+    }
+  },
+  TIMEOUT * 2,
+);
+
+test(
+  "2019_T2: same-turn subagent approve allow_always satisfies main shell call without second prompt",
+  async () => {
+    let childStep = 0;
+    let approvedChild = false;
+    let mainCalledShell = false;
+    const fixture = createConfiguredProviderFixture(body => {
+      if (isReview(body)) return clearReview(body);
+      if (isTitle(body)) return configuredCompletion(body.model, "Fixture session");
+      const raw = JSON.stringify(body);
+      if (!raw.includes('"name":"subagent"')) {
+        childStep++;
+        if (childStep === 1) {
+          return configuredToolCompletion(body.model, "shell", {
+            request: { action: "run", command: "printf same-turn-grant" },
+          }, "sh_child");
+        }
+        return configuredCompletion(body.model, "CHILD_DONE");
+      }
+      if (latestUserIsReport(body)) return configuredCompletion(body.model, "PARENT_REPORT_DONE");
+      if (raw.includes("I wait for your approval to run")) {
+        if (!approvedChild) {
+          approvedChild = true;
+          return configuredToolCompletion(body.model, "subagent", {
+            request: { action: "approve", agent: "runner" },
+          }, "app_1");
+        }
+        if (!mainCalledShell) {
+          mainCalledShell = true;
+          return configuredToolCompletion(body.model, "shell", {
+            request: { action: "run", command: "printf same-turn-grant" },
+          }, "sh_main_same_turn");
+        }
+        return configuredCompletion(body.model, "MAIN_SAME_TURN_DONE");
+      }
+      if (raw.includes("m_sh")) return configuredCompletion(body.model, "SENT");
+      return configuredToolCompletion(body.model, "subagent", {
+        request: { action: "message", agent: "runner", message: "Run shell." },
+      }, "m_sh");
+    });
+    writeAcpProfile(fixture.workspace, "runner", {
+      description: "Runs shell",
+      tools: ["shell"],
+      permission_mode: "ask",
+    });
+    let client: AcpClient | undefined;
+    try {
+      client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+      await startSession(client, fixture, true);
+      client.setPermissionOption("allow_always");
+
+      const run = await runPrompt(client, "Delegate and run same shell in same turn.", 12_000);
+      expect(run.promptResult.result.stopReason).toBe("end_turn");
+      const permissions = run.messages.filter(
+        (message: any) => message.method === "session/request_permission",
+      );
+      expect(permissions.map((message: any) => message.params.toolCall.toolCallId)).toEqual([
+        "subagent:runner:sh_child",
+      ]);
+      expect(mainCalledShell).toBe(true);
+      expect(client.stderr).toBe("");
+    } finally {
+      await client?.close();
+      fixture.close();
+    }
+  },
+  TIMEOUT,
+);
+
+test(
+  "2019_T3: allow_always on subagent shell interact lets next interact and stop run without prompt",
+  async () => {
+    let childStep = 0;
+    let capturedSessionId = "";
+    let client: AcpClient | undefined;
+    const fixture = createConfiguredProviderFixture(body => {
+      if (isReview(body)) return clearReview(body);
+      if (isTitle(body)) return configuredCompletion(body.model, "Fixture session");
+      const raw = JSON.stringify(body);
+      if (!raw.includes('"name":"subagent"')) {
+        childStep++;
+        if (childStep === 1) {
+          return configuredToolCompletion(body.model, "shell", {
+            request: { action: "run", command: "cat", tty: true, yield_time_ms: 200 },
+          }, "tty_run");
+        }
+        const m = raw.match(/session_id[^\w-]*([A-Za-z0-9_-]+)/);
+        if (m && !capturedSessionId) capturedSessionId = m[1]!;
+        const sid = capturedSessionId || "missing";
+        if (childStep === 2) {
+          client?.setPermissionOption("allow_always");
+          return configuredToolCompletion(body.model, "shell", {
+            request: { action: "interact", session_id: sid, chars: "hi1\n", yield_time_ms: 200 },
+          }, "tty_int1");
+        }
+        if (childStep === 3) {
+          return configuredToolCompletion(body.model, "shell", {
+            request: { action: "interact", session_id: sid, chars: "hi2\n", yield_time_ms: 200 },
+          }, "tty_int2");
+        }
+        if (childStep === 4) {
+          return configuredToolCompletion(body.model, "shell", {
+            request: { action: "stop", session_id: sid, force: true },
+          }, "tty_stop");
+        }
+        return configuredCompletion(body.model, "CHILD_TTY_DONE");
+      }
+      if (latestUserIsReport(body)) return configuredCompletion(body.model, "PARENT_DONE");
+      if (raw.includes("I wait for your approval")) {
+        return configuredCompletion(body.model, "LEFT_UNANSWERED");
+      }
+      if (raw.includes("m_tty")) return configuredCompletion(body.model, "SENT");
+      return configuredToolCompletion(body.model, "subagent", {
+        request: { action: "message", agent: "term", message: "Start cat tty and interact twice." },
+      }, "m_tty");
+    });
+    writeAcpProfile(fixture.workspace, "term", {
+      description: "Uses tty shell",
+      tools: ["shell"],
+      permission_mode: "ask",
+    });
+    try {
+      client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+      await startSession(client, fixture, true);
+      client.setPermissionOption("allow_once");
+
+      const run = await runPrompt(client, "Delegate tty interact.", 15_000);
+      expect(run.promptResult.result.stopReason).toBe("end_turn");
+      const permissions = run.messages.filter(
+        (message: any) => message.method === "session/request_permission",
+      );
+      expect(permissions.map((message: any) => message.params.toolCall.toolCallId)).toEqual([
+        "subagent:term:tty_run",
+        "subagent:term:tty_int1",
+      ]);
+      expect(childStep).toBe(5);
       expect(client.stderr).toBe("");
     } finally {
       await client?.close();
