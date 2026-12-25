@@ -163,6 +163,25 @@ function approvalWaitRegistered(tracePath: string): boolean {
   return existsSync(tracePath) && readFileSync(tracePath, "utf8").includes("approval_wait_registered");
 }
 
+/// Waits until the client shows the parent turn's streamed text `text`, so the
+/// turn has completed before the test cancels the prompt that waits on reports.
+async function waitForAgentText(client: AcpClient, text: string, timeoutMs = TIMEOUT) {
+  const deadline = Date.now() + timeoutMs;
+  let seen = "";
+  while (!seen.includes(text) && Date.now() < deadline) {
+    try {
+      const message = await client.readLine(Math.max(100, deadline - Date.now())) as any;
+      if (message.method === "session/update" && message.params?.update?.sessionUpdate === "agent_message_chunk") {
+        seen += String(message.params.update.content?.text ?? "");
+      }
+    } catch (err) {
+      if (err instanceof AcpReadTimeoutError) continue;
+      throw err;
+    }
+  }
+  expect(seen).toContain(text);
+}
+
 function reportUpdatesFor(messages: any[], callId: string): any[] {
   return messages.filter((message: any) =>
     message.method === "session/update" &&
@@ -659,6 +678,7 @@ test(
         () => turnRequests(fixture).length >= base + 3,
         TIMEOUT,
       );
+      await waitForAgentText(client, "RELOAD_MAIL_PARENT_TURN_DONE");
       client.send({ jsonrpc: "2.0", id: 8202, method: "session/cancel", params: {} });
       const stopped = await readUntilResponses(client, [8201, 8202], TIMEOUT);
       expect(stopped.responses.get(8201).result.stopReason).toBe("cancelled");
@@ -744,6 +764,7 @@ test(
         () => turnRequests(fixture).length === 3,
         TIMEOUT,
       );
+      await waitForAgentText(client, "ACP_PARENT_TURN_DONE");
       client.send({
         jsonrpc: "2.0",
         id: cancelId,
