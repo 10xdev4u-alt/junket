@@ -589,8 +589,14 @@ test(
       const childBody = bodies.find((_, index) =>
         !rawBodies[index]!.includes('"name":"subagent"') && rawBodies[index]!.includes("RELOAD_SECOND_TASK"));
       expect(childBody).toBeDefined();
+      expect(promptText(childBody!)).toContain("RELOAD_FIRST_TASK");
       expect(promptText(childBody!)).toContain("RELOAD_CHILD_FIRST_ANSWER");
       expect(JSON.stringify(second)).toContain("ACP_RELOAD_IDLE_REPORT_SEEN");
+      // The second report is delivered exactly once, on top of the first turn's.
+      const reportMessages = (body: any) =>
+        (body.messages as any[]).filter((message: any) =>
+          message.role === "user" && contentText(message.content).includes(REPORT_HEADER)).length;
+      expect(reportMessages(bodies.at(-1)!) - reportMessages(bodies[0]!)).toBe(1);
       expect(reloadChildOutcomes(fixture.home, sessionId)).toEqual(["ok", "ok"]);
       expect(client.stderr).toBe("");
     } finally {
