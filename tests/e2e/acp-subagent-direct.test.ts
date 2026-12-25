@@ -5,12 +5,13 @@
 // question goes to its parent as a subagent message and never reaches the
 // client; a named subagent profile is resolved from the session's workspace,
 // never from the directory `junket acp` started in; an image in a message from
-// main to its subagent names the session's saved blob; and closing stdin stops
-// subagents inside shell commands (one, after cancel, and two at once) before
-// the server exits. `acp.test.ts` drove these on the retired gateway route
-// (15227, 15488, 15548, 15599-15640, 18449-18558); every claim is about
-// junket's subagent routing, profiles, images, hook events and shutdown, not
-// the model's route (D-20). On this route a title carries one message, an
+// main to its subagent names the session's saved blob; a subagent's wait reply
+// says its report starts the next turn; and closing stdin stops subagents
+// inside shell commands (one, after cancel, and two at once) before the server
+// exits. `acp.test.ts` drove these on the retired gateway route (15227, 15488,
+// 15548, 15599-15640, 16688, 18449-18558); every claim is about junket's
+// subagent routing, profiles, images, hook events, wait reply and shutdown,
+// not the model's route (D-20). On this route a title carries one message, an
 // auto-mode review rides as a `permission_decision` call, and requests use
 // chat-completions messages (`src/gateway/chat_completions.zig:407-425`).
 import { expect, test } from "bun:test";
@@ -81,6 +82,14 @@ async function startAutoSessionWithHooks(client: AcpClient): Promise<string> {
   const sessionId = created.result?.sessionId as string;
   expect(sessionId).toBeTruthy();
   return sessionId;
+}
+
+function deferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  const promise = new Promise<T>((resolvePromise) => {
+    resolve = resolvePromise;
+  });
+  return { promise, resolve };
 }
 
 test(
@@ -565,4 +574,63 @@ test(
     }
   },
   TIMEOUT * 2,
+);
+
+test(
+  "ACP's wait says a report starts the next turn, since an ACP report never joins a running turn",
+  async () => {
+    const childPrompt = "Reply exactly ACP_WAIT_CHILD_DONE without using tools.";
+    const heldChild = deferred<void>();
+    let waitText: string | null = null;
+    const fixture = createConfiguredProviderFixture(async (body) => {
+      if (isReview(body)) {
+        return configuredToolCompletion(body.model, "permission_decision", {
+          decision: "clear",
+          rationale: "fixture review",
+        });
+      }
+      if (isTitle(body)) return configuredCompletion(body.model, "Fixture session");
+      const raw = JSON.stringify(body);
+      if (!raw.includes('"name":"subagent"')) {
+        await heldChild.promise;
+        return configuredCompletion(body.model, "ACP_WAIT_CHILD_DONE");
+      }
+      if (latestUserIsReport(body)) return configuredCompletion(body.model, "ACP_WAIT_REPORT_TURN");
+      if (raw.includes("acp_wait_call")) {
+        // ACP reads its list of subagents at each step, so the step whose
+        // subagent finished also carries a runtime context update.
+        const text = toolResultText(body, "acp_wait_call");
+        const result = /"result":("(?:[^"\\]|\\.)*")/.exec(text);
+        waitText = result ? JSON.parse(result[1]!) : text;
+        expect(text).toContain("- waiter: idle, last work completed. For: Reply exactly ACP_WAIT_CHILD_DONE without using tools.");
+        return configuredCompletion(body.model, "ACP_WAIT_TURN_DONE");
+      }
+      if (raw.includes("acp_wait_send")) {
+        // The child ends while main waits for it.
+        setTimeout(() => heldChild.resolve(), 300);
+        return configuredToolCompletion(body.model, "subagent", {
+          request: { action: "wait" },
+        }, "acp_wait_call");
+      }
+      return configuredToolCompletion(body.model, "subagent", {
+        request: { action: "message", agent: "waiter", message: childPrompt },
+      }, "acp_wait_send");
+    });
+    let client: AcpClient | undefined;
+    try {
+      client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+      await startAutoSessionWithHooks(client);
+      const result = await runPrompt(client, "Delegate and wait for the report.", TIMEOUT);
+      expect(result.promptResult.result.stopReason).toBe("end_turn");
+      expect(waitText).toBe("A report or message arrived. It starts your next turn once this one ends, so end your turn to read it.");
+      // The report then starts the next turn, as before.
+      expect(fixture.requests.some((entry) => entry.body && latestUserIsReport(entry.body))).toBe(true);
+      expect(client.stderr).toBe("");
+    } finally {
+      heldChild.resolve();
+      await client?.close();
+      fixture.close();
+    }
+  },
+  TIMEOUT,
 );
