@@ -133,6 +133,7 @@
     {"name": "e2e-acp-subagent-reload", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-subagent-reload.test.ts"], "test_file": "acp-subagent-reload.test.ts"},
     {"name": "e2e-acp-subagent-switch", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-subagent-switch.test.ts"], "test_file": "acp-subagent-switch.test.ts"},
     {"name": "e2e-acp-mcp-call", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-mcp-call.test.ts"], "test_file": "acp-mcp-call.test.ts"},
+    {"name": "e2e-acp-subagent-mcp-reload", "argv": ["bun", "test", "--max-concurrency", "1", "./acp-subagent-mcp-reload.test.ts"], "test_file": "acp-subagent-mcp-reload.test.ts"},
     {"name": "e2e-mcp-http", "argv": ["bun", "test", "--max-concurrency", "1", "./mcp-http.test.ts"], "test_file": "mcp-http.test.ts"},
     {"name": "e2e-mcp-legacy-remote", "argv": ["bun", "test", "--max-concurrency", "1", "./mcp-legacy-remote.test.ts"], "test_file": "mcp-legacy-remote.test.ts"},
     {"name": "e2e-mcp-stdio", "argv": ["bun", "test", "--max-concurrency", "1", "./mcp-stdio.test.ts"], "test_file": "mcp-stdio.test.ts"},

@@ -152,5 +152,6 @@
   { "file": "acp-subagent-reload.test.ts", "weight": 1 },
   { "file": "acp-subagent-switch.test.ts", "weight": 1 },
   { "file": "acp-mcp-call.test.ts", "weight": 1 },
+  { "file": "acp-subagent-mcp-reload.test.ts", "weight": 1 },
   { "file": "acp-subagent-approval.test.ts", "weight": 1 }
 ]
