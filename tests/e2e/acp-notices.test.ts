@@ -7,10 +7,15 @@
 // a client that does not), and response-language streaming (a Hangul reply to
 // a mixed-script request stays, a drifted Han reply is hidden until its retry,
 // an English reply streams its first chunk across byte 4096 before finishing,
-// and a turn-ending language failure reaches the editor as one agent message
-// and not a notice). `acp.test.ts` drove these on the retired gateway route;
-// every claim is about junket's own notices and response-language handling,
-// so none depends on the model's route (D-20).
+// a turn-ending language failure reaches the editor as one agent message
+// and not a notice, and three length-cut tool-call replies end `max_tokens`
+// with two info notes and a warning, keeping the saved reply as an agent
+// message). `acp.test.ts` drove these on the retired gateway route; every
+// claim is about junket's own notices and response-language handling, so none
+// depends on the model's route (D-20). The configured provider declares
+// `max_output_tokens` up front (`src/core/config/configured_provider.zig:124`),
+// so the length-cut case sets the fixture's limit to 32000 and every note
+// names it; the gateway case's first count-less note is unreachable.
 import { expect, test } from "bun:test";
 import { AcpClient, runPrompt } from "./fixtures/acp-client";
 import { createConfiguredProviderFixture, completion as configuredCompletion, toolCompletion as configuredToolCompletion } from "./fixtures/chat-completions";
@@ -499,6 +504,72 @@ test("a turn-ending response-language failure reaches an editor that shows notic
     expect(corrected.notices).toEqual([]);
     expect(corrected.messages.map((message) => message.text).join("")).toBe("ACP corrected reply");
     expect(turnRequests(fixture)).toHaveLength(4);
+    expect(client.stderr).toBe("");
+  } finally {
+    await client?.close();
+    fixture.close();
+  }
+}, TIMEOUT);
+
+/// A Chat Completions stream that announces a tool call and then stops at
+/// the length limit, as the gateway route's length-cut events did.
+function lengthCutToolCall(model: string, n: number): Response {
+  const chunks = [
+    {
+      id: "chat-local",
+      model,
+      choices: [{
+        index: 0,
+        delta: {
+          role: "assistant",
+          tool_calls: [{
+            index: 0,
+            id: `cut_${n}`,
+            type: "function",
+            function: { name: "glob_files", arguments: JSON.stringify({ pattern: "*" }) },
+          }],
+        },
+        finish_reason: null,
+      }],
+    },
+    { id: "chat-local", model, choices: [{ index: 0, delta: {}, finish_reason: "length" }] },
+  ];
+  return new Response(
+    chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n",
+    { headers: { "content-type": "text/event-stream" } },
+  );
+}
+
+test("an editor that shows notices gets the third output limit cut in a row as a warning notice and the saved reply as an agent message", async () => {
+  // The third cut ends the turn. The warning sits beside ACP v1's
+  // max_tokens stop reason, and the reply junket saves stays in the
+  // conversation (`tests/tla/acp/AcpNotices.tla` ConversationStaysMessages).
+  const fixture = createConfiguredProviderFixture(scripted([1, 2, 3].map((n) => (model: string) => lengthCutToolCall(model, n))));
+  (fixture.settings.providers.local.model_metadata as Record<string, any>)["local-model"].max_output_tokens = 32_000;
+  fixture.save();
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await startNoticeSession(client);
+
+    const cut = await noticeTurn(client, "Answer past the output limit three times.");
+    expect(cut.stopReason).toBe("max_tokens");
+    // Two notes that junket goes on, then the warning.
+    expect(cut.notices.map((notice) => notice.severity)).toEqual(["info", "info", "warning"]);
+    // The configured provider declares max_output_tokens up front, so both
+    // notes name 32000 tokens (the source gateway's count-less first note is
+    // unreachable on this route).
+    expect(cut.notices[0]!.title).toStartWith("The reply reached the output limit of 32000 tokens before its tool call was complete.");
+    expect(cut.notices[1]!.title).toStartWith("The reply reached the output limit of 32000 tokens before its tool call was complete.");
+    expect(cut.notices[2]).toEqual({
+      severity: "warning",
+      title: "The response hit the provider's length limit and may be incomplete.",
+    });
+    expect(cut.messages.map((message) => message.text).join("").trim()).toBe(
+      "The reply reached the output limit of 32000 tokens 3 times in a row before its tool calls were complete, so junket did not run them. Continue with a follow-up prompt if needed.",
+    );
+
+    expect(turnRequests(fixture)).toHaveLength(3);
     expect(client.stderr).toBe("");
   } finally {
     await client?.close();
