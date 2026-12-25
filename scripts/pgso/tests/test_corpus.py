@@ -82,6 +82,7 @@ TRAINING_E2E_TESTS = (
     "acp-subagent-direct.test.ts",
     "acp-subagent-reload.test.ts",
     "acp-subagent-switch.test.ts",
+    "acp-mcp-call.test.ts",
     "mcp-http.test.ts",
     "mcp-legacy-remote.test.ts",
     "mcp-stdio.test.ts",
@@ -497,8 +498,8 @@ class PgsoCorpusTests(unittest.TestCase):
             EXCLUDED_E2E_TESTS,
             tuple(test_file for test_file, _ in corpus.intentional_exclusions),
         )
-        self.assertEqual(82, len(corpus.scenarios))
-        self.assertEqual(145, len(corpus.candidate_scenarios))
+        self.assertEqual(83, len(corpus.scenarios))
+        self.assertEqual(146, len(corpus.candidate_scenarios))
         self.assertEqual(
             {
                 "direct-help": 100,
