@@ -7,9 +7,13 @@
 // images-dir snapshot, and a MIME mismatch is refused before any provider
 // request without an orphaned snapshot. An image prompt with literal image
 // references reaches the provider and replays from saved history
-// (`tests/e2e/acp.test.ts:12036`). `acp.test.ts` drove these cases on the
-// retired gateway route; every claim is about junket's image handling, not the
-// model's route (D-20). On the configured route `supports_vision` in the
+// (`tests/e2e/acp.test.ts:12036`), and an image prompt's second prompt starts
+// with the first request's messages (`tests/e2e/acp.test.ts:13597`). On the
+// configured native vision route the image rides in the first request's
+// `image_url` part rather than a gateway Vision tool call, and `promptExtends`
+// checks the prefix. `acp.test.ts` drove these cases on the retired gateway
+// route; every claim is about junket's image handling, not the model's route
+// (D-20). On the configured route `supports_vision` in the
 // connection's model_metadata decides the image route
 // (`src/gateway/chat_completions.zig:226`) instead of a gateway catalog tag,
 // inline images ride as OpenAI `image_url` parts
@@ -26,6 +30,7 @@ import { AcpClient, AcpReadTimeoutError, runPrompt, runPromptBlocks } from "./fi
 import {
   completion as configuredCompletion,
   createConfiguredProviderFixture,
+  promptExtends,
   promptText,
   toolCompletion as configuredToolCompletion,
 } from "./fixtures/chat-completions";
@@ -229,6 +234,47 @@ test("image-only prompt publishes and reloads the shared image title", async () 
     ]);
     expect(userChunks[0]?.params.update.content.text).toBe("[Image #1]");
     expect(new Set(userChunks.map((message) => message.params.update.messageId)).size).toBe(1);
+    expect(client.stderr).toBe("");
+  } finally {
+    await client?.close();
+    fixture.close();
+  }
+}, TIMEOUT);
+
+test("ACP's second prompt after an image prompt starts with the last request of the first", async () => {
+  const fixture = createConfiguredProviderFixture(scripted([
+    (model) => configuredCompletion(model, "ACP_FIRST_IMAGE_ANSWER"),
+    (model) => configuredCompletion(model, "ACP_SECOND_ANSWER"),
+  ]));
+  enableVision(fixture);
+  let client: AcpClient | undefined;
+  try {
+    client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+    await startAutoSession(client);
+    const first = await runPromptBlocks(
+      client,
+      [
+        { type: "text", text: "Describe the image." },
+        { type: "image", data: PNG_1X1_BASE64, mimeType: "image/png" },
+      ],
+      TIMEOUT,
+    );
+    expect(first.promptResult.error).toBeUndefined();
+    expect(first.promptResult.result.stopReason).toBe("end_turn");
+    // With native vision the first prompt is one conversation request: no
+    // gateway Vision tool call. `supports_vision` selects the native route
+    // (`src/gateway/chat_completions.zig:226`) and the image rides as an
+    // OpenAI `image_url` part (`src/gateway/chat_completions_protocol.zig:398`).
+    const turns = turnRequests(fixture);
+    expect(turns).toHaveLength(1);
+    const firstBody = JSON.stringify(turns[0]!.body);
+    expect(firstBody).toContain("image_url");
+    expect(firstBody).toContain(PNG_1X1_BASE64);
+
+    const second = await runPrompt(client, "And once more.", TIMEOUT);
+    expect(second.promptResult.result.stopReason).toBe("end_turn");
+    expect(turnRequests(fixture)).toHaveLength(2);
+    expect(promptExtends(turnRequests(fixture)[0]!.body, turnRequests(fixture)[1]!.body)).toBe(true);
     expect(client.stderr).toBe("");
   } finally {
     await client?.close();
