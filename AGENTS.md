@@ -336,6 +336,7 @@ cd tests/e2e && bun test acp-subagent-direct.test.ts  # direct subagent result, 
 cd tests/e2e && bun test acp-subagent-approval.test.ts  # a subagent's approval reaches the client through main (in CI)
 cd tests/e2e && bun test acp-subagent-reload.test.ts  # a resumed subagent keeps its profile, and session/load stops waiting children (in CI)
 cd tests/e2e && bun test acp-subagent-switch.test.ts  # switching sessions cancels a working subagent and drops queued mail (in CI)
+cd tests/e2e && bun test acp-mcp-call.test.ts  # a command's junket mcp call waiting for or writing during an ACP turn (in CI)
 cd tests/e2e && bun test acp-client.test.ts          # the ACP test client's reader (in CI)
 cd tests/e2e && bun test acp-modes.test.ts           # the ACP permission-mode surface (in CI)
 cd tests/e2e && bun test acp-frames.test.ts          # the ACP frame boundary (in CI)
