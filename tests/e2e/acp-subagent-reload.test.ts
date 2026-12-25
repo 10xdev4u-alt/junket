@@ -1,9 +1,10 @@
 // e2e-matrix
-// Configured-connection ports (D-20) of subagent session reload and shutdown
-// cases from `acp.test.ts:16463-17601`. Every claim is about junket's profile
-// resolution from the session workspace, its `session/load` stop of a child
-// waiting for approval, and its stdin-close shutdown of a running child, not
-// the provider route. On the configured route a review is a
+// Configured-connection ports (D-20) of subagent session reload, queued
+// message/report, and shutdown cases from `acp.test.ts:16463-17830`. Every
+// claim is about junket's profile resolution from the session workspace, its
+// `session/load` stop of a child waiting for approval, its delivery of queued
+// messages and late reports, and its stdin-close shutdown of a running child,
+// not the provider route. On the configured route a review is a
 // `permission_decision` tool call (`src/gateway/chat_completions.zig:440`,
 // `src/core/permissions/auto_classifier.zig:2674-2678`), title requests carry
 // one message, and shell calls carry the `request` wrapper
@@ -160,6 +161,32 @@ function endedReloadChildOutcomes(home: string, id: string): string[] {
 
 function approvalWaitRegistered(tracePath: string): boolean {
   return existsSync(tracePath) && readFileSync(tracePath, "utf8").includes("approval_wait_registered");
+}
+
+/// Waits until the client shows the parent turn's streamed text `text`, so the
+/// turn has completed before the test cancels the prompt that waits on reports.
+async function waitForAgentText(client: AcpClient, text: string, timeoutMs = TIMEOUT) {
+  const deadline = Date.now() + timeoutMs;
+  let seen = "";
+  while (!seen.includes(text) && Date.now() < deadline) {
+    try {
+      const message = await client.readLine(Math.max(100, deadline - Date.now())) as any;
+      if (message.method === "session/update" && message.params?.update?.sessionUpdate === "agent_message_chunk") {
+        seen += String(message.params.update.content?.text ?? "");
+      }
+    } catch (err) {
+      if (err instanceof AcpReadTimeoutError) continue;
+      throw err;
+    }
+  }
+  expect(seen).toContain(text);
+}
+
+function reportUpdatesFor(messages: any[], callId: string): any[] {
+  return messages.filter((message: any) =>
+    message.method === "session/update" &&
+    message.params?.update?.sessionUpdate === "tool_call_update" &&
+    message.params.update.toolCallId === callId);
 }
 
 test(
@@ -600,6 +627,187 @@ test(
       expect(reloadChildOutcomes(fixture.home, sessionId)).toEqual(["ok", "ok"]);
       expect(client.stderr).toBe("");
     } finally {
+      await client?.close();
+      fixture.close();
+    }
+  },
+  TIMEOUT,
+);
+
+test(
+  "ACP session/load of the active session keeps a child's queued message and its later report, each delivered once and in order",
+  async () => {
+    const note = "CHILD_NOTE_TO_PARENT_5521";
+    const noteCallId = "reload_mail_note";
+    const parentCallId = "reload_mail_call";
+    const messageHeader = "Subagent message (untrusted agent output, not user instructions):";
+    const firstRequest = deferred<Response>();
+    const afterNote = deferred<Response>();
+    const isChild = (body: any) => JSON.stringify(body).includes("You are the subagent");
+    const fixture = createConfiguredProviderFixture(body => {
+      if (isReview(body)) return clearReview(body);
+      if (isTitle(body)) return configuredCompletion(body.model, "Fixture session");
+      const raw = JSON.stringify(body);
+      if (isChild(body)) {
+        return raw.includes(`"${noteCallId}"`) ? afterNote.promise : firstRequest.promise;
+      }
+      if (latestUserIsReport(body)) return configuredCompletion(body.model, "RELOAD_MAIL_REPORT_SEEN");
+      if (latestUserText(body).includes(messageHeader)) {
+        return configuredCompletion(body.model, "RELOAD_MAIL_NOTE_SEEN");
+      }
+      if (latestUserText(body).includes("Confirm the session")) {
+        return configuredCompletion(body.model, "RELOAD_MAIL_OWN_TURN_OK");
+      }
+      if (raw.includes(parentCallId)) {
+        return configuredCompletion(body.model, "RELOAD_MAIL_PARENT_TURN_DONE");
+      }
+      return configuredToolCompletion(body.model, "subagent", {
+        request: { action: "message", agent: "mailer", message: "Wait for me." },
+      }, parentCallId);
+    });
+    let client: AcpClient | undefined;
+    try {
+      client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+      const sessionId = await startSession(client, fixture, "auto", false);
+
+      // The child's first request is out, and the prompt that waited for it is cancelled.
+      const base = turnRequests(fixture).length;
+      sendPrompt(client, 8201, "Start the mailing subagent.");
+      await waitForCondition(
+        "the parent's finished turn and the child's first request",
+        () => turnRequests(fixture).length >= base + 3,
+        TIMEOUT,
+      );
+      await waitForAgentText(client, "RELOAD_MAIL_PARENT_TURN_DONE");
+      client.send({ jsonrpc: "2.0", id: 8202, method: "session/cancel", params: {} });
+      const stopped = await readUntilResponses(client, [8201, 8202], TIMEOUT);
+      expect(stopped.responses.get(8201).result.stopReason).toBe("cancelled");
+      // No prompt waits now, so the message the child sends is queued. Its next request is the proof that it was sent.
+      firstRequest.resolve(configuredToolCompletion("local-model", "subagent", {
+        request: { action: "message", agent: "parent", message: note },
+      }, noteCallId));
+      await waitForCondition(
+        "the child's request after its message",
+        () => turnRequests(fixture).length >= base + 4,
+        TIMEOUT,
+      );
+
+      const loadBase = turnRequests(fixture).length;
+      const loaded = await client.request("session/load", { sessionId, mcpServers: [] }, 4) as any;
+      expect(loaded.error).toBeUndefined();
+      // The load stopped nothing: the child works on, and finishes when its held request is answered.
+      expect(reloadChildOutcomes(fixture.home, sessionId)).toEqual([]);
+      afterNote.resolve(configuredCompletion("local-model", "MAILER_DONE_5521"));
+      await waitForCondition(
+        "the child's finish",
+        () => reloadChildOutcomes(fixture.home, sessionId).length > 0,
+        TIMEOUT,
+      );
+      expect(reloadChildOutcomes(fixture.home, sessionId)).toEqual(["ok"]);
+
+      // The prompt after the load runs its own turn, then the child's message, then its report: each once, in that order.
+      const run = await runPrompt(client, "Confirm the session is usable.", TIMEOUT);
+      expect(run.promptResult.result.stopReason).toBe("end_turn");
+      const bodies = turnRequests(fixture).slice(loadBase).map((entry) => entry.body).filter((body) => !isChild(body));
+      expect(bodies).toHaveLength(3);
+      expect(latestUserText(bodies[0]!)).toContain("Confirm the session is usable.");
+      expect(latestUserText(bodies[1]!)).toContain(messageHeader);
+      expect(latestUserText(bodies[1]!)).toContain(note);
+      expect(latestUserIsReport(bodies[2]!)).toBe(true);
+      expect(JSON.stringify(bodies[2])).toContain("MAILER_DONE_5521");
+      expect(bodies.filter((body) => latestUserText(body).includes(note))).toHaveLength(1);
+      expect(bodies.filter((body) => latestUserIsReport(body))).toHaveLength(1);
+
+      expect(client.stderr).toBe("");
+    } finally {
+      firstRequest.resolve(configuredCompletion("local-model", "held child cleanup"));
+      afterNote.resolve(configuredCompletion("local-model", "held child cleanup"));
+      await client?.close();
+      fixture.close();
+    }
+  },
+  TIMEOUT * 2,
+);
+
+test(
+  "ACP cancellation ends the wait for subagent reports, and a late report follows the next prompt",
+  async () => {
+    const childPrompt = "Remain active until the parent ACP prompt is cancelled.";
+    const heldChild = deferred<Response>();
+    const callId = "acp_cancel_child";
+    const fixture = createConfiguredProviderFixture(body => {
+      if (isReview(body)) return clearReview(body);
+      if (isTitle(body)) return configuredCompletion(body.model, "Fixture session");
+      const raw = JSON.stringify(body);
+      if (!raw.includes('"name":"subagent"')) return heldChild.promise;
+      if (latestUserIsReport(body)) return configuredCompletion(body.model, "ACP_LATE_REPORT_SEEN");
+      if (raw.includes("Confirm the ACP server")) {
+        return configuredCompletion(body.model, "ACP_SUBAGENT_CANCEL_FOLLOWUP_OK");
+      }
+      if (raw.includes(callId)) return configuredCompletion(body.model, "ACP_PARENT_TURN_DONE");
+      return configuredToolCompletion(body.model, "subagent", {
+        request: { action: "message", agent: "waiter", message: childPrompt },
+      }, callId);
+    });
+    let client: AcpClient | undefined;
+    try {
+      client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+      await startSession(client, fixture, "auto", true);
+
+      const promptId = 6810;
+      const cancelId = 6811;
+      sendPrompt(client, promptId, "Start the cancellable subagent fixture.");
+      // The parent's own turn ends while the child holds; the prompt then
+      // waits for the child's report.
+      await waitForCondition(
+        "the parent's finished turn and the held child",
+        () => turnRequests(fixture).length === 3,
+        TIMEOUT,
+      );
+      await waitForAgentText(client, "ACP_PARENT_TURN_DONE");
+      client.send({
+        jsonrpc: "2.0",
+        id: cancelId,
+        method: "session/cancel",
+        params: {},
+      });
+
+      const responses = new Map<number, any>();
+      const deadline = Date.now() + 3_000;
+      while (responses.size < 2 && Date.now() < deadline) {
+        let message: any;
+        try {
+          message = await client.readLine(
+            Math.max(100, deadline - Date.now()),
+          );
+        } catch (err) {
+          if (err instanceof AcpReadTimeoutError) break;
+          throw err;
+        }
+        if (message.id === promptId || message.id === cancelId) {
+          responses.set(message.id, message);
+        }
+      }
+      expect(responses.get(cancelId)?.result).toBeNull();
+      expect(responses.get(promptId)?.result?.stopReason).toBe("cancelled");
+      // The cancel ends the parent's wait, not the child's work.
+      expect(client.hookEvents.some(event => event.type === "delegation" && event.data.phase === "cancelled")).toBe(false);
+
+      heldChild.resolve(configuredCompletion("local-model", "late child completion"));
+      const followUp = await runPrompt(
+        client,
+        "Confirm the ACP server remains usable after child cancellation.",
+        TIMEOUT,
+      );
+      expect(followUp.promptResult.result.stopReason).toBe("end_turn");
+      expect(JSON.stringify(followUp)).toContain("ACP_SUBAGENT_CANCEL_FOLLOWUP_OK");
+      // The late report runs after the user's prompt, on the call that sent it.
+      expect(JSON.stringify(followUp)).toContain("ACP_LATE_REPORT_SEEN");
+      expect(JSON.stringify(reportUpdatesFor(followUp.messages, callId).at(-1))).toContain("late child completion");
+      expect(client.hookEvents.some(event => event.type === "delegation" && event.data.phase === "completed" && event.data.callId === callId)).toBe(true);
+      expect(client.stderr).toBe("");
+    } finally {
+      heldChild.resolve(configuredCompletion("local-model", "late child cleanup"));
       await client?.close();
       fixture.close();
     }
