@@ -11,6 +11,10 @@
 // (`src/gateway/client.zig:53-67`), while a stalled stream is a retryable
 // `StreamStalled` transport failure classified as `transport_interrupted`
 // (src/core/agent/stream_provider.zig:136-147; configured_transport.zig:258-285).
+// The ask retry-budget case from `acp.test.ts:2864` also runs on a configured
+// connection: three transient 503 replies then an answer, with
+// `JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS` set so ACP keeps retrying past junket
+// ask's shorter budget.
 import { expect, test } from "bun:test";
 import { spawn as nodeSpawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
@@ -264,6 +268,49 @@ test(
       expect(toolResultText(nextBody, "crash_read_1")).toContain(toolEvidence);
       expect(JSON.stringify(nextBody)).not.toContain(partialText);
       expect(occurrenceCount(JSON.stringify(resumed.messages), replacementText)).toBe(1);
+      expect(client.stderr).toBe("");
+    } finally {
+      await client?.close();
+      fixture.close();
+    }
+  },
+  TIMEOUT,
+);
+
+test(
+  "ACP keeps retrying past the junket ask retry budget",
+  async () => {
+    let replies = 0;
+    const fixture = createConfiguredProviderFixture(body => {
+      if (isTitle(body)) return configuredCompletion(body.model, "Fixture session");
+      replies += 1;
+      if (replies <= 3) {
+        return new Response(
+          JSON.stringify({ error: { message: "provider temporarily unavailable" } }),
+          {
+            status: 503,
+            headers: { "content-type": "application/json", "retry-after": "0" },
+          },
+        );
+      }
+      return configuredCompletion(body.model, "ACP recovered after three transient failures.");
+    });
+    let client: AcpClient | undefined;
+    try {
+      client = await AcpClient.create({
+        cwd: fixture.workspace,
+        env: { ...fixture.env, JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS: "1500" },
+      });
+      await startAutoSession(client);
+
+      const result = await runPrompt(
+        client,
+        "Keep retrying in ACP past the ask budget.",
+        TIMEOUT,
+      );
+      expect(result.promptResult.error).toBeUndefined();
+      expect(result.promptResult.result.stopReason).toBe("end_turn");
+      expect(turnRequests(fixture)).toHaveLength(4);
       expect(client.stderr).toBe("");
     } finally {
       await client?.close();
