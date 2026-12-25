@@ -532,3 +532,77 @@ test(
   },
   TIMEOUT * 2,
 );
+
+test(
+  "ACP session/load of the active session leaves an idle subagent usable with its conversation, and the turn's list names it",
+  async () => {
+    const fixture = createConfiguredProviderFixture(body => {
+      if (isReview(body)) return clearReview(body);
+      if (isTitle(body)) return configuredCompletion(body.model, "Fixture session");
+      const raw = JSON.stringify(body);
+      if (!raw.includes('"name":"subagent"')) {
+        return configuredCompletion(
+          body.model,
+          raw.includes("RELOAD_SECOND_TASK") ? "RELOAD_CHILD_SECOND_ANSWER" : "RELOAD_CHILD_FIRST_ANSWER",
+        );
+      }
+      if (latestUserIsReport(body)) {
+        return configuredCompletion(body.model, "ACP_RELOAD_IDLE_REPORT_SEEN");
+      }
+      // On the configured route the user's prompt stays in the history after
+      // the tool result, so the finished call is answered before its call.
+      if (raw.includes("reload_second_call")) {
+        return configuredCompletion(body.model, "ACP_RELOAD_SECOND_DONE");
+      }
+      if (latestUserText(body).includes("Ask the waiter again")) {
+        return configuredToolCompletion(body.model, "subagent", {
+          request: { action: "message", agent: "waiter", message: "RELOAD_SECOND_TASK" },
+        }, "reload_second_call");
+      }
+      if (raw.includes("reload_first_call")) {
+        return configuredCompletion(body.model, "ACP_RELOAD_FIRST_DONE");
+      }
+      return configuredToolCompletion(body.model, "subagent", {
+        request: { action: "message", agent: "waiter", message: "RELOAD_FIRST_TASK" },
+      }, "reload_first_call");
+    });
+    let client: AcpClient | undefined;
+    try {
+      client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+      const sessionId = await startSession(client, fixture, "auto", true);
+      const first = await runPrompt(client, "Start the waiter.", TIMEOUT);
+      expect(first.promptResult.result.stopReason).toBe("end_turn");
+      expect(JSON.stringify(first)).toContain("ACP_RELOAD_IDLE_REPORT_SEEN");
+
+      // No subagent works, so the reload takes the session's MCP host as it always has.
+      const loaded = await client.request("session/load", { sessionId, mcpServers: [] }, 7401) as any;
+      expect(loaded.error).toBeUndefined();
+
+      const base = turnRequests(fixture).length;
+      const second = await runPrompt(client, "Ask the waiter again.", TIMEOUT);
+      expect(second.promptResult.result.stopReason).toBe("end_turn");
+      const bodies = turnRequests(fixture).slice(base).map((entry) => entry.body);
+      // The turn's list of subagents still names the waiter, idle.
+      expect(promptText(bodies[0]!)).toContain("- waiter: idle");
+      // The waiter answers its second message with its first exchange in its conversation.
+      const rawBodies = bodies.map((body) => JSON.stringify(body));
+      const childBody = bodies.find((_, index) =>
+        !rawBodies[index]!.includes('"name":"subagent"') && rawBodies[index]!.includes("RELOAD_SECOND_TASK"));
+      expect(childBody).toBeDefined();
+      expect(promptText(childBody!)).toContain("RELOAD_FIRST_TASK");
+      expect(promptText(childBody!)).toContain("RELOAD_CHILD_FIRST_ANSWER");
+      expect(JSON.stringify(second)).toContain("ACP_RELOAD_IDLE_REPORT_SEEN");
+      // The second report is delivered exactly once, on top of the first turn's.
+      const reportMessages = (body: any) =>
+        (body.messages as any[]).filter((message: any) =>
+          message.role === "user" && contentText(message.content).includes(REPORT_HEADER)).length;
+      expect(reportMessages(bodies.at(-1)!) - reportMessages(bodies[0]!)).toBe(1);
+      expect(reloadChildOutcomes(fixture.home, sessionId)).toEqual(["ok", "ok"]);
+      expect(client.stderr).toBe("");
+    } finally {
+      await client?.close();
+      fixture.close();
+    }
+  },
+  TIMEOUT,
+);
