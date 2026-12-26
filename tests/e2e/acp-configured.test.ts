@@ -3177,6 +3177,14 @@ test(
       expect({ what, text: acp.text }).toEqual({ what, text: ask.text });
       // Ended by the short timers, not left waiting for the 5 minute default.
       expect({ what, acpSeconds: acp.seconds < 25, askSeconds: ask.seconds < 25 }).toEqual({ what, acpSeconds: true, askSeconds: true });
+      // `stall_list` falls back to "is unavailable" for any reasonless list
+      // failure; requiring the operation-timeout wait keeps a premature
+      // failure from passing the word checks without exercising the timeout.
+      if (scenario.mode === "stall_list") {
+        const minSeconds = timeouts.operation_timeout_ms / 1000;
+        expect({ what, acpSeconds: acp.seconds >= minSeconds, askSeconds: ask.seconds >= minSeconds })
+          .toEqual({ what, acpSeconds: true, askSeconds: true });
+      }
     }
   },
   90_000,
