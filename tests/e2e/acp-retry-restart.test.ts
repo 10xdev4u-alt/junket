@@ -15,6 +15,10 @@
 // connection: three transient 503 replies then an answer, with
 // `JUNKET_TEST_RECOVERY_RETRY_BUDGET_MS` set so ACP keeps retrying past junket
 // ask's shorter budget.
+// The recovery metadata case from `acp.test.ts:2796` runs on the configured
+// connection too: its partial attempt is retried through `timeouts.stall_ms`
+// (same citations as above), and `turnRequests` is that case's
+// `gateway.requests` conversation-request list.
 import { expect, test } from "bun:test";
 import { spawn as nodeSpawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
@@ -28,6 +32,7 @@ import {
   toolCompletion as configuredToolCompletion,
   toolResultText,
 } from "./fixtures/chat-completions";
+import { logLines, savedSessionIds } from "./saved-sessions";
 
 const TIMEOUT = 30_000;
 
@@ -312,6 +317,91 @@ test(
       expect(result.promptResult.result.stopReason).toBe("end_turn");
       expect(turnRequests(fixture)).toHaveLength(4);
       expect(client.stderr).toBe("");
+    } finally {
+      await client?.close();
+      fixture.close();
+    }
+  },
+  TIMEOUT,
+);
+
+test(
+  "ACP recovers an interrupted response autonomously within one prompt",
+  async () => {
+    const partialText = "ACP partial output before EOF.";
+    const replacementText = `${partialText} ACP recovery completed.`;
+    let replies = 0;
+    const fixture = createConfiguredProviderFixture(body => {
+      if (isTitle(body)) return configuredCompletion(body.model, "Fixture session");
+      if (isReview(body)) {
+        return configuredToolCompletion(body.model, "permission_decision", {
+          decision: "clear",
+          rationale: "fixture review",
+        });
+      }
+      replies += 1;
+      if (replies === 1) return stalledPartial(body.model, partialText);
+      if (replies === 2 || replies === 3) {
+        return new Response(
+          JSON.stringify({ error: { message: "provider temporarily unavailable" } }),
+          {
+            status: 503,
+            headers: { "content-type": "application/json", "retry-after": "0" },
+          },
+        );
+      }
+      return configuredCompletion(body.model, replacementText);
+    });
+    // A configured EOF without finish is IncompleteStream, which ends the turn
+    // without a resend (`src/gateway/client.zig:53-67`); the stalled stream is
+    // the retryable `StreamStalled` transport failure instead
+    // (src/core/agent/stream_provider.zig:136-147; configured_transport.zig:258-285).
+    (fixture.settings.providers.local as any).timeouts = { stall_ms: 300 };
+    fixture.save();
+    let client: AcpClient | undefined;
+    try {
+      client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+      await startAutoSession(client);
+
+      // The turn retries on its own: no pause, no explicit continuation.
+      const result = await runPrompt(
+        client,
+        "Preserve this ACP prompt through recovery.",
+        TIMEOUT,
+      );
+      expect(result.promptResult.error).toBeUndefined();
+      expect(result.promptResult.result.stopReason).toBe("end_turn");
+      expect(turnRequests(fixture)).toHaveLength(4);
+      const allUpdates = JSON.stringify(result.messages);
+      // The module's status shape, then a `recovered` that carries the
+      // attempt that succeeded and the last failure.
+      expect(allUpdates).toMatch(
+        /"modelResponseRecovery":\{"state":"waiting","attempt":1,"cause":"dropped","message":"Connection lost · retrying in 1s \(try 2\)"\}/,
+      );
+      expect(allUpdates).toContain(
+        '"modelResponseRecovery":{"state":"recovered","attempt":4,"cause":"server"}',
+      );
+      // The partial streamed once, then the full replacement (which carries
+      // the partial as its prefix) streamed once.
+      expect(occurrenceCount(allUpdates, partialText)).toBe(2);
+      expect(occurrenceCount(allUpdates, replacementText)).toBe(1);
+      // In-turn retries never inject a synthetic restart message and never
+      // parrot the partial back to the model.
+      const lastBody = JSON.stringify(turnRequests(fixture)[3]!.body);
+      expect(lastBody).toContain("Preserve this ACP prompt through recovery.");
+      expect(lastBody).not.toContain(partialText);
+      expect(client.stderr).toBe("");
+      // The session log keeps the recovery as a timeline; its last status is the outcome.
+      const [sessionId] = savedSessionIds(fixture.home);
+      const timeline = logLines(fixture.home, sessionId!).filter(
+        (line: any) => line.kind === "item" && line.type === "model_recovery",
+      ) as any[];
+      const last = timeline.at(-1);
+      expect(typeof last?.data === "string" ? JSON.parse(last.data) : last?.data).toEqual({
+        state: "recovered",
+        attempt: 4,
+        cause: "server",
+      });
     } finally {
       await client?.close();
       fixture.close();
