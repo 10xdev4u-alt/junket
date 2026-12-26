@@ -6,8 +6,11 @@
 // setting, session load and resume, a supplied MCP tool, and the shell card a
 // turn replays. The protocol cases used to sit behind `skipIf(!HAS_API_KEY)`, so
 // only a developer's key ran them; each needs no host route, so here they run
-// the connection a user configures (D-20). The rest of that file still drives
-// the retired route and moves over in its own pull requests.
+// the connection a user configures (D-20). The ACP/ask MCP timeout word-parity
+// case from `acp.test.ts:7675` also runs here: both sides use the configured
+// provider fixture, and conversation requests are read from Chat Completions
+// tool messages with `toolResultText`. The rest of that file still drives the
+// retired route and moves over in its own pull requests.
 import { expect, test } from "bun:test";
 import { execFileSync, spawn as nodeSpawn, type ChildProcess } from "node:child_process";
 import { closeSync, constants, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -3064,3 +3067,117 @@ test("ACP's prompt usage keeps the earlier turns when the report turn is refused
     expect(client.stderr).toBe("");
   } finally { await client?.close(); fixture.close(); }
 }, TIMEOUT);
+
+test(
+  "ACP gives the model the same words as junket ask, to the byte, when an MCP server never answers a call, a tool list or initialize or sends a reply junket cannot read, and ends at the server's timeout",
+  async () => {
+    const scenarios = [
+      { name: "a call the server never answers", mode: "stall_operation", words: "did not answer within its operation timeout" },
+      { name: "a reply junket cannot read", mode: "unreadable_operation", words: "did not answer within its operation timeout" },
+      { name: "a tools/list the server never answers", mode: "stall_list", words: "is unavailable" },
+      { name: "an initialize the server never answers", mode: "stall_startup", words: "refused or never answered junket's initialize" },
+    ];
+    const timeouts = { operation_timeout_ms: 3_000, startup_timeout_ms: 4_000 };
+    const isReview = (body: any) => body.tools?.some((tool: any) => tool.function?.name === "permission_decision");
+    const isTitle = (body: any) => body.messages?.length === 1;
+    const conversation = (fixture: ReturnType<typeof createConfiguredProviderFixture>) =>
+      fixture.requests.filter((entry) => entry.body && !isReview(entry.body) && !isTitle(entry.body));
+    const writeProfileServer = (
+      fixture: ReturnType<typeof createConfiguredProviderFixture>,
+      environment: Record<string, string>,
+    ) => {
+      writeFileSync(
+        join(fixture.home, ".junket", "mcp.json"),
+        JSON.stringify({
+          mcp: {
+            fixture: { type: "local", command: [process.execPath, MCP_STDIO_FIXTURE], environment, ...timeouts },
+          },
+        }),
+      );
+    };
+    const makeFixture = () => {
+      let turn = 0;
+      return createConfiguredProviderFixture((body) => {
+        if (isReview(body)) {
+          return configuredToolCompletion(body.model, "permission_decision", {
+            decision: "clear",
+            rationale: "fixture review",
+          });
+        }
+        if (isTitle(body)) return configuredCompletion(body.model, "Fixture session");
+        turn += 1;
+        if (turn === 1) return configuredToolCompletion(body.model, "toolbox", { open: MCP_TOOL_NAME }, "select");
+        if (turn === 2) {
+          return configuredToolCompletion(body.model, "toolbox", {
+            run: MCP_TOOL_NAME,
+            arguments: { text: "hi" },
+          }, "call");
+        }
+        if (turn === 3) return configuredCompletion(body.model, "MCP call finished");
+        throw new Error("unexpected request");
+      });
+    };
+    const ran = await Promise.all(scenarios.map(async (scenario) => {
+      const viaAcp = async () => {
+        const fixture = makeFixture();
+        writeProfileServer(fixture, { JUNKET_MCP_MODE: scenario.mode });
+        let acp: AcpClient | undefined;
+        const started = Date.now();
+        try {
+          acp = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+          await acp.request("initialize", { protocolVersion: 1 }, 1);
+          const created = await acp.request("session/new", {
+            cwd: fixture.workspace,
+            mcpServers: [],
+            _meta: { fx: { profileMcpServers: true } },
+          }, 2) as any;
+          expect(created.error).toBeUndefined();
+          await acp.readLine();
+          await acp.request("session/set_mode", { modeId: "auto" }, 3);
+          const prompt = await runPrompt(acp, "Call the fixture's echo tool.", TIMEOUT);
+          const requests = conversation(fixture);
+          return {
+            stop: prompt.promptResult.result.stopReason,
+            // A turn that made fewer than three model requests ends with no words, which the checks below report.
+            text: requests.length >= 3 ? toolResultText(requests[2]!.body, "call") : "",
+            seconds: (Date.now() - started) / 1000,
+          };
+        } finally {
+          await acp?.close();
+          fixture.close();
+        }
+      };
+      const viaAsk = async () => {
+        const fixture = makeFixture();
+        writeProfileServer(fixture, { JUNKET_MCP_MODE: scenario.mode });
+        const started = Date.now();
+        try {
+          const result = await runFx(
+            ["ask", "--json", "--auto", "--no-save", "Call the fixture's echo tool."],
+            { cwd: fixture.workspace, env: fixture.env, timeoutMs: 60_000 },
+          );
+          const requests = conversation(fixture);
+          return {
+            code: result.code,
+            text: requests.length >= 3 ? toolResultText(requests[2]!.body, "call") : "",
+            seconds: (Date.now() - started) / 1000,
+          };
+        } finally {
+          fixture.close();
+        }
+      };
+      const [acp, ask] = await Promise.all([viaAcp(), viaAsk()]);
+      return { scenario, acp, ask };
+    }));
+    for (const { scenario, acp, ask } of ran) {
+      const what = scenario.name;
+      expect({ what, stop: acp.stop, askCode: ask.code }).toEqual({ what, stop: "end_turn", askCode: 0 });
+      expect({ what, text: acp.text }).toEqual({ what, text: expect.stringContaining(scenario.words) });
+      // The same words as junket ask, to the byte.
+      expect({ what, text: acp.text }).toEqual({ what, text: ask.text });
+      // Ended by the short timers, not left waiting for the 5 minute default.
+      expect({ what, acpSeconds: acp.seconds < 25, askSeconds: ask.seconds < 25 }).toEqual({ what, acpSeconds: true, askSeconds: true });
+    }
+  },
+  90_000,
+);
