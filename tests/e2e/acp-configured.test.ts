@@ -16,7 +16,9 @@
 // src/gateway/chat_completions.zig:311-329), the setup reply lists the declared
 // models first and the config_option_update adds the server-only model, and
 // `reasoning_efforts` on local-model produces the effort options auto/low/high.
-// No fast toggle is asserted.
+// No fast toggle is asserted. A catalog already loaded is listed directly in
+// session/new and session/load replies with no config_option_update
+// (`acp.test.ts:1616`).
 import { expect, test } from "bun:test";
 import { execFileSync, spawn as nodeSpawn, type ChildProcess } from "node:child_process";
 import { closeSync, constants, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -3356,3 +3358,36 @@ for (const method of ["session/load", "session/resume", "session/new"] as const)
     TIMEOUT,
   );
 }
+
+test(
+  "ACP lists a model catalog it already has in the session/new and session/load reply, and sends no config_option_update",
+  async () => {
+    const late = startLateCatalog("ACP_LOADED_CATALOG_OK");
+    const fixture = late.fixture;
+    let client: AcpClient | undefined;
+    try {
+      const sessionId = await saveChatForCatalogTests(late);
+      client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+      await client.request("initialize", CONFIG_UPDATES_INITIALIZE, 1);
+      // The first session gets the catalog in its reply or in one update.
+      const first = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2) as any;
+      if (optionValues(first.result.configOptions, "model")!.length === 1) {
+        await waitForCondition("the catalog update", () => configOptionUpdates(client!).length === 1, 8_000);
+      }
+      const updatesBefore = configOptionUpdates(client).length;
+      const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 3) as any;
+      expect(optionValues(created.result.configOptions, "model")).toEqual(["local-model", LATE_CATALOG_MODEL]);
+      const loaded = await client.request("session/load", { sessionId, cwd: fixture.workspace, mcpServers: [] }, 4) as any;
+      expect(optionValues(loaded.result.configOptions, "model")).toEqual(["local-model", LATE_CATALOG_MODEL]);
+      expect((await client.request("session/list", { cwd: fixture.workspace }, 5) as any).error).toBeUndefined();
+      expect(configOptionUpdates(client).length).toBe(updatesBefore);
+      // The saver and this client each fetched the catalog once.
+      expect(fixture.requests.filter(entry => entry.path === "/v1/models").length).toBe(2);
+      expect(client.stderr).toBe("");
+    } finally {
+      await client?.close();
+      fixture.close();
+    }
+  },
+  TIMEOUT,
+);
