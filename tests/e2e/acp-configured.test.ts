@@ -18,7 +18,14 @@
 // `reasoning_efforts` on local-model produces the effort options auto/low/high.
 // No fast toggle is asserted. A catalog already loaded is listed directly in
 // session/new and session/load replies with no config_option_update
-// (`acp.test.ts:1616`).
+// (`acp.test.ts:1616`), and a session/set_config_option that lists models waits
+// for a held catalog with no update after the reply (`acp.test.ts:1649`). The
+// configured provider loads its catalog inline rather than reporting a
+// connection (`src/core/gateway/gateway_provider.zig:427`), so after the
+// session/new reply it waits for the load and sends the follow-up update before
+// reading the next request (`src/acp/catalog_update.zig:143-154`). The case
+// checks the set_config_option reply stays pending while the catalog is held
+// and that no config_option_update follows its full-list reply.
 import { expect, test } from "bun:test";
 import { execFileSync, spawn as nodeSpawn, type ChildProcess } from "node:child_process";
 import { closeSync, constants, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -3385,6 +3392,62 @@ test(
       expect(fixture.requests.filter(entry => entry.path === "/v1/models").length).toBe(2);
       expect(client.stderr).toBe("");
     } finally {
+      await client?.close();
+      fixture.close();
+    }
+  },
+  TIMEOUT,
+);
+
+test(
+  "ACP sends no config_option_update for a catalog that a session/set_config_option reply already listed",
+  async () => {
+    const late = startLateCatalog("ACP_SET_OPTION_CATALOG_OK");
+    const fixture = late.fixture;
+    let client: AcpClient | undefined;
+    try {
+      late.held = true;
+      client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+      await client.request("initialize", CONFIG_UPDATES_INITIALIZE, 1);
+      const created = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 2, 8_000) as any;
+      expect(optionValues(created.result.configOptions, "model")).toEqual(["local-model"]);
+      // On a configured connection the catalog fetch starts beside session/new,
+      // after its reply.
+      await waitForCondition(
+        "the catalog request",
+        () => fixture.requests.filter(entry => entry.path === "/v1/models").length === 1,
+      );
+      // A reply that lists models still waits for the catalog it needs: no
+      // response arrives while the server holds /v1/models.
+      const mode = created.result.configOptions.find((option: any) => option.id === "mode").currentValue;
+      client.send({ jsonrpc: "2.0", id: 3, method: "session/set_config_option", params: { configId: "mode", value: mode } });
+      let pending: any = null;
+      const deadline = Date.now() + 300;
+      while (pending === null && Date.now() < deadline) {
+        try {
+          const message = await client.readLine(Math.max(20, deadline - Date.now())) as any;
+          if (message.id === 3) pending = message;
+        } catch (err) {
+          if (!(err instanceof AcpReadTimeoutError)) throw err;
+        }
+      }
+      expect(pending).toBeNull();
+      late.held = false;
+      late.release();
+      const set = await readResponse(client, 3, 8_000);
+      expect(set.error).toBeUndefined();
+      expect(optionValues(set.result.configOptions, "model")).toEqual(["local-model", LATE_CATALOG_MODEL]);
+      // The inline load sends the session/new follow-up update before the
+      // server reads set_config_option; nothing follows the reply that already
+      // listed the full list.
+      const updates = configOptionUpdates(client);
+      expect(updates.length).toBeLessThanOrEqual(1);
+      expect(updates.every((update) => update.at < replyLine(client, 3))).toBe(true);
+      expect((await client.request("session/list", { cwd: fixture.workspace }, 4, 8_000) as any).error).toBeUndefined();
+      expect(configOptionUpdates(client).length).toBe(updates.length);
+      expect(client.stderr).toBe("");
+    } finally {
+      late.release();
       await client?.close();
       fixture.close();
     }
