@@ -3593,7 +3593,9 @@ test(
           optionValues(update.params.update.configOptions, "effort")?.join() === "auto,low,high"),
         8_000,
       );
-      const settled = configOptionUpdates(client).at(-1)!.params.update.configOptions;
+      const settledUpdates = configOptionUpdates(client);
+      expect(settledUpdates).toHaveLength(1);
+      const settled = settledUpdates[0]!.params.update.configOptions;
       expect(optionValues(settled, "effort")).toEqual(["auto", "low", "high"]);
       // The start fetched the catalog once.
       expect(fixture.requests.filter(entry => entry.path === "/v1/models")).toHaveLength(1);
