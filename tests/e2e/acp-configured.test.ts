@@ -10,7 +10,13 @@
 // case from `acp.test.ts:7675` also runs here: both sides use the configured
 // provider fixture, and conversation requests are read from Chat Completions
 // tool messages with `toolResultText`. The rest of that file still drives the
-// retired route and moves over in its own pull requests.
+// retired route and moves over in its own pull requests. The catalog-update
+// loop from `acp.test.ts:1404` also runs here on configured connections:
+// `fetch_models` makes GET /v1/models (src/core/config/configured_provider.zig:171-173;
+// src/gateway/chat_completions.zig:311-329), the setup reply lists the declared
+// models first and the config_option_update adds the server-only model, and
+// `reasoning_efforts` on local-model produces the effort options auto/low/high.
+// No fast toggle is asserted.
 import { expect, test } from "bun:test";
 import { execFileSync, spawn as nodeSpawn, type ChildProcess } from "node:child_process";
 import { closeSync, constants, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -18,9 +24,9 @@ import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { runFx } from "../evals/eval-helpers";
+import { JUNKET_BIN, runFx } from "../evals/eval-helpers";
 import { copyV1Fixture } from "./saved-sessions";
-import { AcpClient, AcpReadTimeoutError, runPrompt, runPromptBlocks, waitForCondition } from "./fixtures/acp-client";
+import { AcpClient, AcpReadTimeoutError, CONFIG_UPDATES_INITIALIZE, isConfigOptionUpdate, runPrompt, runPromptBlocks, waitForCondition } from "./fixtures/acp-client";
 import { createConfiguredProviderFixture, completion as configuredCompletion, conversationText, instructionsText, neverAnswers, promptExtends, promptText, streamedText, toolCompletion as configuredToolCompletion, toolResultText } from "./fixtures/chat-completions";
 import { MCP_TOOL_NAME, acpHttpServer } from "./fixtures/acp-mcp";
 import { MODERN_HTTP_TOOL_RESULT, MODERN_MCP_VERSION, startModernMcpHttpFixture } from "./fixtures/mcp-modern-http";
@@ -3189,3 +3195,164 @@ test(
   },
   90_000,
 );
+
+// Every `config_option_update` junket wrote, in order, with its line's place
+// among everything junket wrote.
+function configOptionUpdates(client: AcpClient): Array<{ at: number; params: any }> {
+  return client.rawLines.flatMap((line, at) => {
+    const message = JSON.parse(line);
+    return isConfigOptionUpdate(message) ? [{ at, params: message.params }] : [];
+  });
+}
+
+function replyLine(client: AcpClient, id: number): number {
+  return client.rawLines.findIndex((line) => {
+    const message = JSON.parse(line);
+    return message.id === id && (message.result !== undefined || message.error !== undefined);
+  });
+}
+
+function optionValues(configOptions: any[], id: string): string[] | undefined {
+  return configOptions.find((option: any) => option.id === id)?.options.map((option: any) => option.value);
+}
+
+async function readResponse(
+  client: Pick<AcpClient, "readLine">,
+  id: number,
+  timeoutMs = TIMEOUT,
+): Promise<any> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const message = await client.readLine(
+        Math.min(3_000, Math.max(100, deadline - Date.now())),
+      ) as any;
+      if (message.id === id) return message;
+    } catch (err) {
+      if (err instanceof AcpReadTimeoutError) continue;
+      throw err;
+    }
+  }
+  throw new Error(`timed out waiting for ACP response id=${id}`);
+}
+
+// How long a session/new, session/load or session/resume reply may take while
+// the model catalog below is still on its way. A junket built with
+// -Dsanitize-thread=true keeps ThreadSanitizer's symbols and runs slower.
+let setupReplyBudget: number | undefined;
+function setupReplyMs(): number {
+  setupReplyBudget ??= readFileSync(JUNKET_BIN).includes("__tsan_init") ? 750 : 150;
+  return setupReplyBudget;
+}
+
+const LATE_CATALOG_MODEL = "provider/late-catalog-model";
+
+// A configured provider whose /v1/models answers `delayMs` late, fails with
+// `status`, or waits for `release()` while `held` is set. `fetch_models` makes
+// junket read it (src/core/config/configured_provider.zig:171-173;
+// src/gateway/chat_completions.zig:311-329).
+function startLateCatalog(text: string) {
+  let releases: Array<() => void> = [];
+  const control = {
+    delayMs: 0,
+    status: undefined as number | undefined,
+    held: false,
+    release() {
+      for (const release of releases) release();
+      releases = [];
+    },
+  };
+  const fixture = createConfiguredProviderFixture(body => configuredCompletion(body.model, text), {
+    "/v1/models": async () => {
+      if (control.held) await new Promise<void>((resolve) => { releases.push(resolve); });
+      if (control.delayMs > 0) await Bun.sleep(control.delayMs);
+      if (control.status !== undefined) return Response.json({ error: { message: "model list unavailable" } }, { status: control.status });
+      return Response.json({
+        data: [
+          { id: "local-model", type: "language", tags: ["tool-use"] },
+          { id: LATE_CATALOG_MODEL, type: "language", tags: ["tool-use"] },
+        ],
+      });
+    },
+  });
+  (fixture.settings.providers.local as any).fetch_models = true;
+  (fixture.settings.providers.local.model_metadata as Record<string, any>)["local-model"].reasoning_efforts = { low: {}, high: {} };
+  fixture.save();
+  return Object.assign(control, { fixture });
+}
+
+// Saves a chat with one turn on a catalog that answers at once, and returns its id.
+async function saveChatForCatalogTests(late: ReturnType<typeof startLateCatalog>): Promise<string> {
+  late.delayMs = 0;
+  const saver = await AcpClient.create({ cwd: late.fixture.workspace, env: late.fixture.env });
+  try {
+    await saver.request("initialize", CONFIG_UPDATES_INITIALIZE, 1);
+    const saved = await saver.request("session/new", { cwd: late.fixture.workspace, mcpServers: [] }, 2) as any;
+    sendPrompt(saver, 3, "Save this chat.");
+    expect((await readResponse(saver, 3)).result.stopReason).toBe("end_turn");
+    return saved.result.sessionId as string;
+  } finally {
+    await saver.close();
+  }
+}
+
+for (const method of ["session/load", "session/resume", "session/new"] as const) {
+  test(
+    `ACP answers ${method} at once while the model catalog is on its way, then sends the full list once in a config_option_update`,
+    async () => {
+      const late = startLateCatalog("ACP_LATE_CATALOG_UPDATE_OK");
+      const fixture = late.fixture;
+      let client: AcpClient | undefined;
+      try {
+        const sessionId = method === "session/new" ? undefined : await saveChatForCatalogTests(late);
+        late.delayMs = 1_500;
+        const modelsBefore = fixture.requests.filter(entry => entry.path === "/v1/models").length;
+        client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+        try {
+          await client.request("initialize", CONFIG_UPDATES_INITIALIZE, 1);
+          const params = sessionId === undefined
+            ? { cwd: fixture.workspace, mcpServers: [] }
+            : { sessionId, cwd: fixture.workspace, mcpServers: [] };
+          const sentAt = Date.now();
+          const reply = await client.request(method, params, 2, 8_000) as any;
+          const replyMs = Date.now() - sentAt;
+          expect([method, reply.error]).toEqual([method, undefined]);
+          expect([method, replyMs < setupReplyMs()]).toEqual([method, true]);
+          // The reply lists what junket has: the session's own model.
+          const model = reply.result.configOptions.find((option: any) => option.id === "model");
+          expect([method, model.currentValue, optionValues(reply.result.configOptions, "model")]).toEqual([method, "local-model", ["local-model"]]);
+          expect(configOptionUpdates(client)).toEqual([]);
+
+          await waitForCondition(`${method}: the catalog update`, () => configOptionUpdates(client!).length > 0, 8_000);
+          const [update] = configOptionUpdates(client);
+          const activeId = sessionId ?? reply.result.sessionId;
+          expect([method, update!.params.sessionId]).toEqual([method, activeId]);
+          // It comes after the reply it changes.
+          expect([method, update!.at > replyLine(client, 2)]).toEqual([method, true]);
+          const options = update!.params.update.configOptions;
+          expect([method, optionValues(options, "model")]).toEqual([method, ["local-model", LATE_CATALOG_MODEL]]);
+          expect([method, options.find((option: any) => option.id === "model").currentValue]).toEqual([method, "local-model"]);
+          expect([method, optionValues(options, "effort")]).toEqual([method, ["auto", "low", "high"]]);
+          // The update lists every option the reply did, not only the model.
+          const updatedIds = options.map((option: any) => option.id);
+          expect([method, reply.result.configOptions.filter((option: any) => !updatedIds.includes(option.id))]).toEqual([method, []]);
+
+          // One update: a request junket reads after it gets its reply with no
+          // update before it.
+          const listed = await client.request("session/list", { cwd: fixture.workspace }, 3, 8_000) as any;
+          expect([method, listed.error]).toEqual([method, undefined]);
+          expect([method, configOptionUpdates(client).length]).toEqual([method, 1]);
+          // The process fetched the catalog once.
+          expect([method, fixture.requests.filter(entry => entry.path === "/v1/models").length - modelsBefore]).toEqual([method, 1]);
+          expect([method, client.stderr]).toEqual([method, ""]);
+        } finally {
+          await client?.close();
+          client = undefined;
+        }
+      } finally {
+        fixture.close();
+      }
+    },
+    TIMEOUT,
+  );
+}
