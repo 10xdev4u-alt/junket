@@ -25,7 +25,14 @@
 // session/new reply it waits for the load and sends the follow-up update before
 // reading the next request (`src/acp/catalog_update.zig:143-154`). The case
 // checks the set_config_option reply stays pending while the catalog is held
-// and that no config_option_update follows its full-list reply.
+// and that no config_option_update follows its full-list reply. A failed model
+// list is answered at once with the declared model and no config_option_update,
+// traced as `event=configured_models_unavailable`
+// (`src/gateway/chat_completions.zig:318`, `acp.test.ts:1565`). HTTP 500 covers
+// session/load and session/new; for a refused connection only session/new runs,
+// because a configured provider's session binds its connection identity
+// (base_url) and loading a saved chat after changing base_url fails with
+// ConfiguredProviderChanged (`src/core/config/config_runtime.zig:695-701`).
 import { expect, test } from "bun:test";
 import { execFileSync, spawn as nodeSpawn, type ChildProcess } from "node:child_process";
 import { closeSync, constants, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -3454,3 +3461,85 @@ test(
   },
   TIMEOUT,
 );
+
+for (const failure of ["HTTP 500", "a refused connection"] as const) {
+  const methods = failure === "HTTP 500"
+    ? ["session/load", "session/new"] as const
+    : ["session/new"] as const;
+  test(
+    methods.length === 2
+      ? `ACP answers session/load and session/new at once when the model list fails with ${failure}, and sends no config_option_update`
+      : `ACP answers session/new at once when the model list fails with ${failure}, and sends no config_option_update`,
+    async () => {
+      // The failed-catalog cases assert no config_option_update, so they use a
+      // configured fixture without declared effort options that a failed
+      // catalog could not refresh into the reply.
+      const control = { delayMs: 0, status: undefined as number | undefined };
+      const fixture = createConfiguredProviderFixture(
+        body => configuredCompletion(body.model, "ACP_FAILED_CATALOG_OK"),
+        {
+          "/v1/models": async () => {
+            if (control.delayMs > 0) await Bun.sleep(control.delayMs);
+            if (control.status !== undefined) {
+              return Response.json({ error: { message: "model list unavailable" } }, { status: control.status });
+            }
+            return Response.json({
+              data: [
+                { id: "local-model", type: "language", tags: ["tool-use"] },
+                { id: LATE_CATALOG_MODEL, type: "language", tags: ["tool-use"] },
+              ],
+            });
+          },
+        },
+      );
+      (fixture.settings.providers.local as any).fetch_models = true;
+      fixture.save();
+      const late = Object.assign(control, { fixture, release() {} });
+      // A port nothing listens on: a server that ended gave it back.
+      const closed = Bun.serve({ port: 0, fetch: () => new Response("") });
+      const closedPort = closed.port;
+      closed.stop(true);
+      const tracePath = join(fixture.home, "trace.log");
+      const trace = () => (existsSync(tracePath) ? readFileSync(tracePath, "utf8") : "");
+      let client: AcpClient | undefined;
+      try {
+        const sessionId = await saveChatForCatalogTests(late);
+        for (const method of methods) {
+          rmSync(tracePath, { force: true });
+          let env: Record<string, string | undefined> = fixture.env;
+          if (failure === "HTTP 500") {
+            late.delayMs = 300;
+            late.status = 500;
+          } else {
+            (fixture.settings.providers.local as any).base_url = `http://127.0.0.1:${closedPort}/v1`;
+            fixture.save();
+          }
+          env = { ...env, JUNKET_TRACE_LOG: tracePath, JUNKET_TRACE_SCOPES: "gateway,acp" };
+          client = await AcpClient.create({ cwd: fixture.workspace, env });
+          await client.request("initialize", CONFIG_UPDATES_INITIALIZE, 1);
+          const params = method === "session/new"
+            ? { cwd: fixture.workspace, mcpServers: [] }
+            : { sessionId, cwd: fixture.workspace, mcpServers: [] };
+          const sentAt = Date.now();
+          const reply = await client.request(method, params, 2, 8_000) as any;
+          expect([method, Date.now() - sentAt < setupReplyMs()]).toEqual([method, true]);
+          expect([method, reply.error, optionValues(reply.result.configOptions, "model")]).toEqual([method, undefined, ["local-model"]]);
+          // junket took the failure, so a request it reads after that is answered
+          // after anything the failure would send.
+          await waitForCondition(`${method}: the failed catalog`, () => trace().includes("event=configured_models_unavailable"), 8_000);
+          const listed = await client.request("session/list", { cwd: fixture.workspace }, 3, 8_000) as any;
+          expect([method, listed.error]).toEqual([method, undefined]);
+          expect([method, configOptionUpdates(client)]).toEqual([method, []]);
+          expect([method, client.stderr]).toEqual([method, ""]);
+          await client.close();
+          client = undefined;
+          late.status = undefined;
+        }
+      } finally {
+        await client?.close();
+        fixture.close();
+      }
+    },
+    TIMEOUT,
+  );
+}
