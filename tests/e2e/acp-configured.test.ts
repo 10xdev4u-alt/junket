@@ -32,7 +32,13 @@
 // session/load and session/new; for a refused connection only session/new runs,
 // because a configured provider's session binds its connection identity
 // (base_url) and loading a saved chat after changing base_url fails with
-// ConfiguredProviderChanged (`src/core/config/config_runtime.zig:695-701`).
+// ConfiguredProviderChanged (`src/core/config/config_runtime.zig:695-701`). On
+// configured connections the catalog fetch starts after the setup reply and
+// loads inline (`src/core/gateway/gateway_provider.zig:427`,
+// `src/acp/catalog_update.zig:143-154`), so initialize, session/list and
+// rejected requests see no `/v1/models` request yet, session/new replies
+// before the held fetch, and the following update lists effort options
+// (`acp.test.ts:1689`).
 import { expect, test } from "bun:test";
 import { execFileSync, spawn as nodeSpawn, type ChildProcess } from "node:child_process";
 import { closeSync, constants, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -3543,3 +3549,63 @@ for (const failure of ["HTTP 500", "a refused connection"] as const) {
     TIMEOUT,
   );
 }
+
+test(
+  "ACP answers initialize, session/list, requests it rejects, and session/new before the model catalog arrives, then lists the catalog in a config_option_update",
+  async () => {
+    const late = startLateCatalog("ACP_LATE_CATALOG_OK");
+    const fixture = late.fixture;
+    let client: AcpClient | undefined;
+    try {
+      late.held = true;
+      client = await AcpClient.create({ cwd: fixture.workspace, env: fixture.env });
+      // The catalog is held, so a reply that waits for it times out here.
+      await client.request("initialize", CONFIG_UPDATES_INITIALIZE, 1, 1_000);
+      const listed = await client.request("session/list", { cwd: fixture.workspace }, 2, 1_000) as any;
+      expect(listed.error).toBeUndefined();
+      // Requests whose checks reject them never wait for the catalog.
+      const badNew = await client.request("session/new", {
+        cwd: fixture.workspace,
+        mcpServers: [],
+        systemPromptMode: "append",
+      }, 4, 1_000) as any;
+      expect(badNew.error.message).toBe("systemPromptMode requires systemPrompt");
+      const badLoad = await client.request("session/load", {
+        sessionId: "missing-session",
+        cwd: fixture.workspace,
+        mcpServers: [],
+      }, 5, 1_000) as any;
+      expect(badLoad.error).toBeDefined();
+      expect(fixture.requests.filter(entry => entry.path === "/v1/models")).toHaveLength(0);
+
+      const reply = await client.request("session/new", { cwd: fixture.workspace, mcpServers: [] }, 3, 1_000) as any;
+      expect(reply.error).toBeUndefined();
+      await waitForCondition(
+        "the catalog request",
+        () => fixture.requests.filter(entry => entry.path === "/v1/models").length === 1,
+      );
+      late.held = false;
+      late.release();
+      // The update lists what the catalog says of the model.
+      await waitForCondition(
+        "the catalog update",
+        () => configOptionUpdates(client!).some((update) =>
+          optionValues(update.params.update.configOptions, "effort")?.join() === "auto,low,high"),
+        8_000,
+      );
+      const settledUpdates = configOptionUpdates(client);
+      expect(settledUpdates).toHaveLength(1);
+      const settled = settledUpdates[0]!.params.update.configOptions;
+      expect(optionValues(settled, "effort")).toEqual(["auto", "low", "high"]);
+      // The start fetched the catalog once.
+      expect(fixture.requests.filter(entry => entry.path === "/v1/models")).toHaveLength(1);
+      expect(client.stderr).toBe("");
+    } finally {
+      late.held = false;
+      late.release();
+      await client?.close();
+      fixture.close();
+    }
+  },
+  TIMEOUT,
+);
